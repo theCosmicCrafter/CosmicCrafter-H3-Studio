@@ -2215,8 +2215,8 @@ input[type="text"]::placeholder {
     .camera-hud { top: 74px; }
     .bone-control-panel,
     .pose-library-panel {
-        top: 60px;
-        max-height: calc(100vh - 140px);
+        top: 82px;
+        max-height: calc(100vh - 98px - var(--dock-reserve, 28px));
     }
 }
 
@@ -2269,7 +2269,7 @@ input[type="text"]::placeholder {
         z-index: 36;
     }
     .scene-panel.scene-panel-open {
-        display: block;
+        display: flex;
     }
     .scene-panel-toggle {
         display: block;
