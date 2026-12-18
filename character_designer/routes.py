@@ -2,7 +2,7 @@
 
 The editor iframe is browser-rendered and posts aligned PNG/control passes here.
 Routes are unique to Character Designer so this pack can coexist with the
-standalone NodeRig package.
+standalone Poser3D package.
 """
 
 import base64
