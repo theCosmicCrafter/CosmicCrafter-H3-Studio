@@ -11,6 +11,8 @@ const iframeToNode = new Map();
 // the guards below because the current frontend's Vue-side resize path never
 // calls node.onResize and workflow restore bypasses it entirely.
 const NODE_MIN_SIZE = [440, 480];
+const DEFAULT_NODE_SIZE = [720, 1080];
+const PRIOR_OUTPUT_HEAVY_DEFAULT_SIZE = [720, 840];
 const EDITOR_MIN_HEIGHT = 340;
 
 window.addEventListener("message", (event) => {
@@ -186,11 +188,15 @@ app.registerExtension({
                 // ResizeObserver on the iframe for Vue-side resizes that
                 // bypass onResize entirely.
                 this.min_size = [...NODE_MIN_SIZE];
-                this.setSize([720, 840]);
+                this.setSize([...DEFAULT_NODE_SIZE]);
 
                 const enforceMinSize = () => {
                     const w = this.size?.[0] ?? 0;
                     const h = this.size?.[1] ?? 0;
+                    if (w === PRIOR_OUTPUT_HEAVY_DEFAULT_SIZE[0] && h === PRIOR_OUTPUT_HEAVY_DEFAULT_SIZE[1]) {
+                        this.setSize([...DEFAULT_NODE_SIZE]);
+                        return;
+                    }
                     if (w < NODE_MIN_SIZE[0] || h < NODE_MIN_SIZE[1]) {
                         this.setSize([
                             Math.max(w, NODE_MIN_SIZE[0]),

@@ -1442,6 +1442,7 @@ canvas {
 }
 
 .lens-section:last-child { border-bottom: none; }
+.lens-effects-note { opacity: 0.68; padding-bottom: 2px; }
 
 .lens-section-label {
     font-size: 9px;
