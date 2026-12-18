@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cosmiccrafter-h3-studio"
-description = "H3 Studio: MiniMax-H3 motion context, AV masking, long-video extension, prefix-stream seam protection, circular looping, VRAM tiling, and prompt toolkit for ComfyUI"
-version = "1.1.0"
+description = "H3 Studio: MiniMax-H3 motion context, AV masking, long-video extension, Character Designer sheets/3D posing, circular looping, VRAM tiling, and prompt toolkit for ComfyUI"
+version = "1.2.0"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "GPL-3.0-only" }
@@ -17,6 +17,8 @@ keywords = [
     "long-video",
     "looping",
     "vram-tiling",
+    "character-design",
+    "pose-control",
     "cosmic-crafter",
 ]
 classifiers = [

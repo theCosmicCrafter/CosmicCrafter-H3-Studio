@@ -1,0 +1,300 @@
+import colorsys
+import json
+
+import numpy as np
+import torch
+from comfy_api.latest import io
+
+
+POSE_KEYPOINT_IO = io.Custom("POSE_KEYPOINT")
+
+
+def parse_json_object(value, label):
+    if isinstance(value, dict):
+        return value
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{label} is empty")
+    try:
+        parsed = json.loads(value)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"{label} is not valid JSON: {exc}") from exc
+    if not isinstance(parsed, dict):
+        raise ValueError(f"{label} must contain a JSON object")
+    return parsed
+
+
+def extract_control_pack(value):
+    data = parse_json_object(value, "control_pack_json")
+    if data.get("schema") == "character-designer-control-pack/v1":
+        return data
+    nested = data.get("control_pack")
+    if isinstance(nested, dict) and nested.get("schema") == "character-designer-control-pack/v1":
+        return nested
+    return data
+
+
+def control_objects(control_pack):
+    objects = control_pack.get("objects", [])
+    return objects if isinstance(objects, list) else []
+
+
+ANIMA_LLLITE_PALETTE = (
+    (230, 25, 75),
+    (60, 180, 75),
+    (0, 130, 200),
+    (245, 130, 48),
+    (145, 30, 180),
+    (70, 240, 240),
+    (240, 50, 230),
+    (210, 245, 60),
+    (0, 128, 128),
+    (170, 110, 40),
+    (128, 0, 0),
+    (0, 0, 128),
+)
+
+
+def color_for_index(index, mode="vivid"):
+    if mode == "anima_lllite":
+        return ANIMA_LLLITE_PALETTE[index % len(ANIMA_LLLITE_PALETTE)]
+    if mode == "grayscale":
+        value = 0.25 + 0.65 * ((index + 1) / 16.0)
+        return tuple(int(round(value * 255)) for _ in range(3))
+    lightness = 0.58 if mode == "vivid" else 0.72
+    saturation = 0.82 if mode == "vivid" else 0.48
+    hue = ((index * 137.508) % 360) / 360.0
+    r, g, b = colorsys.hls_to_rgb(hue, lightness, saturation)
+    return tuple(int(round(channel * 255)) for channel in (r, g, b))
+
+
+def normalize_keypoints(values):
+    if values is None:
+        return None
+    if not isinstance(values, list):
+        return None
+    if all(isinstance(number, (int, float)) for number in values):
+        return values
+    flattened = []
+    for point in values:
+        if not isinstance(point, list) or len(point) < 3:
+            return None
+        flattened.extend([point[0], point[1], point[2]])
+    return flattened
+
+
+def normalize_pose_frame(value):
+    frame = parse_json_object(value, "pose_keypoints_json")
+    people = frame.get("people", [])
+    if not isinstance(people, list):
+        people = []
+    normalized_people = []
+    for person in people:
+        if not isinstance(person, dict):
+            continue
+        clean = dict(person)
+        for key in ("pose_keypoints_2d", "face_keypoints_2d", "hand_left_keypoints_2d", "hand_right_keypoints_2d"):
+            clean[key] = normalize_keypoints(clean.get(key))
+        normalized_people.append(clean)
+    return {
+        "version": frame.get("version", "character-designer-openpose/v1"),
+        "canvas_width": int(frame.get("canvas_width", frame.get("width", 0)) or 0),
+        "canvas_height": int(frame.get("canvas_height", frame.get("height", 0)) or 0),
+        "people": normalized_people,
+    }
+
+
+class CharacterDesignerMaskSelector(io.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="CharacterDesignerMaskSelector",
+            display_name="Character Designer | Pose Mask Selector",
+            category="Character Designer/Pose/Control",
+            description="Select one object/body mask from a Character Designer object_masks batch by index or object name.",
+            search_aliases=["Character Designer", "mask", "object mask", "region", "ControlNet"],
+            inputs=[
+                io.Mask.Input("object_masks", tooltip="MASK batch from the 3D Poser node."),
+                io.String.Input("control_pack_json", multiline=True, force_input=True, tooltip="control_pack_json or scene_json from the 3D Poser node."),
+                io.Int.Input("object_index", default=0, min=0, max=255, tooltip="Mask batch index to select when object_name is empty or does not match."),
+                io.String.Input("object_name", default="", optional=True, tooltip="Optional case-insensitive object, root, or asset name to select."),
+            ],
+            outputs=[
+                io.Mask.Output("mask", display_name="mask"),
+                io.Int.Output("selected_index", display_name="selected_index"),
+                io.Int.Output("object_count", display_name="object_count"),
+                io.String.Output("object_json", display_name="object_json"),
+            ],
+        )
+
+    @classmethod
+    def execute(cls, object_masks, control_pack_json, object_index=0, object_name="") -> io.NodeOutput:
+        if not isinstance(object_masks, torch.Tensor) or object_masks.ndim != 3:
+            raise ValueError("object_masks must be a MASK batch with shape [N,H,W]")
+        count = int(object_masks.shape[0])
+        if count == 0:
+            raise ValueError("object_masks batch is empty")
+        pack = extract_control_pack(control_pack_json)
+        objects = control_objects(pack)
+        index = int(object_index)
+        query = (object_name or "").strip().lower()
+        if query:
+            for fallback_index, entry in enumerate(objects):
+                names = [entry.get("name"), entry.get("root_name"), entry.get("asset_id"), entry.get("id")]
+                if any(query in str(name).lower() for name in names if name is not None):
+                    index = int(entry.get("mask_index", entry.get("index", fallback_index)))
+                    break
+        if index < 0 or index >= count:
+            raise ValueError(f"Selected mask index {index} is outside the object_masks batch of {count} masks")
+        entry = objects[index] if index < len(objects) and isinstance(objects[index], dict) else {"index": index}
+        summary = dict(entry)
+        summary["selected_index"] = index
+        summary["object_count"] = count
+        return io.NodeOutput(object_masks[index:index + 1], index, count, json.dumps(summary, sort_keys=True, separators=(",", ":")))
+
+
+class CharacterDesignerKeypointFormatter(io.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="CharacterDesignerKeypointFormatter",
+            display_name="Character Designer | Keypoint Formatter",
+            category="Character Designer/Pose/Control",
+            description="Normalize Character Designer exact projected keypoints into OpenPose JSON, compact text, CSV, or POSE_KEYPOINT format.",
+            search_aliases=["Character Designer", "OpenPose", "DWPose", "POSE_KEYPOINT", "keypoints"],
+            inputs=[
+                io.String.Input("pose_keypoints_json", multiline=True, force_input=True, tooltip="pose_keypoints_json from the 3D Poser node."),
+                io.Combo.Input("output_format", options=["pose_keypoint", "openpose_json", "compact_json", "csv"], default="pose_keypoint", tooltip="Text representation to emit on formatted_json. The POSE_KEYPOINT output is always populated."),
+            ],
+            outputs=[
+                io.String.Output("formatted_json", display_name="formatted_json"),
+                POSE_KEYPOINT_IO.Output("pose_keypoint", display_name="pose_keypoint"),
+                io.Int.Output("people_count", display_name="people_count"),
+                io.Int.Output("width", display_name="width"),
+                io.Int.Output("height", display_name="height"),
+            ],
+        )
+
+    @classmethod
+    def execute(cls, pose_keypoints_json, output_format="pose_keypoint") -> io.NodeOutput:
+        frame = normalize_pose_frame(pose_keypoints_json)
+        people_count = len(frame["people"])
+        width = frame["canvas_width"]
+        height = frame["canvas_height"]
+        if output_format == "openpose_json":
+            formatted = json.dumps(frame, ensure_ascii=False, indent=2)
+        elif output_format == "csv":
+            rows = ["person,keypoint_index,x,y,confidence"]
+            for person_index, person in enumerate(frame["people"]):
+                values = person.get("pose_keypoints_2d") or []
+                for index in range(0, len(values) - 2, 3):
+                    rows.append(f"{person_index},{index // 3},{values[index]},{values[index + 1]},{values[index + 2]}")
+            formatted = "\n".join(rows)
+        else:
+            formatted = json.dumps(frame, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        return io.NodeOutput(formatted, [frame], people_count, width, height)
+
+
+class CharacterDesignerRegionComposer(io.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="CharacterDesignerRegionComposer",
+            display_name="Character Designer | Region Composer",
+            category="Character Designer/Pose/Control",
+            description="Composite a Character Designer object mask batch into a stable instance-color region map for regional prompting and color-ID workflows.",
+            search_aliases=["Character Designer", "regional prompting", "region color", "instance mask", "Anima regional"],
+            inputs=[
+                io.Mask.Input("object_masks", tooltip="MASK batch from the 3D Poser node."),
+                io.String.Input("control_pack_json", multiline=True, force_input=True, tooltip="control_pack_json or scene_json from the 3D Poser node."),
+                io.Combo.Input("palette", options=["vivid", "pastel", "grayscale", "anima_lllite"], default="vivid", tooltip="Color palette used for the instance-color composite. anima_lllite uses the BV/Anima LLLite palette and white background."),
+                io.Boolean.Input("later_objects_on_top", default=True, label_on="later on top", label_off="earlier on top", tooltip="Resolve overlapping object masks by letting later batch entries cover earlier entries."),
+            ],
+            outputs=[
+                io.Image.Output("region_image", display_name="region_image"),
+                io.Mask.Output("combined_mask", display_name="combined_mask"),
+                io.String.Output("region_json", display_name="region_json"),
+                io.Int.Output("object_count", display_name="object_count"),
+            ],
+        )
+
+    @classmethod
+    def execute(cls, object_masks, control_pack_json, palette="vivid", later_objects_on_top=True) -> io.NodeOutput:
+        if not isinstance(object_masks, torch.Tensor) or object_masks.ndim != 3:
+            raise ValueError("object_masks must be a MASK batch with shape [N,H,W]")
+        count = int(object_masks.shape[0])
+        if count == 0:
+            raise ValueError("object_masks batch is empty")
+        masks = object_masks.detach().cpu().numpy()
+        height, width = masks.shape[1], masks.shape[2]
+        labels = np.zeros((height, width), dtype=np.int32)
+        indices = range(count) if later_objects_on_top else range(count - 1, -1, -1)
+        for index in indices:
+            labels[masks[index] >= 0.5] = index + 1
+        image = np.full((height, width, 3), 255 if palette == "anima_lllite" else 0, dtype=np.uint8)
+        pack = extract_control_pack(control_pack_json)
+        objects = control_objects(pack)
+        entries = []
+        for index in range(count):
+            color = color_for_index(index, palette)
+            image[labels == index + 1] = color
+            source = objects[index] if index < len(objects) and isinstance(objects[index], dict) else {}
+            entries.append({
+                "mask_index": index,
+                "label": index + 1,
+                "color": "#%02x%02x%02x" % color,
+                "name": source.get("name", f"object_{index + 1}"),
+                "root_name": source.get("root_name"),
+                "asset_id": source.get("asset_id"),
+                "pixels": int(np.count_nonzero(labels == index + 1)),
+            })
+        combined = torch.from_numpy((labels > 0).astype(np.float32))[None,]
+        region_image = torch.from_numpy(image.astype(np.float32) / 255.0)[None,]
+        region_json = json.dumps({
+            "schema": "character-designer-region-map/v1",
+            "width": width,
+            "height": height,
+            "palette": palette,
+            "later_objects_on_top": bool(later_objects_on_top),
+            "object_count": count,
+            "objects": entries,
+        }, sort_keys=True, separators=(",", ":"))
+        return io.NodeOutput(region_image, combined, region_json, count)
+
+
+class CharacterDesignerControlPackInfo(io.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="CharacterDesignerControlPackInfo",
+            display_name="Character Designer | Control Pack Info",
+            category="Character Designer/Pose/Control",
+            description="Inspect a Character Designer control pack and expose its dimensions, object count, people count, and human-readable wiring summary.",
+            search_aliases=["Character Designer", "control pack", "metadata", "OpenPose depth normal"],
+            inputs=[
+                io.String.Input("control_pack_json", multiline=True, force_input=True, tooltip="control_pack_json or scene_json from the 3D Poser node."),
+            ],
+            outputs=[
+                io.Int.Output("width", display_name="width"),
+                io.Int.Output("height", display_name="height"),
+                io.Int.Output("object_count", display_name="object_count"),
+                io.Int.Output("people_count", display_name="people_count"),
+                io.String.Output("summary", display_name="summary"),
+            ],
+        )
+
+    @classmethod
+    def execute(cls, control_pack_json) -> io.NodeOutput:
+        pack = extract_control_pack(control_pack_json)
+        width = int(pack.get("width", 0) or 0)
+        height = int(pack.get("height", 0) or 0)
+        objects = control_objects(pack)
+        object_count = int(pack.get("object_count", len(objects)) or 0)
+        people_count = int(pack.get("people_count", 0) or 0)
+        passes = pack.get("passes", [])
+        passes_text = ", ".join(passes) if isinstance(passes, list) and passes else "no aligned passes"
+        summary = "\n".join([
+            f"Character Designer control pack: {width}x{height}, {object_count} object(s), {people_count} posed bodie(s).",
+            f"Available passes: {passes_text}.",
+            "Recommended wiring: openpose_image and depth_image into separate ControlNets; use object_masks with Character Designer Mask Selector or Region Composer for regional prompting.",
+        ])
+        return io.NodeOutput(width, height, object_count, people_count, summary)

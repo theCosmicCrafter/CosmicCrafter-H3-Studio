@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Poser</title>
+    <meta name="color-scheme" content="dark light">
+    <script>
+        (function () {
+            const media = matchMedia('(prefers-color-scheme: dark)');
+            const frame = window.frameElement;
+            function sync() {
+                const scheme = frame && frame.ownerDocument.defaultView.getComputedStyle(frame).colorScheme;
+                document.documentElement.dataset.characterDesignerTheme = (scheme === 'light' || scheme === 'dark') ? scheme : (media.matches ? 'dark' : 'light');
+            }
+            sync();
+            media.addEventListener('change', sync);
+            if (frame) new MutationObserver(sync).observe(frame, { attributes: true, attributeFilter: ['style', 'class'] });
+        })();
+    </script>
+    <link rel="stylesheet" href="style.css?v=4.17">
+    <!-- Three.js CDN -->
+    <script src="vendor/three.min.js"></script>
+    <script src="vendor/OrbitControls.js"></script>
+    <script src="vendor/GLTFLoader.js"></script>
+    <script src="vendor/TransformControls.js"></script>
+    <script src="vendor/CCDIKSolver.js"></script>
+</head>
+<body>
+
+    <!-- ======== TOP-LEFT: Floating Brand Chip ======== -->
+    <div class="brand-chip">
+        <span class="logo">3D Poser</span>
+        <span class="subtitle">Pose a mannequin for image-to-image</span>
+    </div>
+
+    <!-- ======== RIGHT: Scene Graph Panel ======== -->
+    <button id="scene-panel-toggle" class="scene-panel-toggle" type="button" title="Show or hide the scene hierarchy">Scene</button>
+    <div class="scene-panel" id="scene-panel">
+        <div class="scene-panel-header">
+            <span>Scene hierarchy</span>
+        </div>
+        <ul class="scene-list" id="scene-list">
+            <li class="scene-empty">No objects in the scene.</li>
+        </ul>
+    </div>
+
+    <!-- ======== BOTTOM: Floating Dock ======== -->
+    <div class="dock" id="bottom-dock">
+
+        <!-- Primary workflow actions: keep the ComfyUI-critical controls visible first -->
+        <div class="dock-group dock-group--row dock-group--primary">
+            <label class="autosync-toggle" for="autosync-toggle" title="Automatically push editor changes into this ComfyUI node">
+                <input type="checkbox" id="autosync-toggle" checked>
+                <span id="autosync-label">Auto-sync</span>
+            </label>
+            <button id="btn-send-memory" class="dock-btn dock-btn--send" title="Push the current editor state into this ComfyUI node">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13"/><path d="M22 2L15 22 11 13 2 9l20-7z"/></svg>
+                <span id="send-memory-label">Send to node</span>
+            </button>
+            <button id="btn-generate" class="dock-btn dock-btn--accent" title="Send the current pose and run the ComfyUI workflow">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                <span id="generate-label">Send + Run</span>
+            </button>
+        </div>
+
+        <div class="dock-divider"></div>
+
+        <!-- Scene render settings -->
+        <div class="dock-group">
+            <label class="dock-label" for="res-selector">Resolution</label>
+            <select id="res-selector" class="res-dropdown">
+                <option value="1024x1024">1024 × 1024</option>
+                <option value="720x960">720 × 960</option>
+                <option value="1024x720">1024 × 720</option>
+            </select>
+        </div>
+
+        <div class="dock-group">
+            <label class="dock-label" for="body-selector">Body</label>
+            <select id="body-selector" class="res-dropdown">
+                <option value="female" selected>Female</option>
+                <option value="male">Male</option>
+            </select>
+        </div>
+
+        <div class="dock-group">
+            <label class="dock-label">Light: <span id="light-val">0.8</span></label>
+            <div class="light-control">
+                <span class="dock-label" style="opacity:0.4;">0</span>
+                <input type="range" id="light-intensity" class="light-slider" min="0" max="5" step="0.1" value="0.8">
+                <span class="dock-label" style="opacity:0.4;">5</span>
+            </div>
+        </div>
+
+        <span class="dock-break" aria-hidden="true"></span>
+        <div class="dock-divider"></div>
+
+        <!-- Scene content -->
+        <div class="dock-group dock-group--row">
+            <input type="file" id="model-upload" accept=".glb,.gltf" style="display: none;" />
+            <button id="btn-load" class="dock-btn dock-btn--load">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                <span id="load-label">Load 3D model</span>
+            </button>
+            <button id="btn-clear" class="dock-btn dock-btn--clear">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+                <span id="clear-label">Clear scene</span>
+            </button>
+        </div>
+
+        <div class="dock-divider"></div>
+
+        <!-- Background plate -->
+        <div class="dock-group dock-group--row">
+            <label class="dock-label">Background</label>
+            <input type="file" id="bg-upload" accept=".png,.jpg,.jpeg,.webp" style="display: none;" />
+            <button id="btn-bg-load" class="dock-btn dock-btn--bg" title="Load a PNG/JPG image">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                <span id="bg-load-label">+ Image</span>
+            </button>
+            <button id="btn-bg-export-toggle" class="dock-btn bg-export-toggle" style="display:none;" title="Include background in export">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                Export
+            </button>
+            <button id="btn-bg-remove" class="dock-btn dock-btn--bg-remove" style="display:none;" title="Remove background">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+        </div>
+
+        <div class="dock-divider"></div>
+
+        <!-- Optional file export -->
+        <div class="dock-group dock-group--row">
+            <label class="dock-label">Save</label>
+            <button id="btn-save-input" class="dock-btn dock-btn--primary">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                /input
+            </button>
+        </div>
+
+    </div>
+
+    <!-- Camera Distance HUD -->
+    <div class="camera-hud" id="camera-hud">
+        <span class="hud-label">📷 Camera</span>
+        <div class="hud-track">
+            <div class="hud-fill" id="hud-fill"></div>
+        </div>
+        <span class="hud-value" id="hud-dist-val">0.00</span>
+    </div>
+
+    <!-- Status Toast -->
+    <div id="status-message" class="status"></div>
+
+    <!-- Clear confirmation modal -->
+    <div id="clear-modal" class="modal-overlay">
+        <div class="modal-box">
+            <h3>Are you sure?</h3>
+            <p>All models will be removed from the scene.</p>
+            <div class="modal-actions">
+                <button id="btn-cancel" class="modal-btn modal-btn--no">No</button>
+                <button id="btn-confirm-clear" class="modal-btn modal-btn--yes">Yes</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- WebGL Canvas will be injected here by app.js -->
+    <script src="controlPasses.js?v=1.3"></script>
+    <script src="app.js?v=4.21"></script>
+    <script src="skeletonRig.js?v=4.25"></script>
+    <script src="lensCamera.js?v=1.5"></script>
+</body>
+</html>

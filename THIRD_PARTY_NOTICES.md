@@ -30,6 +30,28 @@ Attribution carried over from upstream THIRD_PARTY_NOTICES.md:
 
 CosmicCrafter-H3-Studio runtime code is GPL-3.0-only (see LICENSE).
 
+## Character Designer
+
+`character_designer/` combines two separately attributed upstream bodies of
+work inside this GPL-3.0-only package:
+
+- The interactive 3D Poser editor, browser control-pass renderer, mannequin
+  assets, and aligned control-pack backend are adapted from NodeRig /
+  ComfyUI-3D-Pose-Editor (Apache-2.0). See
+  `character_designer/NODERIG-LICENSE.txt`. Bundled MakeHuman-derived body
+  assets remain CC0 as documented in
+  `character_designer/assets/characters/README.md`.
+- The sheet vocabulary, prompt planner, layout/compositor, frame picking, and
+  face-blur logic in `character_designer/sheetlib/` are vendored from
+  5tar5ystem-MMH3-Character-Sheet-Builder
+  (https://github.com/The5toryofthe5ecret5tar5ystem/5tar5ystem-MMH3-Character-Sheet-Builder),
+  GPL-3.0, copyright upstream contributors. See
+  `character_designer/sheetlib/NOTICE-5TAR5YSTEM.txt` and
+  `character_designer/sheetlib/LICENSE-5TAR5YSTEM.txt`. The ComfyUI node
+  wrappers in `character_designer/sheet_nodes.py` are modular adaptations for
+  this GPL package and intentionally do not reproduce the upstream monolithic
+  node or web application.
+
 ## Absorbed nodes
 
 - `h3_facefix.py` (`PixelAIH3FaceSizeFade`) is a faithful port of the node
