@@ -2166,9 +2166,37 @@ input[type="text"]::placeholder {
         max-width: calc(100vw - 16px);
     }
 
+    .skeleton-badge {
+        max-width: 112px;
+        padding: 4px 6px;
+        gap: 4px;
+    }
+    .skeleton-badge-text { display: none; }
+    .skel-tabs { gap: 2px; }
+    .skel-tab-btn {
+        width: 24px;
+        height: 24px;
+        font-size: 12px;
+    }
+    .skel-tab-btn.skel-vis-btn {
+        width: 24px;
+        min-width: 24px;
+        padding: 0;
+        font-size: 0;
+    }
+    .skel-tab-btn.skel-vis-btn::before {
+        font-size: 12px;
+        content: "👁";
+    }
+    .skel-tab-btn.skel-vis-btn[data-mode="preview"]::before {
+        content: "✎";
+    }
+
+    /* Keep the rig badge and lens header in separate horizontal lanes. A
+       full-width lens drawer is impossible to use in narrow embedded nodes. */
     .lens-panel {
-        width: calc(100vw - 28px);
-        max-width: calc(100vw - 28px);
+        width: min(215px, calc(100vw - 160px));
+        max-width: min(215px, calc(100vw - 160px));
         max-height: min(45vh, calc(100vh - var(--dock-reserve, 28px) - 52px));
     }
 
@@ -2208,7 +2236,7 @@ input[type="text"]::placeholder {
         width: calc(100vw - 12px);
         max-width: calc(100vw - 12px);
         box-sizing: border-box;
-        max-height: 45vh;
+        max-height: min(36vh, 132px);
         overflow-x: hidden;
         overflow-y: auto;
         bottom: 6px;

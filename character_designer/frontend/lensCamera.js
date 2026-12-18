@@ -427,9 +427,22 @@
             '</div>';
 
         document.body.appendChild(panel);
-        if (window.innerWidth < 760 || window.innerHeight < 560) {
+        var compactLensMedia = window.matchMedia("(max-width: 760px), (max-height: 560px)");
+        function collapseForCompactViewport(event) {
+            if (event.matches) panel.classList.add("lens-panel--collapsed");
+        }
+        if (compactLensMedia.matches) {
             panel.classList.add("lens-panel--collapsed");
         }
+        function watchCompactMedia(media) {
+            if (media.addEventListener) {
+                media.addEventListener("change", collapseForCompactViewport);
+            } else if (media.addListener) {
+                media.addListener(collapseForCompactViewport);
+            }
+        }
+        watchCompactMedia(compactLensMedia);
+        watchCompactMedia(window.matchMedia("(max-width: 560px), (max-height: 480px)"));
         var header = panel.querySelector(".lens-header");
         if (header) {
             header.addEventListener("click", function () {

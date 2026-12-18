@@ -1091,7 +1091,7 @@
             '<span class="skeleton-badge-icon">\uD83E\uDDB4</span>' +
             '<span class="skeleton-badge-text" title="Rig detected \u00B7 ' + count + ' bones">' + (isSkelVisualEnabled ? "Select a joint" : "Pose preview") + '</span>' +
             '<div class="skel-tabs">' +
-                '<button class="skel-tab-btn skel-vis-btn" id="skel-tab-vis" title="Select a joint, then drag a rotation ring or use the sliders.">' + (isSkelVisualEnabled ? "Hide rig" : "Edit pose") + '</button>' +
+                '<button class="skel-tab-btn skel-vis-btn" id="skel-tab-vis" data-mode="' + (isSkelVisualEnabled ? "editing" : "preview") + '" title="Select a joint, then drag a rotation ring or use the sliders.">' + (isSkelVisualEnabled ? "Hide rig" : "Edit pose") + '</button>' +
                 '<button class="skel-tab-btn ' + (currentSkeletonTab === "bone" ? "active" : "") + '" id="skel-tab-bone" title="Bone control">\uD83E\uDDB4</button>' +
                 '<button class="skel-tab-btn ' + (currentSkeletonTab === "pose" ? "active" : "") + '" id="skel-tab-pose" title="Pose library">\uD83D\uDCDA</button>' +
             '</div>';
@@ -1112,7 +1112,10 @@
         var badgeText = document.querySelector("#skeleton-badge .skeleton-badge-text");
         if (badgeText) badgeText.textContent = isSkelVisualEnabled ? "Select a joint" : "Pose preview";
         var btn = document.getElementById("skel-tab-vis");
-        if (btn) btn.innerHTML = isSkelVisualEnabled ? "Hide rig" : "Edit pose";
+        if (btn) {
+            btn.innerHTML = isSkelVisualEnabled ? "Hide rig" : "Edit pose";
+            btn.dataset.mode = isSkelVisualEnabled ? "editing" : "preview";
+        }
     }
 
     function toggleSkelVisibility() {
