@@ -209,6 +209,16 @@
         if (renderTarget) syncUniforms();
     }
 
+    function suspendPostprocess() {
+        var wasEnabled = isPostEnabled;
+        isPostEnabled = false;
+        return wasEnabled;
+    }
+
+    function restorePostprocess(wasEnabled) {
+        if (wasEnabled) checkPostProcess();
+    }
+
     // ============================================================
     // APPLY FOCAL LENGTH / MODE
     // ============================================================
@@ -347,13 +357,13 @@
         panel.innerHTML =
             // ── Header ──────────────────────────────────────────
             '<div class="lens-header">' +
-                '<span class="lens-title">📷 Lens</span>' +
+                '<span class="lens-title">🎥 Camera</span>' +
                 '<span class="lens-header-info" id="lens-header-info">50mm · Normal</span>' +
             '</div>' +
 
             // ── Focal length ──────────────────────────────────
             '<div class="lens-section">' +
-                '<div class="lens-section-label">Focal length</div>' +
+                '<div class="lens-section-label">Camera framing</div>' +
                 '<div class="lens-presets">' + buildPresetChips() + '</div>' +
                 '<div class="lens-slider-group">' +
                     '<input type="range" id="lens-focal-slider" class="lens-slider lens-slider-focal"' +
@@ -370,6 +380,11 @@
                     '<button class="lens-type-btn" id="lens-type-angular">◻ Wide</button>' +
                     '<button class="lens-type-btn" id="lens-type-fisheye">◉ Fisheye</button>' +
                 '</div>' +
+            '</div>' +
+
+            // ── Reference-only optical effects ─────────────────────
+            '<div class="lens-section lens-effects-note">' +
+                '<div class="lens-section-label">Reference-only effects — excluded from control passes</div>' +
             '</div>' +
 
             // ── Distortion (hidden in Normal mode) ────────────────
@@ -562,6 +577,8 @@
         setState:  applyLensState,
         reset:     resetLens,
         isActive:  function () { return isPostEnabled; },
+        suspendPostprocess: suspendPostprocess,
+        restorePostprocess: restorePostprocess,
         getFocal:  function () { return focalLength; },
         getFOV:    function () { return fovFromFocal(focalLength); },
         getState:  function () {

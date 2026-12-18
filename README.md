@@ -117,7 +117,7 @@ Measured on a 124-frame clip carrying 11 single-frame beats (37 latent frames):
 
 Character Designer adds a composable character toolchain rather than a monolithic sheet node:
 
-* **Embedded 3D Poser**: pose female/male mannequins or custom GLB objects in the browser and output aligned control planes — exact projected OpenPose, depth, normals, shaded mesh, object masks, color IDs, alpha, structured keypoints, and scene metadata.
+* **Embedded 3D Poser**: pose female/male mannequins or custom GLB objects in a large browser editor. Its compact main output stays uncluttered; connect the optional Control Pack Expander when you need exact projected OpenPose, depth, normals, shaded mesh, object masks, color IDs, alpha, structured keypoints, and scene metadata.
 * **Separate sheet planners**: `Pose Sheet Planner` and `Expression Sheet Planner` are independent nodes. The default pose sheet covers all 13 pose keys; expression presets cover 6 basic, 12 extended, or all 22 expressions. Run them in parallel branches or in sequence.
 * **Model-agnostic prompting**: planner output defaults to plain natural language for Flux/Krea/Anima/Ming/H3/etc.; `h3_structured` is available when MiniMax-style sections are wanted.
 * **Composable outputs**: one-pass `sheet_prompt`, per-cell `cells_json`, and `layout_json` feed `Cell Prompt Selector`, user-owned generation backends, `Frame Picker`, and `Sheet Composer`.

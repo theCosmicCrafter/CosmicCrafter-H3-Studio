@@ -9,7 +9,7 @@ from PIL import Image
 from comfy_api.latest import ComfyExtension, io
 from typing_extensions import override
 
-from .control_companions import CharacterDesignerControlPackInfo, CharacterDesignerKeypointFormatter, CharacterDesignerMaskSelector, CharacterDesignerRegionComposer
+from .control_companions import CONTROL_PACK_IO, CharacterDesignerControlPackExpander, CharacterDesignerControlPackInfo, CharacterDesignerKeypointFormatter, CharacterDesignerMaskSelector, CharacterDesignerRegionComposer
 from .sheet_nodes import CHARACTER_DESIGNER_SHEET_NODES
 
 
@@ -96,21 +96,13 @@ class CharacterDesigner3DPoser(io.ComfyNode):
                 io.String.Output("prompt_hint", display_name="prompt_hint", tooltip="Prompt guidance generated from the current scene and camera."),
                 io.Int.Output("width", display_name="width", tooltip="Rendered width in pixels."),
                 io.Int.Output("height", display_name="height", tooltip="Rendered height in pixels."),
-                io.Image.Output("shaded_mesh_image", display_name="shaded_mesh_image", tooltip="Clean shaded objects on black, without helpers, grid, floor, or background. Suitable for direct 3D-pose adapters."),
-                io.Image.Output("openpose_image", display_name="openpose_image", tooltip="Exact model-projected OpenPose-style skeleton image; no pose detector is used."),
-                io.Image.Output("depth_image", display_name="depth_image", tooltip="Camera-depth control image, near white and far black."),
-                io.Image.Output("normal_image", display_name="normal_image", tooltip="Camera-space surface-normal control image."),
-                io.Image.Output("color_id_image", display_name="color_id_image", tooltip="Flat instance-color object visualization generated from exact object labels."),
-                io.Mask.Output("object_masks", display_name="object_masks", tooltip="Batch of binary object/body masks in control_pack_json object order."),
-                io.Mask.Output("alpha_mask", display_name="alpha_mask", tooltip="Combined foreground silhouette mask."),
-                io.String.Output("pose_keypoints_json", display_name="pose_keypoints_json", tooltip="OpenPose-compatible keypoint JSON with exact projected model joints."),
-                io.String.Output("control_pack_json", display_name="control_pack_json", tooltip="Binary-free control-pack manifest: object order, labels, dimensions, depth range, pass availability, and recommended use."),
+                CONTROL_PACK_IO.Output("control_pack", display_name="control_pack", tooltip="In-memory aligned control pack. Connect to Character Designer | Control Pack Expander only when control images, masks, or keypoints are needed."),
             ],
             hidden=[io.Hidden.unique_id],
         )
 
     @classmethod
-    def execute(cls, flip_horizontal: bool = False) -> io.NodeOutput:
+    def execute_core(cls, flip_horizontal: bool = False):
         node_id = str(getattr(cls.hidden, "unique_id", "") or "")
         pose_b64, bg_b64 = cls.poses.get(node_id, (cls.latest_pose_b64, cls.latest_bg_b64))
         if not pose_b64:
@@ -161,22 +153,29 @@ class CharacterDesigner3DPoser(io.ComfyNode):
         control_pack_json = json.dumps(control["manifest"], ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         pose_keypoints_json = json.dumps(control["keypoints"], ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
+        control["pose_keypoints_json"] = pose_keypoints_json
+        control["control_pack_json"] = control_pack_json
+        return {
+            "pose_tensor": pose_tensor,
+            "background_tensor": bg_tensor,
+            "scene_json": scene_json,
+            "prompt_hint": prompt_hint,
+            "width": width,
+            "height": height,
+            "control_pack": control,
+        }
+
+    @classmethod
+    def execute(cls, flip_horizontal: bool = False) -> io.NodeOutput:
+        result = cls.execute_core(flip_horizontal)
         return io.NodeOutput(
-            pose_tensor,
-            bg_tensor,
-            scene_json,
-            prompt_hint,
-            width,
-            height,
-            control["shaded_mesh"],
-            control["openpose"],
-            control["depth"],
-            control["normal"],
-            control["color_id"],
-            control["object_masks"],
-            control["alpha_mask"],
-            pose_keypoints_json,
-            control_pack_json,
+            result["pose_tensor"],
+            result["background_tensor"],
+            result["scene_json"],
+            result["prompt_hint"],
+            result["width"],
+            result["height"],
+            result["control_pack"],
         )
 
     @classmethod
@@ -394,6 +393,7 @@ class CharacterDesigner3DPoser(io.ComfyNode):
 
 CHARACTER_DESIGNER_NODE_CLASSES = [
     CharacterDesigner3DPoser,
+    CharacterDesignerControlPackExpander,
     CharacterDesignerMaskSelector,
     CharacterDesignerKeypointFormatter,
     CharacterDesignerRegionComposer,

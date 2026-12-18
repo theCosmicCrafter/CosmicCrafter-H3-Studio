@@ -7,6 +7,7 @@ from comfy_api.latest import io
 
 
 POSE_KEYPOINT_IO = io.Custom("POSE_KEYPOINT")
+CONTROL_PACK_IO = io.Custom("CHARACTER_DESIGNER_CONTROL_PACK")
 
 
 def parse_json_object(value, label):
@@ -103,6 +104,58 @@ def normalize_pose_frame(value):
     }
 
 
+class CharacterDesignerControlPackExpander(io.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="CharacterDesignerControlPackExpander",
+            display_name="Character Designer | Control Pack Expander",
+            category="Character Designer/Pose/Control",
+            description="Expand the 3D Poser control_pack output into aligned pose-control images, masks, keypoints, and manifest JSON only when a workflow needs them.",
+            search_aliases=["Character Designer", "control pack", "OpenPose", "depth", "normal", "object masks", "ControlNet"],
+            inputs=[
+                CONTROL_PACK_IO.Input("control_pack", tooltip="control_pack output from Character Designer | 3D Poser."),
+            ],
+            outputs=[
+                io.Image.Output("shaded_mesh_image", display_name="shaded_mesh_image", tooltip="Clean shaded objects on black, without helpers, grid, floor, or background."),
+                io.Image.Output("openpose_image", display_name="openpose_image", tooltip="Exact model-projected OpenPose-style skeleton image."),
+                io.Image.Output("depth_image", display_name="depth_image", tooltip="Camera-depth control image, near white and far black."),
+                io.Image.Output("normal_image", display_name="normal_image", tooltip="Camera-space surface-normal control image."),
+                io.Image.Output("color_id_image", display_name="color_id_image", tooltip="Flat instance-color object visualization generated from exact object labels."),
+                io.Mask.Output("object_masks", display_name="object_masks", tooltip="Batch of binary object/body masks in control_pack_json object order."),
+                io.Mask.Output("alpha_mask", display_name="alpha_mask", tooltip="Combined foreground silhouette mask."),
+                io.String.Output("pose_keypoints_json", display_name="pose_keypoints_json", tooltip="OpenPose-compatible keypoint JSON with exact projected model joints."),
+                io.String.Output("control_pack_json", display_name="control_pack_json", tooltip="Binary-free control-pack manifest with object order, dimensions, labels, depth range, and pass availability."),
+            ],
+        )
+
+    @classmethod
+    def execute(cls, control_pack) -> io.NodeOutput:
+        if not isinstance(control_pack, dict) or not isinstance(control_pack.get("manifest"), dict):
+            raise ValueError("Connect the control_pack output from Character Designer | 3D Poser")
+        required_images = ("shaded_mesh", "openpose", "depth", "normal", "color_id", "object_masks", "alpha_mask")
+        missing = [name for name in required_images if name not in control_pack]
+        if missing:
+            raise ValueError("Character Designer control_pack is incomplete: " + ", ".join(missing))
+        keypoints_json = control_pack.get("pose_keypoints_json")
+        if not isinstance(keypoints_json, str) or not keypoints_json:
+            keypoints_json = json.dumps(control_pack.get("keypoints", {"people": []}), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        manifest_json = control_pack.get("control_pack_json")
+        if not isinstance(manifest_json, str) or not manifest_json:
+            manifest_json = json.dumps(control_pack.get("manifest", {}), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        return io.NodeOutput(
+            control_pack["shaded_mesh"],
+            control_pack["openpose"],
+            control_pack["depth"],
+            control_pack["normal"],
+            control_pack["color_id"],
+            control_pack["object_masks"],
+            control_pack["alpha_mask"],
+            keypoints_json,
+            manifest_json,
+        )
+
+
 class CharacterDesignerMaskSelector(io.ComfyNode):
     @classmethod
     def define_schema(cls):
@@ -113,8 +166,8 @@ class CharacterDesignerMaskSelector(io.ComfyNode):
             description="Select one object/body mask from a Character Designer object_masks batch by index or object name.",
             search_aliases=["Character Designer", "mask", "object mask", "region", "ControlNet"],
             inputs=[
-                io.Mask.Input("object_masks", tooltip="MASK batch from the 3D Poser node."),
-                io.String.Input("control_pack_json", multiline=True, force_input=True, tooltip="control_pack_json or scene_json from the 3D Poser node."),
+                io.Mask.Input("object_masks", tooltip="MASK batch from the Control Pack Expander."),
+                io.String.Input("control_pack_json", multiline=True, force_input=True, tooltip="control_pack_json from the Control Pack Expander, or scene_json from the 3D Poser node."),
                 io.Int.Input("object_index", default=0, min=0, max=255, tooltip="Mask batch index to select when object_name is empty or does not match."),
                 io.String.Input("object_name", default="", optional=True, tooltip="Optional case-insensitive object, root, or asset name to select."),
             ],
@@ -162,7 +215,7 @@ class CharacterDesignerKeypointFormatter(io.ComfyNode):
             description="Normalize Character Designer exact projected keypoints into OpenPose JSON, compact text, CSV, or POSE_KEYPOINT format.",
             search_aliases=["Character Designer", "OpenPose", "DWPose", "POSE_KEYPOINT", "keypoints"],
             inputs=[
-                io.String.Input("pose_keypoints_json", multiline=True, force_input=True, tooltip="pose_keypoints_json from the 3D Poser node."),
+                io.String.Input("pose_keypoints_json", multiline=True, force_input=True, tooltip="pose_keypoints_json from the Control Pack Expander."),
                 io.Combo.Input("output_format", options=["pose_keypoint", "openpose_json", "compact_json", "csv"], default="pose_keypoint", tooltip="Text representation to emit on formatted_json. The POSE_KEYPOINT output is always populated."),
             ],
             outputs=[
@@ -204,8 +257,8 @@ class CharacterDesignerRegionComposer(io.ComfyNode):
             description="Composite a Character Designer object mask batch into a stable instance-color region map for regional prompting and color-ID workflows.",
             search_aliases=["Character Designer", "regional prompting", "region color", "instance mask", "Anima regional"],
             inputs=[
-                io.Mask.Input("object_masks", tooltip="MASK batch from the 3D Poser node."),
-                io.String.Input("control_pack_json", multiline=True, force_input=True, tooltip="control_pack_json or scene_json from the 3D Poser node."),
+                io.Mask.Input("object_masks", tooltip="MASK batch from the Control Pack Expander."),
+                io.String.Input("control_pack_json", multiline=True, force_input=True, tooltip="control_pack_json from the Control Pack Expander, or scene_json from the 3D Poser node."),
                 io.Combo.Input("palette", options=["vivid", "pastel", "grayscale", "anima_lllite"], default="vivid", tooltip="Color palette used for the instance-color composite. anima_lllite uses the BV/Anima LLLite palette and white background."),
                 io.Boolean.Input("later_objects_on_top", default=True, label_on="later on top", label_off="earlier on top", tooltip="Resolve overlapping object masks by letting later batch entries cover earlier entries."),
             ],
@@ -271,7 +324,7 @@ class CharacterDesignerControlPackInfo(io.ComfyNode):
             description="Inspect a Character Designer control pack and expose its dimensions, object count, people count, and human-readable wiring summary.",
             search_aliases=["Character Designer", "control pack", "metadata", "OpenPose depth normal"],
             inputs=[
-                io.String.Input("control_pack_json", multiline=True, force_input=True, tooltip="control_pack_json or scene_json from the 3D Poser node."),
+                io.String.Input("control_pack_json", multiline=True, force_input=True, tooltip="control_pack_json from the Control Pack Expander, or scene_json from the 3D Poser node."),
             ],
             outputs=[
                 io.Int.Output("width", display_name="width"),

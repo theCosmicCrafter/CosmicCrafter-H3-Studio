@@ -8,7 +8,8 @@ The suite deliberately avoids the monolithic character-sheet pattern. Pose sheet
 
 | Node | Purpose |
 | --- | --- |
-| **Character Designer \| 3D Poser** | Embedded Three.js posing/scene editor. Outputs the composed render plus aligned shaded mesh, exact OpenPose, depth, normals, color ID, object masks, alpha, keypoints, metadata, width, and height. |
+| **Character Designer \| 3D Poser** | Embedded large-preview Three.js posing/scene editor. Outputs the composed render, background, scene metadata, prompt hint, dimensions, and one in-memory `control_pack`. |
+| **Character Designer \| Control Pack Expander** | Expands `control_pack` only when needed into aligned shaded mesh, exact OpenPose, depth, normals, color ID, object masks, alpha, keypoints, and manifest JSON. This keeps the main editor node compact and its preview large. |
 | **Character Designer \| Pose Mask Selector** | Selects one object/body mask from the 3D Poser mask batch. |
 | **Character Designer \| Keypoint Formatter** | Formats exact projected keypoints as JSON or `POSE_KEYPOINT` for pose-control ecosystems. |
 | **Character Designer \| Region Composer** | Builds color-region layout/control images from object masks for regional prompting or region-aware backends. |
@@ -24,9 +25,9 @@ The suite deliberately avoids the monolithic character-sheet pattern. Pose sheet
 
 ```text
 3D Poser
-  ├─ pose/control images ──> user's favorite ControlNet/adapter/backend nodes
-  ├─ prompt_hint ──────────> Pose Sheet Planner pose_guidance (optional)
-  └─ keypoints/masks ──────> control companion nodes
+  ├─ pose/background images -> reference/edit/backend nodes
+  ├─ prompt_hint ───────────> Pose Sheet Planner pose_guidance (optional)
+  └─ control_pack ──────────> Control Pack Expander -> control planes/masks/keypoints
 
 Pose Sheet Planner ─────┐
                         ├─ sheet_prompt -> one-pass generation -> Sheet Composer
@@ -103,7 +104,7 @@ ComfyUI does not dynamically loop ordinary nodes, so parallel branches are creat
 
 ## 3D Poser integration
 
-**Character Designer | 3D Poser** is the embedded browser editor. Its exact control planes are the parts only a 3D scene can know:
+**Character Designer | 3D Poser** is the embedded browser editor. Its main node stays compact so the viewport remains large. Connect its `control_pack` output to **Character Designer | Control Pack Expander** when a workflow needs exact control planes; those planes are the parts only a 3D scene can know:
 
 - exact projected OpenPose skeletons, without a detector;
 - linear camera depth fitted to the actual meshes;
@@ -112,7 +113,9 @@ ComfyUI does not dynamically loop ordinary nodes, so parallel branches are creat
 - object ID/color and per-object masks;
 - structured keypoint and scene metadata.
 
-Downstream ControlNet, adapter, regional prompting, IP-Adapter/reference, and sampler nodes remain user-selectable. Character Designer does not force one diffusion backend.
+Downstream ControlNet, adapter, regional prompting, IP-Adapter/reference, and sampler nodes remain user-selectable. Character Designer does not force one diffusion backend. Camera focal length/framing is scene-relevant; aperture, vignette, chromatic aberration, and distortion are visual reference effects and are excluded from control-pass capture.
+
+Graphs created with the initial monolithic-output integration need one manual migration: add **Control Pack Expander**, connect `control_pack`, and reconnect the former control-plane outputs from the expander. New graphs should use the compact main Poser outputs by default.
 
 The Poser `prompt_hint` output can connect to either planner's optional `pose_guidance` input. For exact pose transfer, prefer connecting the Poser's visual/keypoint controls to the generation backend as well; prompt text alone is not exact pose control.
 

@@ -443,7 +443,10 @@ function updateResolution() {
     const topReserve   = cramped ? 56 : 0;
     const dockReserve  = cramped && dockEl  ? dockEl.offsetHeight + 20 : 0;
     const panelReserve = cramped && panelEl ? panelEl.offsetWidth + 28 : 0;
-    const lensReserve  = cramped ? (lensEl ? lensEl.offsetWidth + 28 : 243) : 0;
+    // The floating lens panel is allowed to overlap the scene edge. Reserving
+    // its full width would needlessly shrink the embedded preview even while
+    // the panel is collapsed.
+    const lensReserve  = 0;
     const dockChromeReserve = dockEl ? dockEl.offsetHeight + 18 : 28;
     document.documentElement.style.setProperty("--dock-reserve", `${dockChromeReserve}px`);
 
