@@ -71,6 +71,12 @@ async def character_designer_post(request):
         return web.json_response({"status": "error", "message": str(e)}, status=500)
 
 
+@server.PromptServer.instance.routes.get("/CharacterDesigner/GLBStatus")
+async def character_designer_glb_status(request):
+    filepath = os.path.join(base_dir, "assets", "models", "last_loaded.glb")
+    return web.json_response({"exists": os.path.exists(filepath)})
+
+
 @server.PromptServer.instance.routes.post("/CharacterDesigner/SaveInput")
 async def character_designer_save_input(request):
     try:

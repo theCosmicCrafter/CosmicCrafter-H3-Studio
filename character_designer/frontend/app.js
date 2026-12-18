@@ -152,6 +152,26 @@ function registerObject(root, name, assetId = null) {
 }
 
 // ============================================================
+// MANNEQUIN MATERIAL NORMALIZATION
+// ============================================================
+function normalizeMannequinMaterials(root) {
+    // body_female.glb relies on the glTF default material (metallic under
+    // three.js lighting) while body_male.glb ships a shinier explicit material.
+    // Pose control needs the two bodies to read as the same neutral clay.
+    root.traverse((child) => {
+        if (!child.isMesh) return;
+        const materials = Array.isArray(child.material) ? child.material : (child.material ? [child.material] : []);
+        materials.forEach((material) => {
+            if (material.color) material.color.setHex(0xbdbdbd);
+            if ("metalness" in material) material.metalness = 0.0;
+            if ("roughness" in material) material.roughness = 0.68;
+            if ("envMapIntensity" in material) material.envMapIntensity = 0.35;
+            material.needsUpdate = true;
+        });
+    });
+}
+
+// ============================================================
 // INSERT GLTF INTO SCENE
 // ============================================================
 function insertGLTFIntoScene(gltf, modelName = "Model", isFallback = false, storageName = modelName, assetId = null) {
@@ -168,6 +188,7 @@ function insertGLTFIntoScene(gltf, modelName = "Model", isFallback = false, stor
             if (child.material) child.material.side = THREE.DoubleSide;
         }
     });
+    if (storageName === "BodyMannequin") normalizeMannequinMaterials(model);
 
     const rootGroup = new THREE.Group();
     rootGroup.name = storageName;
@@ -264,12 +285,21 @@ if (bodySelector) {
 // ============================================================
 // INITIAL LOAD — tries last_loaded.glb, then the bundled mannequin
 // ============================================================
-gltfLoader.load("/character_designer_assets/models/last_loaded.glb?t=" + Date.now(), (gltf) => {
-    insertGLTFIntoScene(gltf, "last_loaded", true);
-    console.log("Previous model restored.");
-}, undefined, () => {
-    loadBodyVariant('female');
-});
+fetch("/CharacterDesigner/GLBStatus", { cache: "no-store" })
+    .then((res) => res.ok ? res.json() : { exists: false })
+    .catch(() => ({ exists: false }))
+    .then((status) => {
+        if (!status.exists) {
+            loadBodyVariant('female');
+            return;
+        }
+        gltfLoader.load("/character_designer_assets/models/last_loaded.glb?t=" + Date.now(), (gltf) => {
+            insertGLTFIntoScene(gltf, "last_loaded", true);
+            console.log("Previous model restored.");
+        }, undefined, () => {
+            loadBodyVariant('female');
+        });
+    });
 
 // ============================================================
 // USER MODEL UPLOAD

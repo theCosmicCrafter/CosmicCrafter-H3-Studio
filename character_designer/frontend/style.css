@@ -44,7 +44,7 @@
     --shadow-color: rgba(0, 0, 0, 0.65);
 }
 
-:root[data-noderig-theme="light"] {
+:root[data-character-designer-theme="light"] {
     color-scheme: light;
     --bg-dark: #e8edf3;
     --panel-bg: #ffffff;
@@ -1361,7 +1361,7 @@ canvas {
 
 .lens-panel {
     position: fixed;
-    bottom: 90px;
+    bottom: calc(var(--dock-reserve, 28px) + 4px);
     right: 14px;
     width: 215px;
     background: var(--panel-bg);
@@ -1370,12 +1370,12 @@ canvas {
     border: 1px solid rgba(6, 182, 212, 0.2);
     border-radius: 12px;
     overflow: hidden;
-    z-index: 20;
+    z-index: 34;
     box-shadow:
         0 8px 32px rgba(0, 0, 0, 0.65),
         0 0 0 1px rgba(6, 182, 212, 0.05),
         inset 0 1px 0 rgba(255, 255, 255, 0.05);
-    max-height: 68vh;
+    max-height: min(68vh, calc(100vh - var(--dock-reserve, 28px) - 58px));
     overflow-y: auto;
 }
 
@@ -2169,7 +2169,7 @@ input[type="text"]::placeholder {
     .lens-panel {
         width: calc(100vw - 28px);
         max-width: calc(100vw - 28px);
-        max-height: 45vh;
+        max-height: min(45vh, calc(100vh - var(--dock-reserve, 28px) - 52px));
     }
 
     /* Keep the layout buttons clear of the (possibly wrapped) dock. */
