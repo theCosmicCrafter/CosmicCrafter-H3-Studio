@@ -111,7 +111,7 @@ class CharacterDesignerMaskSelector(io.ComfyNode):
             display_name="Character Designer | Pose Mask Selector",
             category="Character Designer/Pose/Control",
             description="Select one object/body mask from a Character Designer object_masks batch by index or object name.",
-            search_aliases=["Character Designer", "NodeRig", "mask", "object mask", "region", "ControlNet"],
+            search_aliases=["Character Designer", "mask", "object mask", "region", "ControlNet"],
             inputs=[
                 io.Mask.Input("object_masks", tooltip="MASK batch from the 3D Poser node."),
                 io.String.Input("control_pack_json", multiline=True, force_input=True, tooltip="control_pack_json or scene_json from the 3D Poser node."),
@@ -160,7 +160,7 @@ class CharacterDesignerKeypointFormatter(io.ComfyNode):
             display_name="Character Designer | Keypoint Formatter",
             category="Character Designer/Pose/Control",
             description="Normalize Character Designer exact projected keypoints into OpenPose JSON, compact text, CSV, or POSE_KEYPOINT format.",
-            search_aliases=["Character Designer", "NodeRig", "OpenPose", "DWPose", "POSE_KEYPOINT", "keypoints"],
+            search_aliases=["Character Designer", "OpenPose", "DWPose", "POSE_KEYPOINT", "keypoints"],
             inputs=[
                 io.String.Input("pose_keypoints_json", multiline=True, force_input=True, tooltip="pose_keypoints_json from the 3D Poser node."),
                 io.Combo.Input("output_format", options=["pose_keypoint", "openpose_json", "compact_json", "csv"], default="pose_keypoint", tooltip="Text representation to emit on formatted_json. The POSE_KEYPOINT output is always populated."),
@@ -202,7 +202,7 @@ class CharacterDesignerRegionComposer(io.ComfyNode):
             display_name="Character Designer | Region Composer",
             category="Character Designer/Pose/Control",
             description="Composite a Character Designer object mask batch into a stable instance-color region map for regional prompting and color-ID workflows.",
-            search_aliases=["Character Designer", "NodeRig", "regional prompting", "region color", "instance mask", "Anima regional"],
+            search_aliases=["Character Designer", "regional prompting", "region color", "instance mask", "Anima regional"],
             inputs=[
                 io.Mask.Input("object_masks", tooltip="MASK batch from the 3D Poser node."),
                 io.String.Input("control_pack_json", multiline=True, force_input=True, tooltip="control_pack_json or scene_json from the 3D Poser node."),
@@ -269,7 +269,7 @@ class CharacterDesignerControlPackInfo(io.ComfyNode):
             display_name="Character Designer | Control Pack Info",
             category="Character Designer/Pose/Control",
             description="Inspect a Character Designer control pack and expose its dimensions, object count, people count, and human-readable wiring summary.",
-            search_aliases=["Character Designer", "NodeRig", "control pack", "metadata", "OpenPose depth normal"],
+            search_aliases=["Character Designer", "control pack", "metadata", "OpenPose depth normal"],
             inputs=[
                 io.String.Input("control_pack_json", multiline=True, force_input=True, tooltip="control_pack_json or scene_json from the 3D Poser node."),
             ],

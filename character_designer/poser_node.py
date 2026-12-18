@@ -78,7 +78,7 @@ class CharacterDesigner3DPoser(io.ComfyNode):
             display_name="Character Designer | 3D Poser",
             category="Character Designer/Pose",
             description="Pose a 3D scene and output aligned control planes for ControlNet, regional prompting, reference, and image-to-image workflows.",
-            search_aliases=["3D Poser", "3D Pose", "Pose Editor", "Mannequin", "NodeRig", "OpenPose", "Depth", "Normal", "ControlNet", "Character Designer"],
+            search_aliases=["3D Poser", "3D Pose", "Pose Editor", "Mannequin", "OpenPose", "Depth", "Normal", "ControlNet", "Character Designer"],
             not_idempotent=True,
             inputs=[
                 io.Boolean.Input(
