@@ -1469,6 +1469,7 @@
         panel.addEventListener("mousedown", function (e) { e.stopPropagation(); });
 
         document.body.appendChild(panel);
+        createLayoutControls();
     }
 
     /**
@@ -2010,24 +2011,22 @@
     var currentSpacingMode = 0; // 0: Normal, 1: Spacious
     
     function createLayoutControls() {
-        if (document.getElementById("layout-adjuster")) return;
-        
-        var container = document.createElement("div");
-        container.id = "layout-adjuster";
-        container.className = "layout-adjuster";
-        
+        var panel = document.getElementById("bone-control-panel");
+        var header = panel ? panel.querySelector(".bcp-header") : null;
+        if (!header || document.getElementById("layout-adjuster")) return;
+
         var btnV = document.createElement("button");
-        btnV.className = "layout-adjust-btn";
+        btnV.id = "layout-adjuster";
+        btnV.className = "layout-adjust-btn bcp-layout-btn";
         btnV.innerHTML = '<span class="layout-adjust-icon">\u2195</span>';
-        btnV.title = "Adjust vertical spacing";
-        
+        btnV.title = "Adjust bone panel spacing";
+
         btnV.addEventListener("click", function() {
             currentSpacingMode = (currentSpacingMode + 1) % 2;
             applyLayoutSpacing();
         });
-        
-        container.appendChild(btnV);
-        document.body.appendChild(container);
+
+        header.appendChild(btnV);
     }
 
     function applyLayoutSpacing() {
