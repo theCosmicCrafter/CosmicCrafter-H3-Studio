@@ -439,13 +439,15 @@ function updateResolution() {
     const cramped = window.innerWidth < 760 || window.innerHeight < 560;
     const dockEl = document.getElementById("bottom-dock");
     const panelEl = document.getElementById("scene-panel");
+    const lensEl = document.getElementById("lens-panel");
     const topReserve   = cramped ? 56 : 0;
     const dockReserve  = cramped && dockEl  ? dockEl.offsetHeight + 20 : 0;
     const panelReserve = cramped && panelEl ? panelEl.offsetWidth + 28 : 0;
+    const lensReserve  = cramped ? (lensEl ? lensEl.offsetWidth + 28 : 243) : 0;
     const dockChromeReserve = dockEl ? dockEl.offsetHeight + 18 : 28;
     document.documentElement.style.setProperty("--dock-reserve", `${dockChromeReserve}px`);
 
-    const availW = Math.max(window.innerWidth - panelReserve, 80);
+    const availW = Math.max(window.innerWidth - panelReserve - lensReserve, 80);
     const availH = Math.max(window.innerHeight - topReserve - dockReserve, 80);
 
     const scale = Math.min(availW / targetWidth, availH / targetHeight) * 0.95;

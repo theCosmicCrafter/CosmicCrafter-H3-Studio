@@ -454,6 +454,7 @@
             if (e.key.toLowerCase() === "l") panel.classList.toggle("lens-panel--collapsed");
         });
         wireListeners(panel);
+        if (typeof window.updateResolution === "function") window.updateResolution();
     }
 
     function wireListeners(panel) {
