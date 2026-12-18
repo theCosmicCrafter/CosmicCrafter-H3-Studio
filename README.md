@@ -113,6 +113,18 @@ Measured on a 124-frame clip carrying 11 single-frame beats (37 latent frames):
 * **Boundary Micro-Fading**: 32-sample cosine micro-fade to eliminate DC offset clicks when truncating or zero-padding waveforms.
 * **Prefix Context Trimming**: Cleanly strips leading overlap frames from both H3 joint AV latents and decoded media without re-encoding passes.
 
+### 7. 🧍 Character Designer (model-agnostic modular character sheets + 3D posing)
+
+Character Designer adds a composable character toolchain rather than a monolithic sheet node:
+
+* **Embedded 3D Poser**: pose female/male mannequins or custom GLB objects in the browser and output aligned control planes — exact projected OpenPose, depth, normals, shaded mesh, object masks, color IDs, alpha, structured keypoints, and scene metadata.
+* **Separate sheet planners**: `Pose Sheet Planner` and `Expression Sheet Planner` are independent nodes. The default pose sheet covers all 13 pose keys; expression presets cover 6 basic, 12 extended, or all 22 expressions. Run them in parallel branches or in sequence.
+* **Model-agnostic prompting**: planner output defaults to plain natural language for Flux/Krea/Anima/Ming/H3/etc.; `h3_structured` is available when MiniMax-style sections are wanted.
+* **Composable outputs**: one-pass `sheet_prompt`, per-cell `cells_json`, and `layout_json` feed `Cell Prompt Selector`, user-owned generation backends, `Frame Picker`, and `Sheet Composer`.
+* **Reference hygiene**: `Reference Privacy Blur` can obscure faces in clothing/body/backdrop references so they do not import a second identity.
+
+See `docs/character_designer.md` for wiring patterns, node details, pose/view/expression vocabularies, provenance, and limitations.
+
 ---
 
 ## � Bundled: H3 Continuity Studio (authoring layer)
