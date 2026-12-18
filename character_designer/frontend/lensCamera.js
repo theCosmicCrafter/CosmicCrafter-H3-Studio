@@ -443,15 +443,31 @@
         }
         watchCompactMedia(compactLensMedia);
         watchCompactMedia(window.matchMedia("(max-width: 560px), (max-height: 480px)"));
+        function closeCompactSidePanels() {
+            if (!compactLensMedia.matches) return;
+            ["bone-control-panel", "pose-library-panel"].forEach(function (id) {
+                var sidePanel = document.getElementById(id);
+                if (sidePanel) sidePanel.classList.remove("active");
+            });
+        }
+        function restoreCompactSidePanel() {
+            if (!compactLensMedia.matches) return;
+            var activeTab = document.querySelector("#skel-tab-pose.active, #skel-tab-bone.active");
+            if (activeTab) activeTab.click();
+        }
+        function toggleLensPanel() {
+            var willExpand = panel.classList.contains("lens-panel--collapsed");
+            panel.classList.toggle("lens-panel--collapsed");
+            if (willExpand) closeCompactSidePanels();
+            else restoreCompactSidePanel();
+        }
         var header = panel.querySelector(".lens-header");
         if (header) {
-            header.addEventListener("click", function () {
-                panel.classList.toggle("lens-panel--collapsed");
-            });
+            header.addEventListener("click", toggleLensPanel);
         }
         window.addEventListener("keydown", function (e) {
             if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
-            if (e.key.toLowerCase() === "l") panel.classList.toggle("lens-panel--collapsed");
+            if (e.key.toLowerCase() === "l") toggleLensPanel();
         });
         wireListeners(panel);
         if (typeof window.updateResolution === "function") window.updateResolution();

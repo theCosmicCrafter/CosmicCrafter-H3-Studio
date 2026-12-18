@@ -675,7 +675,7 @@ canvas {
     border: 1px solid var(--border-color);
     border-radius: 14px;
     padding: 2px 0;
-    z-index: 20;
+    z-index: 37;
     box-shadow: 0 12px 64px rgba(0,0,0,0.7), inset 0 1px 0 rgba(255,255,255,0.08);
     opacity: 0;
     pointer-events: none;
@@ -1722,7 +1722,7 @@ canvas {
     font-size: 11px; 
     opacity: 0; 
     transition: opacity 0.3s ease, transform 0.3s ease; 
-    z-index: 18; 
+    z-index: 37;
     max-height: calc(100vh - 108px - var(--dock-reserve, 28px)); 
     overflow-y: auto;
     transform: translateY(-10px);

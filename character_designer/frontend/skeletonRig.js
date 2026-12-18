@@ -1133,6 +1133,16 @@
             showStatus("Skeleton visualization: " + (isSkelVisualEnabled ? "ON" : "OFF"));
     }
 
+    function compactEmbeddedChrome() {
+        return window.matchMedia && window.matchMedia("(max-width: 760px), (max-height: 560px)").matches;
+    }
+
+    function collapseLensForCompactPanels() {
+        if (!compactEmbeddedChrome()) return;
+        var lensPanel = document.getElementById("lens-panel");
+        if (lensPanel) lensPanel.classList.add("lens-panel--collapsed");
+    }
+
     function switchSkeletonTab(tab) {
         currentSkeletonTab = tab;
         
@@ -1511,6 +1521,7 @@
 
     function showBoneControlPanel() {
         if (currentSkeletonTab !== "bone") return;
+        collapseLensForCompactPanels();
 
         var panel = document.getElementById("bone-control-panel");
         if (panel) {
@@ -2748,6 +2759,7 @@
 
         // Reveal the panel only when the POSE tab is active
         if (isSkeletonActive && currentSkeletonTab === "pose") {
+            collapseLensForCompactPanels();
             panel.classList.add("active");
         } else {
             panel.classList.remove("active");
