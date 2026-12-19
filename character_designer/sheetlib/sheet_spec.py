@@ -1161,6 +1161,12 @@ class SheetCell:
         return _EXPRESSION_BY_KEY.get(self.expression, _EXPRESSION_BY_KEY["neutral"])
 
     @property
+    def expression_label(self) -> str:
+        if self.expression in _EXPRESSION_BY_KEY:
+            return self.expression_option.label
+        return self.expression.replace("-", " ").strip().title() or "Neutral"
+
+    @property
     def label(self) -> str:
         """Default on-sheet caption when the cell has no explicit one."""
         if self.caption.strip():
@@ -1169,7 +1175,7 @@ class SheetCell:
         if self.view in ("front", "profile", "back"):
             parts.append(self.pose_option.label)
         if self.view in ("face", "portrait", "portrait-three-quarter"):
-            parts.append(self.expression_option.label)
+            parts.append(self.expression_label)
         return " · ".join(parts)
 
 
@@ -3480,7 +3486,12 @@ def cell_shot_lines(
             option.aside if (option.aside and cell.view in NO_EYE_CONTACT_VIEWS) else option.prompt
         )
     if cell.view in FACE_FRAMINGS:
-        lines.append(cell.expression_option.prompt)
+        if cell.expression not in _EXPRESSION_BY_KEY and cell.expression != "neutral":
+            lines.append(
+                f"The facial expression is the connected captured expression preset ({cell.expression_label}); reproduce its exact eye, brow, cheek, mouth, and lip configuration."
+            )
+        else:
+            lines.append(cell.expression_option.prompt)
     elif cell.view not in NO_FACE_FRAMINGS and cell.expression != "neutral":
         # A whole-body framing still takes an expression - it steers the face - and a
         # profile only reads one from the side. A framing with no face in it gets
@@ -3787,6 +3798,7 @@ def cell_matrix(
     poses: Iterable[str] = (),
     expressions: Iterable[str] = (),
     frames: int = DEFAULT_CELL_FRAMES,
+    allow_custom_expressions: bool = False,
 ) -> list[dict[str, Any]]:
     """Build the cell list for "generate the matrix" (panel convenience + tests).
 
@@ -3809,7 +3821,7 @@ def cell_matrix(
             variants = [(p, "neutral") for p in pose_keys if p in POSE_KEYS]
         elif axis == "expression":
             expression_keys = [str(e).strip().lower() for e in expressions] or ["neutral"]
-            variants = [("neutral", e) for e in expression_keys if e in EXPRESSION_KEYS]
+            variants = [("neutral", e) for e in expression_keys if e in EXPRESSION_KEYS or allow_custom_expressions]
         if not variants:
             variants = [("neutral", "neutral")]
         for pose, expression in variants:

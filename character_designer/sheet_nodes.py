@@ -100,7 +100,7 @@ def _split_keys(value: Any) -> list[str]:
     if not isinstance(value, str):
         return []
     parts = value.replace("\n", ",").replace(";", ",").split(",")
-    return [part.strip().lower() for part in parts if part.strip()]
+    return [part.strip().lower().replace(" ", "-") for part in parts if part.strip()]
 
 
 def _choose_keys(selected_set: str, sets: dict[str, list[str]], custom: str, valid: set[str], label: str) -> list[str]:
@@ -174,7 +174,7 @@ def _make_cells(mode: str, pose_keys: list[str], view_keys: list[str], expressio
     if mode == "view_sheet":
         return cell_matrix(views=view_keys, poses=["neutral"], expressions=["neutral"])
     if mode == "expression_sheet":
-        return cell_matrix(views=[view_keys[0]], poses=["neutral"], expressions=expression_keys)
+        return cell_matrix(views=[view_keys[0]], poses=["neutral"], expressions=expression_keys, allow_custom_expressions=True)
     cells: list[dict[str, Any]] = []
     for view in view_keys:
         for pose in pose_keys:
@@ -241,7 +241,7 @@ def _compact_caption(cell: SheetCell, cells: list[SheetCell]) -> str:
     poses = {item.pose for item in cells}
     expressions = {item.expression for item in cells}
     if len(expressions) > 1:
-        return cell.expression_option.label
+        return cell.expression_label
     if len(poses) > 1:
         return cell.pose_option.label
     return cell.label
@@ -446,6 +446,7 @@ def _batch_generation_inputs(expression_transfer: bool = False) -> list[Any]:
             io.Combo.Input("transfer_style", options=["A", "B"], default="A", optional=True, tooltip="Expression variation where available. B is often the stronger or subtler alternate depending on expression."),
             io.Combo.Input("transfer_refine_mode", options=["off", "non_neutral", "all"], default="off", optional=True, tooltip="Optional low-denoise diffusion refinement after geometric transfer. non_neutral preserves the exact source pixels for the neutral anchor while refining expression cells; all refines every cell. Requires connected MODEL, CLIP, and VAE."),
             io.Float.Input("transfer_refine_denoise", default=0.35, min=0.05, max=0.8, step=0.05, round=0.01, optional=True, tooltip="Lower values preserve identity/framing more strongly; higher values give the diffusion backend more freedom to synthesize tears, teeth, skin detail, and other absent high-frequency features."),
+            io.String.Input("captured_expression_json", optional=True, force_input=True, tooltip="Connect expression_json from Character Designer | Expression Capture, then use 'captured' or the capture's custom name in custom_expressions."),
         ])
     return inputs
 
@@ -850,7 +851,7 @@ def _refine_expression_images(model: Any, clip: Any, vae: Any, images: torch.Ten
     return batch, report
 
 
-def _render_expression_transfer_sheet(model: Any, clip: Any, vae: Any, cells: list[dict[str, Any]], negative_prompt: str, width: int, height: int, seed: int, steps: int, cfg: float, sampler_name: str, scheduler: str, seed_mode: str, reference_images: Any = None, reference_mode: str = "off", reference_end_percent: float = 1.0, transfer_source: str = "generated_neutral", transfer_strength: float = 1.0, transfer_crop_factor: float = 1.7, transfer_style_index: int = 0, anchor_cells: list[dict[str, Any]] | None = None, transfer_refine_mode: str = "off", transfer_refine_denoise: float = 0.35) -> tuple[torch.Tensor, dict[str, Any]]:
+def _render_expression_transfer_sheet(model: Any, clip: Any, vae: Any, cells: list[dict[str, Any]], negative_prompt: str, width: int, height: int, seed: int, steps: int, cfg: float, sampler_name: str, scheduler: str, seed_mode: str, reference_images: Any = None, reference_mode: str = "off", reference_end_percent: float = 1.0, transfer_source: str = "generated_neutral", transfer_strength: float = 1.0, transfer_crop_factor: float = 1.7, transfer_style_index: int = 0, anchor_cells: list[dict[str, Any]] | None = None, transfer_refine_mode: str = "off", transfer_refine_denoise: float = 0.35, captured_expression_json: Any = None) -> tuple[torch.Tensor, dict[str, Any]]:
     """Render an expression sheet from one identity anchor instead of resampling every cell."""
     if not cells:
         raise ValueError("The sheet plan contains no cells to batch-render")
@@ -890,6 +891,7 @@ def _render_expression_transfer_sheet(model: Any, clip: Any, vae: Any, cells: li
         strength=float(transfer_strength),
         crop_factor=float(transfer_crop_factor),
         style_index=int(transfer_style_index),
+        captured_expression=captured_expression_json,
     )
     if refine_mode == "off":
         refinement_report: dict[str, Any] = {"mode": "off", "refined_count": 0}
@@ -927,6 +929,7 @@ def _render_expression_transfer_sheet(model: Any, clip: Any, vae: Any, cells: li
         "transfer_style_index": int(transfer_style_index),
         "transfer_refine_mode": refine_mode,
         "transfer_refine_denoise": float(transfer_refine_denoise),
+        "captured_expression_connected": bool(str(captured_expression_json or "").strip()) if isinstance(captured_expression_json, str) else captured_expression_json is not None,
         "refinement": refinement_report,
         "anchor": anchor_report,
         "transfer_items": transfer_items,
@@ -969,6 +972,7 @@ def _planner_batch_tail(plan_output: io.NodeOutput, model: Any, clip: Any, vae: 
             anchor_cells,
             str(transfer_options.get("refine_mode", "off")),
             float(transfer_options.get("refine_denoise", 0.35)),
+            transfer_options.get("captured_expression_json"),
         )
     else:
         batch, report = _render_cells_internally(model, clip, vae, cells, negative_prompt, width, height, seed, steps, cfg, sampler_name, scheduler, seed_mode, reference_images, reference_mode, reference_end_percent)
@@ -1086,8 +1090,19 @@ class CharacterDesignerExpressionSheetPlanner(io.ComfyNode):
         )
 
     @classmethod
-    def execute(cls, character_description="", sheet_name="expression_sheet", expression_set="basic_6", custom_expressions="", view="face", medium="photo", negative_prompt="", embed_negative_in_prompt=False, reference_roles="", reference_style="plain_roles", prompt_style="model_agnostic", pose_guidance=None, layout="grid", columns=3, short_edge=1536, aspect="3:2", gap=16, padding=24, captions=True, background="neutral", background_color="#101014", fit="contain", model=None, clip=None, vae=None, batch_width=768, batch_height=1024, batch_seed=0, batch_steps=16, batch_cfg=1.0, batch_sampler="euler", batch_scheduler="simple", batch_seed_mode="fixed", reference_images=None, batch_reference_mode="off", batch_reference_end_percent=1.0, batch_expression_mode="diffusion", transfer_source="generated_neutral", transfer_strength=1.0, transfer_crop_factor=1.7, transfer_style="A", transfer_refine_mode="off", transfer_refine_denoise=0.35) -> io.NodeOutput:
-        expression_keys = _choose_keys(expression_set, EXPRESSION_SETS, custom_expressions, set(EXPRESSION_KEYS), "expression keys")
+    def execute(cls, character_description="", sheet_name="expression_sheet", expression_set="basic_6", custom_expressions="", view="face", medium="photo", negative_prompt="", embed_negative_in_prompt=False, reference_roles="", reference_style="plain_roles", prompt_style="model_agnostic", pose_guidance=None, layout="grid", columns=3, short_edge=1536, aspect="3:2", gap=16, padding=24, captions=True, background="neutral", background_color="#101014", fit="contain", model=None, clip=None, vae=None, batch_width=768, batch_height=1024, batch_seed=0, batch_steps=16, batch_cfg=1.0, batch_sampler="euler", batch_scheduler="simple", batch_seed_mode="fixed", reference_images=None, batch_reference_mode="off", batch_reference_end_percent=1.0, batch_expression_mode="diffusion", transfer_source="generated_neutral", transfer_strength=1.0, transfer_crop_factor=1.7, transfer_style="A", transfer_refine_mode="off", transfer_refine_denoise=0.35, captured_expression_json=None) -> io.NodeOutput:
+        valid_expression_keys = set(EXPRESSION_KEYS)
+        valid_expression_keys.add("captured")
+        captured_aliases = {"captured"}
+        captured_recipe = None
+        if captured_expression_json is not None and str(captured_expression_json).strip():
+            from .expression_transfer import captured_expression_aliases, parse_captured_expression
+            captured_recipe = parse_captured_expression(captured_expression_json)
+            captured_aliases = captured_expression_aliases(captured_recipe)
+            valid_expression_keys.update(captured_aliases)
+        expression_keys = _choose_keys(expression_set, EXPRESSION_SETS, custom_expressions, valid_expression_keys, "expression keys")
+        if any(key in captured_aliases for key in expression_keys) and captured_recipe is None:
+            raise ValueError("expression 'captured' requires captured_expression_json from Character Designer | Expression Capture")
         if view not in VIEW_KEYS:
             raise ValueError(f"Unknown expression-sheet view: {view}")
         planned = _plan_execute(
@@ -1117,6 +1132,7 @@ class CharacterDesignerExpressionSheetPlanner(io.ComfyNode):
             "style_index": 1 if str(transfer_style).upper() == "B" else 0,
             "refine_mode": str(transfer_refine_mode or "off"),
             "refine_denoise": float(transfer_refine_denoise),
+            "captured_expression_json": captured_expression_json,
         }
         return _finish_planner_output(planned, model, clip, vae, batch_width, batch_height, batch_seed, batch_steps, batch_cfg, batch_sampler, batch_scheduler, batch_seed_mode, reference_images, batch_reference_mode, batch_reference_end_percent, transfer_options, anchor_cells_json)
 
@@ -1764,12 +1780,14 @@ class CharacterDesignerReferencePrivacyBlur(io.ComfyNode):
         return io.NodeOutput(result, json.dumps(payload, sort_keys=True, separators=(",", ":")), detected_total, blurred_total)
 
 
-from .expression_nodes import CharacterDesignerExpressionTransfer
+from .expression_nodes import CharacterDesignerExpressionCapture, CharacterDesignerExpressionPreset, CharacterDesignerExpressionTransfer
 
 
 CHARACTER_DESIGNER_SHEET_NODES = [
     CharacterDesignerPoseSheetPlanner,
     CharacterDesignerExpressionSheetPlanner,
+    CharacterDesignerExpressionCapture,
+    CharacterDesignerExpressionPreset,
     CharacterDesignerExpressionTransfer,
     CharacterDesignerCellPromptSelector,
     CharacterDesignerSheetComposer,

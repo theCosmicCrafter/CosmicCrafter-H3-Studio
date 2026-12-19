@@ -99,6 +99,7 @@ def load_sheet_nodes():
 
 
 sheet_nodes = load_sheet_nodes()
+expression_transfer = importlib.import_module("h3studio_test.character_designer.expression_transfer")
 
 
 class CharacterDesignerPlannerTest(unittest.TestCase):
@@ -635,6 +636,71 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertEqual(report["expression_render_mode"], "transfer")
         self.assertEqual(tuple(result[-2].shape), (1, 16, 16, 3))
 
+    def test_captured_expression_preset_roundtrip_and_aliases(self):
+        matrix = [[0.01 * index, 0.0, 0.0] for index in range(21)]
+        recipe = expression_transfer.captured_photo_recipe(
+            "My Smile",
+            {"exp": matrix, "rot": [1.0, -2.0, 3.0]},
+            include_head_pose=True,
+        )
+        encoded = json.dumps(recipe)
+        parsed = expression_transfer.parse_captured_expression(encoded)
+        self.assertEqual(parsed["format"], expression_transfer.CAPTURE_FORMAT)
+        self.assertEqual(parsed["exp"][20][0], 0.2)
+        self.assertEqual(parsed["rot"], [1.0, -2.0, 3.0])
+        self.assertIn("my-smile", expression_transfer.captured_expression_aliases(parsed))
+        self.assertTrue(expression_transfer.captured_expression_matches(parsed, "captured"))
+        self.assertTrue(expression_transfer.captured_expression_matches(parsed, "My Smile"))
+        self.assertFalse(expression_transfer.captured_expression_matches(parsed, "smile"))
+
+    def test_captured_expression_validation_rejects_wrong_shape(self):
+        recipe = {
+            "format": expression_transfer.CAPTURE_FORMAT,
+            "kind": "photo",
+            "name": "bad",
+            "exp": [[0.0, 0.0, 0.0]],
+        }
+        with self.assertRaisesRegex(ValueError, "21x3"):
+            expression_transfer.parse_captured_expression(recipe)
+
+    def test_expression_planner_accepts_captured_expression_keys(self):
+        matrix = [[0.0, 0.0, 0.0] for _ in range(21)]
+        recipe = expression_transfer.captured_photo_recipe("My Smile", {"exp": matrix, "rot": [0.0, 0.0, 0.0]})
+        result = sheet_nodes.CharacterDesignerExpressionSheetPlanner.execute(
+            character_description="A test character",
+            expression_set="custom",
+            custom_expressions="neutral,my smile",
+            captured_expression_json=json.dumps(recipe),
+            captions=False,
+        )
+        cells = json.loads(result[1])["cells"]
+        self.assertEqual([cell["expression"] for cell in cells], ["neutral", "my-smile"])
+        self.assertEqual(cells[1]["caption"], "My Smile")
+        report = json.loads(result[-1])
+        self.assertFalse(report["batch_render"])
+
+    def test_expression_planner_requires_capture_json_for_captured_key(self):
+        with self.assertRaisesRegex(ValueError, "requires captured_expression_json"):
+            sheet_nodes.CharacterDesignerExpressionSheetPlanner.execute(
+                character_description="A test character",
+                expression_set="custom",
+                custom_expressions="captured",
+                captions=False,
+            )
+
+    def test_expression_capture_node_schema_exposes_preset_controls(self):
+        schema = sheet_nodes.CharacterDesignerExpressionCapture.define_schema().kwargs
+        names = [item[2][0] for item in schema["inputs"] if len(item) > 2 and item[2]]
+        self.assertIn("images", names)
+        self.assertIn("expression_name", names)
+        self.assertIn("frame_index", names)
+        self.assertIn("include_head_pose", names)
+        self.assertIn("save_preset", names)
+        preset_schema = sheet_nodes.CharacterDesignerExpressionPreset.define_schema().kwargs
+        preset_names = [item[2][0] for item in preset_schema["inputs"] if len(item) > 2 and item[2]]
+        self.assertIn("preset", preset_names)
+        self.assertIn("preset_name", preset_names)
+
     def test_expression_transfer_refinement_validates_mode_even_without_diffusion(self):
         cells = [{"view": "face", "expression": "smile"}]
         with self.assertRaisesRegex(ValueError, "Unknown transfer_refine_mode"):
@@ -659,10 +725,12 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertLess(expression_names.index("batch_expression_mode"), expression_names.index("transfer_crop_factor"))
         self.assertLess(expression_names.index("transfer_style"), expression_names.index("transfer_refine_mode"))
         self.assertLess(expression_names.index("transfer_refine_mode"), expression_names.index("transfer_refine_denoise"))
+        self.assertLess(expression_names.index("transfer_refine_denoise"), expression_names.index("captured_expression_json"))
         self.assertIn("transfer_source", expression_names)
         self.assertIn("transfer_strength", expression_names)
         self.assertNotIn("batch_expression_mode", pose_names)
         self.assertNotIn("transfer_crop_factor", pose_names)
+        self.assertNotIn("captured_expression_json", pose_names)
 
 
 if __name__ == "__main__":
