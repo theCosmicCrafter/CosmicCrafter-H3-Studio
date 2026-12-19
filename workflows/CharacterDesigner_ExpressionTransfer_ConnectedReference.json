@@ -439,6 +439,26 @@
             "name": "transfer_style"
           },
           "shape": 7
+        },
+        {
+          "localized_name": "transfer_refine_mode",
+          "name": "transfer_refine_mode",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "transfer_refine_mode"
+          },
+          "shape": 7
+        },
+        {
+          "localized_name": "transfer_refine_denoise",
+          "name": "transfer_refine_denoise",
+          "type": "FLOAT",
+          "link": null,
+          "widget": {
+            "name": "transfer_refine_denoise"
+          },
+          "shape": 7
         }
       ],
       "outputs": [
@@ -554,7 +574,9 @@
         "connected_reference",
         1.0,
         1.7,
-        "A"
+        "A",
+        "off",
+        0.35
       ]
     },
     {

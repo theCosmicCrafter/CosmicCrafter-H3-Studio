@@ -74,7 +74,7 @@ const HIDDEN_EXPRESSION_WIDGETS = [
   ...COMMON_HIDDEN_WIDGETS,
   "expression_set", "custom_expressions", "view", "medium",
   "layout", "columns", "short_edge", "aspect", "gap", "padding", "captions", "background", "background_color", "fit",
-  "batch_expression_mode", "transfer_source", "transfer_strength", "transfer_crop_factor", "transfer_style",
+  "batch_expression_mode", "transfer_source", "transfer_strength", "transfer_crop_factor", "transfer_style", "transfer_refine_mode", "transfer_refine_denoise",
 ];
 
 function injectStyle() {
@@ -544,8 +544,10 @@ function makeDetailPanel(node, type, layout, cells) {
       controls.append(control("Transfer strength", numberInput(Number(widgetValue(node, "transfer_strength", 1)) || 1, 0, 2, 0.05, value => setWidget(node, "transfer_strength", value))));
       controls.append(control("Face crop context", numberInput(Number(widgetValue(node, "transfer_crop_factor", 1.7)) || 1.7, 1.2, 3, 0.05, value => setWidget(node, "transfer_crop_factor", value))));
       controls.append(control("Expression style", makeSelect([["A", "Style A"], ["B", "Style B"]], widgetValue(node, "transfer_style", "A"), value => setWidget(node, "transfer_style", value))));
+      controls.append(control("Detail refinement", makeSelect([["off", "Off · fastest"], ["non_neutral", "Expression cells only"], ["all", "All cells"]], widgetValue(node, "transfer_refine_mode", "off"), value => setWidget(node, "transfer_refine_mode", value)), true));
+      controls.append(control("Refine denoise", numberInput(Number(widgetValue(node, "transfer_refine_denoise", 0.35)) || 0.35, 0.05, 0.8, 0.05, value => setWidget(node, "transfer_refine_denoise", value))));
     }
-    body.append(controls, el("div", "cdsp-hint", "Connect MODEL, CLIP, and VAE to run every selected cell as one internal batch. Leave them disconnected for lightweight planning only. Expression transfer uses one neutral/generated or connected portrait as the identity anchor and warps expressions from it, independent of the diffusion backend. Flux3 Klein can additionally use native reference latents."));
+    body.append(controls, el("div", "cdsp-hint", "Connect MODEL, CLIP, and VAE to run every selected cell as one internal batch. Leave them disconnected for lightweight planning only. Expression transfer uses one neutral/generated or connected portrait as the identity anchor and warps expressions from it, independent of the diffusion backend. Optional low-denoise refinement can synthesize tears, teeth, pores, and other detail the geometric transfer cannot invent. Flux3 Klein can additionally use native reference latents."));
   }
   wrap.append(tabs, body);
   return wrap;
@@ -643,7 +645,8 @@ function installPlannerUI(node, type) {
     batchReferenceMode: widgetValue(node, "batch_reference_mode", ""), batchReferenceEnd: widgetValue(node, "batch_reference_end_percent", ""),
     expressionMode: widgetValue(node, "batch_expression_mode", ""), transferSource: widgetValue(node, "transfer_source", ""),
     transferStrength: widgetValue(node, "transfer_strength", ""), transferCrop: widgetValue(node, "transfer_crop_factor", ""),
-    transferStyle: widgetValue(node, "transfer_style", ""),
+    transferStyle: widgetValue(node, "transfer_style", ""), transferRefineMode: widgetValue(node, "transfer_refine_mode", ""),
+    transferRefineDenoise: widgetValue(node, "transfer_refine_denoise", ""),
     tab: node._cdspActiveTab || "layout", width: node.size?.[0] || 0,
   });
   const renderIfNeeded = force => {

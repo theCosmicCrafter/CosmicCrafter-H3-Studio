@@ -529,6 +529,34 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertEqual(left.get("kp", []), [])
         self.assertTrue(all(float(right.get(slider, 0.0)) == 0.0 for slider in SLIDERS))
 
+    def test_tuned_core_expression_recipes_have_expected_face_part_directions(self):
+        from h3studio_test.character_designer.expression_transfer import expression_recipe
+
+        anger, _, anger_description, anger_source = expression_recipe("anger")
+        self.assertEqual(anger_source, "tuned_granular")
+        self.assertLess(float(anger["eyebrow"]), 0.0)
+        self.assertGreater(float(anger["blink"]), 0.0)
+        self.assertIn("mouth corners pulled down", anger_description)
+
+        crying, _, crying_description, crying_source = expression_recipe("crying")
+        self.assertEqual(crying_source, "tuned_granular")
+        self.assertGreater(float(crying["eyebrow"]), 0.0)
+        self.assertLess(float(crying["blink"]), 0.0)
+        self.assertIn("mouth corners pulled down", crying_description)
+
+        smile, _, smile_description, smile_source = expression_recipe("smile")
+        self.assertEqual(smile_source, "tuned_granular")
+        self.assertLess(float(smile["blink"]), 0.0)
+        self.assertIn("raised cheeks", smile_description)
+        self.assertTrue(any(index == 20 and axis == 1 and value < 0 for index, axis, value in smile["kp"]))
+
+    def test_expression_refinement_resize_produces_comfy_image_batch(self):
+        images = torch.ones((2, 20, 10, 3))
+        resized = sheet_nodes._resize_images_for_refinement(images, 32, 48)
+        self.assertEqual(tuple(resized.shape), (2, 48, 32, 3))
+        self.assertGreaterEqual(float(resized.min()), 0.0)
+        self.assertLessEqual(float(resized.max()), 1.0)
+
     def test_expression_transfer_rejects_non_face_views_before_model_work(self):
         cells = [{"view": "eyes", "expression": "smile"}]
         with self.assertRaisesRegex(ValueError, "requires a view containing the whole face"):
@@ -570,6 +598,16 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertEqual(report["expression_render_mode"], "transfer")
         self.assertEqual(tuple(result[-2].shape), (1, 16, 16, 3))
 
+    def test_expression_transfer_refinement_validates_mode_even_without_diffusion(self):
+        cells = [{"view": "face", "expression": "smile"}]
+        with self.assertRaisesRegex(ValueError, "Unknown transfer_refine_mode"):
+            sheet_nodes._render_expression_transfer_sheet(
+                None, None, None, cells, "", 512, 512, 0, 1, 1.0, "euler", "simple", "fixed",
+                reference_images=torch.zeros((1, 32, 32, 3)),
+                transfer_source="connected_reference",
+                transfer_refine_mode="sometimes",
+            )
+
 
     def test_expression_transfer_widgets_append_after_existing_batch_widgets(self):
         expression_schema = sheet_nodes.CharacterDesignerExpressionSheetPlanner.define_schema().kwargs
@@ -582,6 +620,8 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         pose_names = names(pose_schema)
         self.assertLess(expression_names.index("batch_reference_end_percent"), expression_names.index("batch_expression_mode"))
         self.assertLess(expression_names.index("batch_expression_mode"), expression_names.index("transfer_crop_factor"))
+        self.assertLess(expression_names.index("transfer_style"), expression_names.index("transfer_refine_mode"))
+        self.assertLess(expression_names.index("transfer_refine_mode"), expression_names.index("transfer_refine_denoise"))
         self.assertIn("transfer_source", expression_names)
         self.assertIn("transfer_strength", expression_names)
         self.assertNotIn("batch_expression_mode", pose_names)

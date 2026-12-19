@@ -56,6 +56,89 @@ def add(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def _corner_offsets(amount: float) -> list[list[float]]:
+    """Mouth-corner control; positive lifts the corners, negative pulls them down."""
+    return [[20, 1, -0.01 * amount], [14, 1, -0.02 * amount], [17, 1, 0.0065 * amount], [17, 2, 0.003 * amount]]
+
+
+def _cheek_offsets(amount: float) -> list[list[float]]:
+    return [[13, 1, -0.00275 * amount], [16, 1, -0.00275 * amount], [3, 1, -0.0035 * amount], [7, 1, -0.0035 * amount]]
+
+
+def _lip_press_offsets(amount: float) -> list[list[float]]:
+    return [[19, 1, -0.006 * amount], [20, 2, -0.012 * amount]]
+
+
+def granular_params(
+    *,
+    brow_raise: float = 0.0,
+    brow_knit: float = 0.0,
+    eyes_narrow: float = 0.0,
+    cheek_raise: float = 0.0,
+    mouth_corners: float = 0.0,
+    lips_press: float = 0.0,
+    lips_stretch: float = 0.0,
+    pucker: float = 0.0,
+    mouth_open: float = 0.0,
+    smile: float = 0.0,
+    pupil_x: float = 0.0,
+    pupil_y: float = 0.0,
+    pitch: float = 0.0,
+    yaw: float = 0.0,
+    roll: float = 0.0,
+) -> dict[str, Any]:
+    """Face-part-oriented control composition used by H3MD's expression studio."""
+    out = params(
+        eyebrow=brow_raise - brow_knit,
+        blink=-eyes_narrow,
+        smile=smile,
+        aaa=mouth_open,
+        eee=lips_stretch,
+        woo=pucker,
+        pupil_x=pupil_x,
+        pupil_y=pupil_y,
+        pitch=pitch,
+        yaw=yaw,
+        roll=roll,
+    )
+    out["kp"] = _cheek_offsets(cheek_raise) + _lip_press_offsets(lips_press) + _corner_offsets(mouth_corners)
+    return out
+
+
+def _mirrored_same(base: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    return base, dict(base, kp=list(base.get("kp", [])))
+
+
+def tuned_core_recipe(key: str, style_index: int = 0) -> tuple[dict[str, Any], dict[str, Any], str]:
+    """Calibrated replacements for core expressions whose raw wardrobe presets are too ambiguous."""
+    style_index = 1 if int(style_index) > 0 else 0
+    if key == "smile":
+        if style_index:
+            base = granular_params(brow_raise=0.5, eyes_narrow=1.0, cheek_raise=0.8, mouth_corners=0.65, lips_press=0.45, smile=0.08)
+            left, right = _mirrored_same(base)
+            return left, right, "small closed-lip smile with lifted mouth corners, raised cheeks, and softened eyes"
+        base = granular_params(brow_raise=1.0, eyes_narrow=2.0, cheek_raise=1.8, mouth_corners=1.05, smile=0.18)
+        left, right = _mirrored_same(base)
+        return left, right, "warm engaged smile with lifted mouth corners, raised cheeks, and softened eyes"
+    if key == "anger":
+        if style_index:
+            base = granular_params(brow_knit=20.0, eyes_narrow=2.5, mouth_corners=-1.2, lips_press=0.9, lips_stretch=5.0, mouth_open=3.0, pitch=4.0)
+            left, right = _mirrored_same(base)
+            return left, right, "hard anger with knitted brows, tense glaring eyes, pressed mouth, and lowered chin"
+        base = granular_params(brow_knit=18.0, eyes_narrow=-2.0, mouth_corners=-1.15, lips_press=0.7, mouth_open=4.0, pitch=4.0)
+        left, right = _mirrored_same(base)
+        return left, right, "cold glaring anger with knitted brows, wide fixed eyes, mouth corners pulled down, and lowered chin"
+    if key == "crying":
+        if style_index:
+            base = granular_params(brow_raise=10.0, brow_knit=5.0, eyes_narrow=8.0, mouth_corners=-1.35, lips_stretch=3.0, mouth_open=38.0, pitch=4.0)
+            left, right = _mirrored_same(base)
+            return left, right, "open crying wail with pinched raised brows, squeezed eyes, open mouth, and mouth corners pulled down"
+        base = granular_params(brow_raise=10.0, brow_knit=5.0, eyes_narrow=3.0, mouth_corners=-1.5, lips_press=0.6, mouth_open=10.0, pitch=4.0)
+        left, right = _mirrored_same(base)
+        return left, right, "watery restrained crying with pinched raised brows, strained eyes, trembling pressed mouth, and mouth corners pulled down"
+    raise KeyError(key)
+
+
 def load_presets(path: str = PRESET_FILE) -> list[dict[str, Any]]:
     with open(path, "r", encoding="utf-8") as handle:
         return json.load(handle)["expressions"]
@@ -156,6 +239,9 @@ BUILTIN_EXPRESSION_MAP = {
 
 def expression_recipe(key: str, style_index: int = 0) -> tuple[dict[str, Any], dict[str, Any], str, str]:
     normalized = str(key or "neutral").strip().lower()
+    if normalized in {"smile", "anger", "crying"}:
+        left, right, description = tuned_core_recipe(normalized, style_index)
+        return left, right, description, "tuned_granular"
     builtin = BUILTIN_EXPRESSION_MAP.get(normalized)
     if builtin:
         left, right, description = builtin_recipe(builtin, style_index)

@@ -443,7 +443,9 @@ def _batch_generation_inputs(expression_transfer: bool = False) -> list[Any]:
             io.Combo.Input("transfer_source", options=["generated_neutral", "connected_reference"], default="generated_neutral", optional=True, tooltip="generated_neutral diffusion-renders one neutral anchor first; connected_reference uses the first connected reference image as the source portrait."),
             io.Float.Input("transfer_strength", default=1.0, min=0.0, max=2.0, step=0.05, round=0.01, optional=True),
             io.Float.Input("transfer_crop_factor", default=1.7, min=1.2, max=3.0, step=0.05, round=0.01, optional=True, tooltip="Face crop context for expression transfer. Increase if hair or chin is clipped."),
-            io.Combo.Input("transfer_style", options=["A", "B"], default="A", optional=True, tooltip="Expression wardrobe variation where available. B is often the stronger or subtler alternate depending on expression."),
+            io.Combo.Input("transfer_style", options=["A", "B"], default="A", optional=True, tooltip="Expression variation where available. B is often the stronger or subtler alternate depending on expression."),
+            io.Combo.Input("transfer_refine_mode", options=["off", "non_neutral", "all"], default="off", optional=True, tooltip="Optional low-denoise diffusion refinement after geometric transfer. non_neutral preserves the exact source pixels for the neutral anchor while refining expression cells; all refines every cell. Requires connected MODEL, CLIP, and VAE."),
+            io.Float.Input("transfer_refine_denoise", default=0.35, min=0.05, max=0.8, step=0.05, round=0.01, optional=True, tooltip="Lower values preserve identity/framing more strongly; higher values give the diffusion backend more freedom to synthesize tears, teeth, skin detail, and other absent high-frequency features."),
         ])
     return inputs
 
@@ -671,7 +673,106 @@ def _render_cells_internally(model: Any, clip: Any, vae: Any, cells: list[dict[s
     return batch, report
 
 
-def _render_expression_transfer_sheet(model: Any, clip: Any, vae: Any, cells: list[dict[str, Any]], negative_prompt: str, width: int, height: int, seed: int, steps: int, cfg: float, sampler_name: str, scheduler: str, seed_mode: str, reference_images: Any = None, reference_mode: str = "off", reference_end_percent: float = 1.0, transfer_source: str = "generated_neutral", transfer_strength: float = 1.0, transfer_crop_factor: float = 1.7, transfer_style_index: int = 0, anchor_cells: list[dict[str, Any]] | None = None) -> tuple[torch.Tensor, dict[str, Any]]:
+def _resize_images_for_refinement(images: torch.Tensor, width: int, height: int) -> torch.Tensor:
+    import torch.nn.functional as F
+
+    if images is None or not torch.is_tensor(images) or len(images.shape) != 4:
+        raise ValueError("expression refinement requires a ComfyUI IMAGE batch")
+    batch = images[..., :3].detach().to(device="cpu", dtype=torch.float32).movedim(-1, 1)
+    if int(batch.shape[-2]) != int(height) or int(batch.shape[-1]) != int(width):
+        batch = F.interpolate(batch, size=(int(height), int(width)), mode="bilinear", align_corners=False, antialias=True)
+    return batch.movedim(1, -1).clamp(0, 1).contiguous()
+
+
+def _refine_expression_images(model: Any, clip: Any, vae: Any, images: torch.Tensor, cells: list[dict[str, Any]], negative_prompt: str, width: int, height: int, seed: int, steps: int, cfg: float, sampler_name: str, scheduler: str, seed_mode: str, refine_mode: str, denoise: float) -> tuple[torch.Tensor, dict[str, Any]]:
+    """Low-denoise image-to-image refinement for geometry-transferred expressions."""
+    import comfy.model_management
+    import comfy.sample
+    import comfy.utils
+    import latent_preview
+
+    refine_mode = str(refine_mode or "off").strip().lower()
+    valid_modes = {"off", "non_neutral", "all"}
+    if refine_mode not in valid_modes:
+        raise ValueError(f"Unknown transfer_refine_mode {refine_mode!r}; choose one of: {', '.join(sorted(valid_modes))}")
+    compression = _latent_compression(model)
+    render_width = max(compression, int(round(int(width) / compression)) * compression)
+    render_height = max(compression, int(round(int(height) / compression)) * compression)
+    resized = _resize_images_for_refinement(images, render_width, render_height)
+    negative_cache: dict[str, Any] = {}
+    frames: list[torch.Tensor] = []
+    refined_indices: list[int] = []
+    skipped_indices: list[int] = []
+    started = time.time()
+    for index, cell in enumerate(cells):
+        comfy.model_management.throw_exception_if_processing_interrupted()
+        source = resized[index:index + 1]
+        expression = str(cell.get("expression") or "neutral").strip().lower()
+        should_refine = refine_mode == "all" or (refine_mode == "non_neutral" and expression != "neutral")
+        if not should_refine:
+            frames.append(source)
+            skipped_indices.append(index)
+            continue
+        prompt = str(cell.get("prompt") or "").rstrip()
+        refinement_clause = (
+            "Image-to-image expression refinement: preserve exactly the same person, identity, face geometry, pose, "
+            "framing, hair, skin tone, lighting, wardrobe, and background. Keep the transferred expression direction, "
+            "but synthesize natural expression-specific facial detail, skin texture, teeth or tears only where the "
+            "expression calls for them. Do not change the identity, crop, or composition."
+        )
+        prompt = (prompt + "\n" if prompt else "") + refinement_clause
+        cell_negative_prompt = str(cell.get("negative_prompt") or negative_prompt)
+        if cell_negative_prompt not in negative_cache:
+            negative_cache[cell_negative_prompt] = _encode_clip_text(clip, cell_negative_prompt)
+        positive = _encode_clip_text(clip, prompt)
+        negative = negative_cache[cell_negative_prompt]
+        latent_image = vae.encode(source)
+        latent_image = comfy.sample.fix_empty_latent_channels(model, latent_image)
+        cell_seed = (int(seed) + 1009 + (index if seed_mode == "per_cell" else 0)) & 0xffffffffffffffff
+        noise = comfy.sample.prepare_noise(latent_image, cell_seed, None)
+        callback = latent_preview.prepare_callback(model, int(steps))
+        disable_pbar = not comfy.utils.PROGRESS_BAR_ENABLED
+        samples = comfy.sample.sample(
+            model,
+            noise,
+            int(steps),
+            float(cfg),
+            str(sampler_name),
+            str(scheduler),
+            positive,
+            negative,
+            latent_image,
+            denoise=float(denoise),
+            disable_noise=False,
+            start_step=None,
+            last_step=None,
+            force_full_denoise=False,
+            noise_mask=None,
+            callback=callback,
+            disable_pbar=disable_pbar,
+            seed=cell_seed,
+        )
+        frames.append(_decode_sampled_latent(vae, {"samples": samples})[:1].detach().to(device="cpu", dtype=torch.float32).clone())
+        refined_indices.append(index)
+        del positive, latent_image, noise, samples
+    batch = torch.cat(frames, dim=0)
+    report = {
+        "mode": refine_mode,
+        "denoise": float(denoise),
+        "requested_width": int(width),
+        "requested_height": int(height),
+        "render_width": render_width,
+        "render_height": render_height,
+        "latent_compression": compression,
+        "refined_indices": refined_indices,
+        "skipped_indices": skipped_indices,
+        "refined_count": len(refined_indices),
+        "elapsed_seconds": round(time.time() - started, 3),
+    }
+    return batch, report
+
+
+def _render_expression_transfer_sheet(model: Any, clip: Any, vae: Any, cells: list[dict[str, Any]], negative_prompt: str, width: int, height: int, seed: int, steps: int, cfg: float, sampler_name: str, scheduler: str, seed_mode: str, reference_images: Any = None, reference_mode: str = "off", reference_end_percent: float = 1.0, transfer_source: str = "generated_neutral", transfer_strength: float = 1.0, transfer_crop_factor: float = 1.7, transfer_style_index: int = 0, anchor_cells: list[dict[str, Any]] | None = None, transfer_refine_mode: str = "off", transfer_refine_denoise: float = 0.35) -> tuple[torch.Tensor, dict[str, Any]]:
     """Render an expression sheet from one identity anchor instead of resampling every cell."""
     if not cells:
         raise ValueError("The sheet plan contains no cells to batch-render")
@@ -679,6 +780,10 @@ def _render_expression_transfer_sheet(model: Any, clip: Any, vae: Any, cells: li
     bad_views = sorted({str(cell.get("view") or "face") for cell in cells} - supported_views)
     if bad_views:
         raise ValueError("expression transfer requires a view containing the whole face (face, portrait, or portrait-three-quarter); unsupported: " + ", ".join(bad_views))
+    refine_mode = str(transfer_refine_mode or "off").strip().lower()
+    valid_refine_modes = {"off", "non_neutral", "all"}
+    if refine_mode not in valid_refine_modes:
+        raise ValueError(f"Unknown transfer_refine_mode {refine_mode!r}; choose one of: {', '.join(sorted(valid_refine_modes))}")
     started = time.time()
     source_mode = str(transfer_source or "generated_neutral").strip().lower()
     if source_mode not in {"generated_neutral", "connected_reference"}:
@@ -708,6 +813,21 @@ def _render_expression_transfer_sheet(model: Any, clip: Any, vae: Any, cells: li
         crop_factor=float(transfer_crop_factor),
         style_index=int(transfer_style_index),
     )
+    if refine_mode == "off":
+        refinement_report: dict[str, Any] = {"mode": "off", "refined_count": 0}
+    elif model is not None and clip is not None and vae is not None:
+        batch, refinement_report = _refine_expression_images(
+            model, clip, vae, batch, cells, negative_prompt, width, height, seed, steps, cfg,
+            sampler_name, scheduler, seed_mode, refine_mode, float(transfer_refine_denoise),
+        )
+    else:
+        refinement_report = {
+            "mode": refine_mode,
+            "denoise": float(transfer_refine_denoise),
+            "refined_count": 0,
+            "skipped": True,
+            "reason": "model_clip_vae_not_connected",
+        }
     report = {
         "schema": SCHEMA,
         "batch_render": True,
@@ -727,6 +847,9 @@ def _render_expression_transfer_sheet(model: Any, clip: Any, vae: Any, cells: li
         "transfer_strength": float(transfer_strength),
         "transfer_crop_factor": float(transfer_crop_factor),
         "transfer_style_index": int(transfer_style_index),
+        "transfer_refine_mode": refine_mode,
+        "transfer_refine_denoise": float(transfer_refine_denoise),
+        "refinement": refinement_report,
         "anchor": anchor_report,
         "transfer_items": transfer_items,
         "face_mask_batch_items": int(face_masks.shape[0]),
@@ -766,6 +889,8 @@ def _planner_batch_tail(plan_output: io.NodeOutput, model: Any, clip: Any, vae: 
             float(transfer_options.get("crop_factor", 1.7)),
             int(transfer_options.get("style_index", 0)),
             anchor_cells,
+            str(transfer_options.get("refine_mode", "off")),
+            float(transfer_options.get("refine_denoise", 0.35)),
         )
     else:
         batch, report = _render_cells_internally(model, clip, vae, cells, negative_prompt, width, height, seed, steps, cfg, sampler_name, scheduler, seed_mode, reference_images, reference_mode, reference_end_percent)
@@ -883,7 +1008,7 @@ class CharacterDesignerExpressionSheetPlanner(io.ComfyNode):
         )
 
     @classmethod
-    def execute(cls, character_description="", sheet_name="expression_sheet", expression_set="basic_6", custom_expressions="", view="face", medium="photo", negative_prompt="", embed_negative_in_prompt=False, reference_roles="", reference_style="plain_roles", prompt_style="model_agnostic", pose_guidance=None, layout="grid", columns=3, short_edge=1536, aspect="3:2", gap=16, padding=24, captions=True, background="neutral", background_color="#101014", fit="contain", model=None, clip=None, vae=None, batch_width=768, batch_height=1024, batch_seed=0, batch_steps=16, batch_cfg=1.0, batch_sampler="euler", batch_scheduler="simple", batch_seed_mode="fixed", reference_images=None, batch_reference_mode="off", batch_reference_end_percent=1.0, batch_expression_mode="diffusion", transfer_source="generated_neutral", transfer_strength=1.0, transfer_crop_factor=1.7, transfer_style="A") -> io.NodeOutput:
+    def execute(cls, character_description="", sheet_name="expression_sheet", expression_set="basic_6", custom_expressions="", view="face", medium="photo", negative_prompt="", embed_negative_in_prompt=False, reference_roles="", reference_style="plain_roles", prompt_style="model_agnostic", pose_guidance=None, layout="grid", columns=3, short_edge=1536, aspect="3:2", gap=16, padding=24, captions=True, background="neutral", background_color="#101014", fit="contain", model=None, clip=None, vae=None, batch_width=768, batch_height=1024, batch_seed=0, batch_steps=16, batch_cfg=1.0, batch_sampler="euler", batch_scheduler="simple", batch_seed_mode="fixed", reference_images=None, batch_reference_mode="off", batch_reference_end_percent=1.0, batch_expression_mode="diffusion", transfer_source="generated_neutral", transfer_strength=1.0, transfer_crop_factor=1.7, transfer_style="A", transfer_refine_mode="off", transfer_refine_denoise=0.35) -> io.NodeOutput:
         expression_keys = _choose_keys(expression_set, EXPRESSION_SETS, custom_expressions, set(EXPRESSION_KEYS), "expression keys")
         if view not in VIEW_KEYS:
             raise ValueError(f"Unknown expression-sheet view: {view}")
@@ -912,6 +1037,8 @@ class CharacterDesignerExpressionSheetPlanner(io.ComfyNode):
             "strength": float(transfer_strength),
             "crop_factor": float(transfer_crop_factor),
             "style_index": 1 if str(transfer_style).upper() == "B" else 0,
+            "refine_mode": str(transfer_refine_mode or "off"),
+            "refine_denoise": float(transfer_refine_denoise),
         }
         return _finish_planner_output(planned, model, clip, vae, batch_width, batch_height, batch_seed, batch_steps, batch_cfg, batch_sampler, batch_scheduler, batch_seed_mode, reference_images, batch_reference_mode, batch_reference_end_percent, transfer_options, anchor_cells_json)
 

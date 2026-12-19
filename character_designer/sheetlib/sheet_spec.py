@@ -736,14 +736,14 @@ POSES: tuple[SheetOption, ...] = (
 
 EXPRESSIONS: tuple[SheetOption, ...] = (
     SheetOption("neutral", "Neutral", "Neutral expression, mouth closed, relaxed brow."),
-    SheetOption("smile", "Smile", "Warm smile, eyes engaged.", aside="Warm smile."),
+    SheetOption("smile", "Smile", "Warm smile, lifted mouth corners, raised cheeks, eyes engaged.", aside="Warm smile, lifted mouth corners, raised cheeks."),
     SheetOption("smirk", "Smirk", "Small one-sided smirk."),
     SheetOption("frown", "Frown", "Frowning, brows drawn down."),
-    SheetOption("anger", "Anger", "Angry expression, hard stare, jaw set."),
+    SheetOption("anger", "Anger", "Angry expression, knitted brows, hard fixed stare, mouth corners pulled down, jaw set."),
     SheetOption("fear", "Fear", "Fearful expression, wide eyes, tense mouth."),
     SheetOption("surprised", "Surprised", "Surprised expression, eyebrows raised, mouth open."),
     SheetOption("embarrassed", "Embarrassed", "Embarrassed expression, flushed cheeks, averted eyes."),
-    SheetOption("crying", "Crying", "Crying, wet eyes, distressed expression."),
+    SheetOption("crying", "Crying", "Crying, wet eyes with visible tears, pinched raised brows, mouth corners pulled down, distressed expression."),
     # --- the in-betweens every blink and every breath needs ------------------------
     # A sheet with only big emotions teaches big emotions: closed eyes, a parted mouth
     # and a laugh are the states a video spends most of its frames in.
