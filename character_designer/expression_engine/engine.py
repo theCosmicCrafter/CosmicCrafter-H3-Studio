@@ -9,11 +9,15 @@
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import threading
 import urllib.request
 
-import cv2
+try:
+    import cv2
+except ImportError:
+    cv2 = None
 import numpy as np
 import torch
 import yaml
@@ -29,7 +33,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TAG = "[H3MD Expression]"
 WEIGHTS = ("appearance_feature_extractor", "motion_extractor", "warping_module", "spade_generator",
            "stitching_retargeting_module")
-WEIGHT_URL = "https://huggingface.co/Kijai/LivePortrait_safetensors/resolve/main/{}.safetensors"
+WEIGHT_REVISION = "59f30f36d7b791929c25437df7461d5b0e0010b1"
+WEIGHT_URL = f"https://huggingface.co/Kijai/LivePortrait_safetensors/resolve/{WEIGHT_REVISION}/{{}}.safetensors"
+WEIGHT_SHA256 = {
+    "appearance_feature_extractor": "38bef5de50a92bf1fc66e8c511051a19dfacdf80c37f8713425ec15dc9ca7d34",
+    "motion_extractor": "3568cd410e29d046771acb55ecfdfe4c7c197d345bd8b7f95942ef63130b6c9e",
+    "spade_generator": "ca04fbec765745e9eae836d2d7522c274647b277ce5f25104fa1705b75222212",
+    "stitching_retargeting_module": "60725cf3523ae413880da28ed583c9e84c5c25695a0cef1b77210ea31cc424ea",
+    "warping_module": "f7b7834bd6039b4088f72e5161e60ad366f68a3763df8a3eac0bc0f9d46fdbbf",
+}
 YUNET = os.path.join(HERE, "yunet", "face_detection_yunet_2023mar.onnx")
 CROP_SIZE = 512                  # LivePortrait renders a 512 x 512 face
 NET_INPUT = 256                  # ... from a 256 x 256 input
@@ -60,16 +72,44 @@ def _weights_dir():
     return d
 
 
-def _fetch(url, path):
+def _sha256(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        while True:
+            block = f.read(1 << 20)
+            if not block:
+                break
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _validate_weight_file(name, path):
+    expected = WEIGHT_SHA256[name]
+    actual = _sha256(path)
+    if actual != expected:
+        raise RuntimeError(f"{TAG} {name}.safetensors sha256 mismatch (expected {expected}, got {actual}). "
+                           "Replace it with the pinned official LivePortrait file or remove it if it is corrupt")
+
+
+def _fetch(url, path, expected):
     print(f"{TAG} downloading {os.path.basename(path)} (LivePortrait weights, first use only) ...")
     tmp = path + ".part"
-    with urllib.request.urlopen(url) as r, open(tmp, "wb") as f:
-        while True:
-            b = r.read(1 << 20)
-            if not b:
-                break
-            f.write(b)
-    os.replace(tmp, path)
+    digest = hashlib.sha256()
+    try:
+        with urllib.request.urlopen(url) as r, open(tmp, "wb") as f:
+            while True:
+                b = r.read(1 << 20)
+                if not b:
+                    break
+                digest.update(b)
+                f.write(b)
+        actual = digest.hexdigest()
+        if actual != expected:
+            raise RuntimeError(f"downloaded sha256 mismatch (expected {expected}, got {actual})")
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
 
 
 def _state_dict(name):
@@ -86,10 +126,11 @@ def _state_dict(name):
     st = os.path.join(d, name + ".safetensors")
     if not os.path.isfile(st):
         try:
-            _fetch(WEIGHT_URL.format(name), st)
+            _fetch(WEIGHT_URL.format(name), st, WEIGHT_SHA256[name])
         except Exception as e:
             raise RuntimeError(f"{TAG} could not download {name}.safetensors ({e}). Download it from "
                                f"{WEIGHT_URL.format(name)} and put it in {d}") from e
+    _validate_weight_file(name, st)
     sd = comfy.utils.load_torch_file(st)
     if name == "stitching_retargeting_module":
         sd = {k[len("retarget_shoulder_module."):]: v for k, v in sd.items() if k.startswith("retarget_shoulder_module.")}
@@ -227,6 +268,8 @@ class Engine:
 
     # ---- face finding
     def _detector(self):
+        if cv2 is None:
+            raise RuntimeError(f"{TAG} expression transfer requires OpenCV (opencv-python-headless); install CosmicCrafter-H3-Studio's requirements and restart ComfyUI")
         if self._det is None:
             self._det = cv2.FaceDetectorYN.create(YUNET, "", (320, 320), 0.7, 0.3, 50)
         return self._det

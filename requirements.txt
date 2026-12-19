@@ -1,6 +1,7 @@
 # H3 Continuity authoring layer (vendored, MIT — see VENDORED.md)
 jsonschema>=4,<5
 PyYAML>=6,<7
+opencv-python-headless>=4.8,<6
 
 # Optional: mcp_adapter/ is a standalone package — install separately with
 #   pip install -e mcp_adapter/

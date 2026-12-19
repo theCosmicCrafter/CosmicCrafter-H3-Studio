@@ -13,7 +13,10 @@ import math
 import os
 from typing import Any
 
-import cv2
+try:
+    import cv2
+except ImportError:
+    cv2 = None
 import numpy as np
 import torch
 
@@ -391,6 +394,8 @@ class ExpressionFaceEditor:
         return expression, rotation
 
     def _decode(self, expression_delta: torch.Tensor, rotation_delta: torch.Tensor) -> np.ndarray:
+        if cv2 is None:
+            raise RuntimeError("[CharacterDesigner] expression transfer requires OpenCV (opencv-python-headless); install CosmicCrafter-H3-Studio's requirements and restart ComfyUI")
         source = self.psi.x_s_info
         source_expression = source["exp"].clone() + source["kp"]
         rotation = FE.rotation_matrix(

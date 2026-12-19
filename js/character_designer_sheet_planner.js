@@ -1,13 +1,5 @@
 import { app } from "../../scripts/app.js";
 
-const ATLAS_URL = new URL("./assets/mannequin-atlas.png", import.meta.url).href;
-const FACE_ASSETS = {
-  "profile-right": new URL("./assets/face_right.png", import.meta.url).href,
-  "three-quarter-left": new URL("./assets/face_3q_left.png", import.meta.url).href,
-  "three-quarter-right": new URL("./assets/face_3q_right.png", import.meta.url).href,
-  "head-back": new URL("./assets/face_back.png", import.meta.url).href,
-};
-
 const POSES = [
   ["neutral", "Neutral"], ["a-pose", "A-pose"], ["t-pose", "T-pose"],
   ["sitting", "Sitting"], ["kneeling", "Kneeling"], ["crouching", "Crouching"],
@@ -88,11 +80,11 @@ function injectStyle() {
 .cdsp-modes{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0 10px}.cdsp-mode,.cdsp-smallbtn{border:1px solid #3a4e61;background:#1c2731;color:#c9d9e5;border-radius:8px;padding:5px 9px;cursor:pointer}.cdsp-mode.active{background:#124b41;border-color:#27c49c;color:#d4fff2}.cdsp-smallbtn:hover,.cdsp-mode:hover{border-color:#688da7}.cdsp-preset{flex:1;min-width:140px;background:#101820;color:#dce8f1;border:1px solid #3a4e61;border-radius:8px;padding:5px 7px}
 .cdsp-section{margin:7px 0}.cdsp-section-title{display:flex;justify-content:space-between;color:#93abbe;font-size:10px;margin:0 1px 5px;text-transform:uppercase;letter-spacing:.055em}.cdsp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:7px;max-height:270px;overflow:auto;padding-right:2px;scrollbar-color:#3a5266 transparent}.cdsp-grid.compact{max-height:196px}
 .cdsp-card{position:relative;min-height:106px;border:1px solid #354a5c;border-radius:10px;background:linear-gradient(180deg,#202b35,#1a242e);color:#dce8f1;padding:6px 5px 7px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:4px;cursor:pointer;transition:border-color .12s,background .12s,transform .12s}.cdsp-card:hover{border-color:#6c8fa8;background:#23303b;transform:translateY(-1px)}.cdsp-card.selected{border-color:#28c99e;background:linear-gradient(180deg,#17483f,#153832);box-shadow:inset 0 0 0 1px rgba(40,201,158,.28),0 0 0 1px rgba(40,201,158,.08)}
-.cdsp-art{width:60px;height:60px;display:grid;place-items:center;color:#becad4;flex:none}.cdsp-card.selected .cdsp-art{color:#becad4}.cdsp-art svg{width:100%;height:100%;display:block;filter:drop-shadow(0 3px 4px rgba(0,0,0,.24))}.cdsp-bitmap{width:58px;height:58px;display:block;overflow:hidden;border-radius:8px;background:#0b1117}.cdsp-bitmap img{width:100%;height:100%;object-fit:cover;display:block;filter:saturate(.25) brightness(1.02)}
+.cdsp-art{width:60px;height:60px;display:grid;place-items:center;color:#becad4;flex:none}.cdsp-card.selected .cdsp-art{color:#becad4}.cdsp-art svg{width:100%;height:100%;display:block;filter:drop-shadow(0 3px 4px rgba(0,0,0,.24))}
 .cdsp-card-label{font-size:10px;line-height:1.15;text-align:center;min-height:22px;display:flex;align-items:center;color:#d7e4ee}.cdsp-check{position:absolute;top:5px;right:5px;width:16px;height:16px;border-radius:50%;display:grid;place-items:center;background:#23bd90;color:white;font-size:11px;opacity:0;box-shadow:0 1px 4px rgba(0,0,0,.35)}.cdsp-card.selected .cdsp-check{opacity:1}
 .cdsp-detail{margin-top:8px;border-top:1px solid #2c3d4c;padding-top:8px}.cdsp-tabs{display:flex;gap:4px;border-bottom:1px solid #314557;margin-bottom:8px}.cdsp-tab{border:1px solid transparent;border-bottom:none;background:transparent;color:#91a8ba;border-radius:8px 8px 0 0;padding:6px 10px;cursor:pointer}.cdsp-tab.active{color:#d9fff4;background:#16252e;border-color:#314557;margin-bottom:-1px}.cdsp-tab:hover{color:#d5e6f0}
 .cdsp-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.cdsp-control{min-width:0}.cdsp-control>label{display:block;color:#8fa7ba;font-size:10px;margin:0 1px 3px}.cdsp-control select,.cdsp-control input[type=number],.cdsp-control input[type=text],.cdsp-control textarea{width:100%;background:#0e161e;color:#dce8f1;border:1px solid #3a4e61;border-radius:8px;padding:6px 7px;outline:none}.cdsp-control select:focus,.cdsp-control input:focus,.cdsp-control textarea:focus{border-color:#2abb98}.cdsp-control textarea{min-height:76px;resize:vertical;line-height:1.35}.cdsp-control textarea.short{min-height:54px}.cdsp-control input[type=color]{width:100%;height:31px;padding:2px;background:#0e161e;border:1px solid #3a4e61;border-radius:8px}.cdsp-checkrow{display:flex!important;align-items:center;gap:6px;color:#c8d9e5!important;font-size:11px!important;padding-top:5px}.cdsp-wide2{grid-column:1/-1}
-.cdsp-previewwrap{margin-top:9px}.cdsp-preview-head{display:flex;justify-content:space-between;color:#93abbe;font-size:10px;text-transform:uppercase;letter-spacing:.05em;margin-bottom:5px}.cdsp-preview{position:relative;width:100%;overflow:hidden;border-radius:9px;border:1px solid #344858;background:#0d141b;margin:0 auto}.cdsp-cell{position:absolute;overflow:hidden;border:1px solid rgba(125,156,178,.5);background:#18232c;display:flex;flex-direction:column;align-items:center;justify-content:flex-end}.cdsp-cell-art{position:absolute;inset:1px 1px 15px;display:grid;place-items:center;color:#bfcad4;opacity:.92}.cdsp-cell-art svg{width:100%;height:100%}.cdsp-cell-art .cdsp-bitmap{width:100%;height:100%;border-radius:0;background:transparent}.cdsp-cell>span{position:relative;z-index:2;width:100%;padding:1px 2px;color:#a9bdcc;background:rgba(8,13,18,.72);font-size:8px;line-height:1.1;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cdsp-caption{position:absolute;left:0;right:0;bottom:12px;height:1px;background:rgba(126,157,179,.35)}
+.cdsp-previewwrap{margin-top:9px}.cdsp-preview-head{display:flex;justify-content:space-between;color:#93abbe;font-size:10px;text-transform:uppercase;letter-spacing:.05em;margin-bottom:5px}.cdsp-preview{position:relative;width:100%;overflow:hidden;border-radius:9px;border:1px solid #344858;background:#0d141b;margin:0 auto}.cdsp-cell{position:absolute;overflow:hidden;border:1px solid rgba(125,156,178,.5);background:#18232c;display:flex;flex-direction:column;align-items:center;justify-content:flex-end}.cdsp-cell-art{position:absolute;inset:1px 1px 15px;display:grid;place-items:center;color:#bfcad4;opacity:.92}.cdsp-cell-art svg{width:100%;height:100%}.cdsp-cell>span{position:relative;z-index:2;width:100%;padding:1px 2px;color:#a9bdcc;background:rgba(8,13,18,.72);font-size:8px;line-height:1.1;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cdsp-caption{position:absolute;left:0;right:0;bottom:12px;height:1px;background:rgba(126,157,179,.35)}
 .cdsp-foot{display:flex;justify-content:space-between;gap:8px;border-top:1px solid #2c3d4c;color:#8fa7ba;font-size:10px;margin-top:9px;padding-top:7px}.cdsp-warn{color:#e7bc73}
 .cdsp.wide{display:block}.cdsp.wide .cdsp-grid{grid-template-columns:repeat(auto-fill,minmax(92px,1fr));max-height:330px}.cdsp.wide .cdsp-grid.compact{max-height:208px}.cdsp.wide .cdsp-controls{grid-template-columns:repeat(4,minmax(0,1fr))}.cdsp.wide .cdsp-matrix{display:grid;grid-template-columns:1fr 1fr;gap:8px}.cdsp-hint{color:#8fa7ba;font-size:10px;line-height:1.35;margin:6px 0}
 `;
@@ -169,33 +161,61 @@ function el(tag, className, text) {
   return node;
 }
 
-function atlasIcon(rect, mirror = false) {
-  const [x, y, w, h] = rect;
-  const transform = mirror ? ` transform="translate(${w} 0) scale(-1 1)"` : "";
-  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><g${transform}><image href="${ATLAS_URL}" x="${-x}" y="${-y}" width="1254" height="1254"/></g></svg>`;
+function personFigure(orientation) {
+  const profile = orientation.startsWith("profile");
+  const back = orientation === "back";
+  const threeQuarter = orientation.startsWith("three-quarter");
+  const mirror = orientation.endsWith("left");
+  const transform = mirror ? ` transform="translate(64 0) scale(-1 1)"` : "";
+  let head;
+  if (profile) {
+    head = `<path d="M31 6c-5 0-9 4-9 9 0 4 2 7 5 8l1 5h7l-1-5c4-1 7-4 7-8 0-5-4-9-10-9z" fill="currentColor" opacity=".9"/><path d="M39 15l4 2-3 2" fill="none" stroke="#26323c" stroke-width="1.2" opacity=".5"/><path d="M34 14h3" stroke="#26323c" stroke-width="1.2" opacity=".45"/>`;
+  } else if (back) {
+    head = `<ellipse cx="32" cy="14" rx="8" ry="9" fill="currentColor" opacity=".9"/><path d="M26 13q6-5 12 0M29 21h6" fill="none" stroke="#26323c" stroke-width="1.2" opacity=".38"/>`;
+  } else {
+    const gaze = threeQuarter ? `<path d="M35 14h4" stroke="#26323c" stroke-width="1.2" opacity=".5"/>` : `<path d="M27 14h4m4 0h4" stroke="#26323c" stroke-width="1.2" opacity=".45"/>`;
+    head = `<ellipse cx="32" cy="14" rx="8" ry="9" fill="currentColor" opacity=".9"/>${gaze}<path d="M30 18q2 1 4 0" fill="none" stroke="#26323c" stroke-width="1" opacity=".35"/>`;
+  }
+  const torso = profile
+    ? `<path d="M29 24q6-2 9 1l3 17q-7 4-16 1l3-17z" fill="currentColor" opacity=".58"/><path d="M29 25l-5 15m13-15l5 15" stroke="currentColor" stroke-width="4" opacity=".72" stroke-linecap="round"/>`
+    : `<path d="M24 24q8-4 16 0l3 18q-11 5-22 0l3-18z" fill="currentColor" opacity=".58"/><path d="M25 25l-7 14m21-14l7 14" stroke="currentColor" stroke-width="4" opacity=".72" stroke-linecap="round"/>`;
+  const legs = profile
+    ? `<path d="M30 42l-3 15m9-15l4 15" stroke="currentColor" stroke-width="5" opacity=".82" stroke-linecap="round"/><path d="M24 58h8m5 0h8" stroke="currentColor" stroke-width="3" opacity=".82" stroke-linecap="round"/>`
+    : `<path d="M28 42l-2 15m9-15l2 15" stroke="currentColor" stroke-width="5" opacity=".82" stroke-linecap="round"/><path d="M21 58h9m5 0h9" stroke="currentColor" stroke-width="3" opacity=".82" stroke-linecap="round"/>`;
+  return `<g${transform}>${head}${torso}${legs}</g>`;
 }
-function bitmapIcon(url) {
-  return `<span class="cdsp-bitmap" aria-hidden="true"><img src="${url}" alt="" draggable="false"></span>`;
+function orientationForView(key) {
+  if (key === "back" || key === "head-back" || key === "three-quarter-back" || key === "butt" || key === "over-shoulder") return key === "three-quarter-back" ? "three-quarter" : "back";
+  if (key.includes("profile") || key === "profile-left" || key === "profile-right") return key.includes("left") ? "profile-left" : "profile-right";
+  if (key.includes("three-quarter")) return key.includes("left") ? "three-quarter-left" : "three-quarter-right";
+  return "front";
+}
+function viewCropRect(key) {
+  const crops = {
+    face: [22, 3, 20, 20], portrait: [19, 3, 26, 29], "portrait-three-quarter": [19, 3, 26, 29],
+    "face-profile": [22, 3, 20, 20], "face-profile-left": [22, 3, 20, 20], "face-profile-right": [22, 3, 20, 20],
+    "face-three-quarter": [22, 3, 20, 20], "head-back": [22, 3, 20, 20],
+    eyes: [21, 8, 22, 8], mouth: [21, 14, 22, 8], hands: [8, 25, 48, 15],
+    legs: [21, 40, 22, 20], torso: [20, 20, 24, 22], chest: [20, 19, 24, 14],
+    breasts: [20, 21, 24, 11], groin: [22, 34, 20, 10], butt: [22, 35, 20, 12], feet: [18, 53, 28, 9],
+  };
+  return crops[key] || null;
+}
+function cameraCue(key) {
+  if (key === "high-angle") return `<path d="M51 5v11m0 0l-4-4m4 4l4-4" fill="none" stroke="#61dec1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
+  if (key === "low-angle") return `<path d="M51 59V48m0 0l-4 4m4-4l4 4" fill="none" stroke="#61dec1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
+  if (key === "over-shoulder") return `<path d="M4 62q7-19 21-11" fill="none" stroke="#61dec1" stroke-width="5" opacity=".55" stroke-linecap="round"/>`;
+  return "";
 }
 function viewIcon(key) {
-  if (key === "portrait-three-quarter" || key === "face-three-quarter") return bitmapIcon(FACE_ASSETS["three-quarter-right"]);
-  if (key === "face-profile-right") return bitmapIcon(FACE_ASSETS["profile-right"]);
-  if (key === "face-profile-left") return bitmapIcon(FACE_ASSETS["profile-right"]);
-  if (key === "head-back") return bitmapIcon(FACE_ASSETS["head-back"]);
-
-  const rects = {
-    face: [0, 75, 470, 560], portrait: [0, 75, 470, 560],
-    front: [495, 20, 350, 625], "three-quarter": [495, 20, 350, 625],
-    profile: [904, 20, 350, 625], "profile-left": [904, 20, 350, 625], "profile-right": [904, 20, 350, 625],
-    back: [55, 625, 350, 625], "three-quarter-right": [495, 20, 350, 625], "three-quarter-back": [55, 625, 350, 625],
-    "face-profile": [1010, 35, 140, 205],
-    "high-angle": [495, 20, 350, 625], "low-angle": [495, 20, 350, 625], "over-shoulder": [55, 625, 350, 625],
-    hands: [415, 755, 445, 400], feet: [860, 820, 380, 340],
-    legs: [515, 295, 310, 350], torso: [520, 85, 300, 320], chest: [520, 85, 300, 225], eyes: [105, 105, 260, 165], mouth: [135, 220, 205, 165],
-    breasts: [520, 105, 300, 205], groin: [540, 230, 260, 175], butt: [95, 790, 260, 235],
-  };
-  const mirror = key.includes("left") || key === "three-quarter-right";
-  return atlasIcon(rects[key] || rects.front, mirror);
+  const orientation = orientationForView(key);
+  const crop = viewCropRect(key);
+  const scale = crop ? Math.min(56 / crop[2], 56 / crop[3], 3.2) : 1;
+  const x = crop ? (64 - crop[2] * scale) / 2 - crop[0] * scale : 0;
+  const y = crop ? (64 - crop[3] * scale) / 2 - crop[1] * scale : 0;
+  const transform = crop ? ` transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${scale.toFixed(3)})"` : "";
+  const cropFrame = crop ? `<rect x="2" y="2" width="60" height="60" rx="6" fill="none" stroke="#61dec1" stroke-width="1.5" opacity=".65"/>` : "";
+  return `<svg viewBox="0 0 64 64" aria-hidden="true"><ellipse cx="32" cy="60" rx="19" ry="3" fill="currentColor" opacity=".09"/><g${transform} stroke-linecap="round" stroke-linejoin="round">${personFigure(orientation)}</g>${cropFrame}${cameraCue(key)}</svg>`;
 }
 
 function basePoseJoints() {

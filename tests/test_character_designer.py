@@ -7,6 +7,7 @@ ComfyUI installations provide it.
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import os
@@ -731,6 +732,41 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertNotIn("batch_expression_mode", pose_names)
         self.assertNotIn("transfer_crop_factor", pose_names)
         self.assertNotIn("captured_expression_json", pose_names)
+
+    def test_opencv_runtime_dependency_is_declared(self):
+        repo = Path(__file__).resolve().parents[1]
+        dependency = "opencv-python-headless>=4.8,<6"
+        self.assertIn(dependency, (repo / "requirements.txt").read_text(encoding="utf-8"))
+        self.assertIn(dependency, (repo / "pyproject.toml").read_text(encoding="utf-8"))
+
+    def test_liveportrait_weight_files_are_hash_pinned(self):
+        engine = expression_transfer.FE
+        self.assertIn("resolve/59f30f36d7b791929c25437df7461d5b0e0010b1/", engine.WEIGHT_URL)
+        self.assertEqual(set(engine.WEIGHT_SHA256), set(engine.WEIGHTS))
+        name = next(iter(engine.WEIGHT_SHA256))
+        original = engine.WEIGHT_SHA256[name]
+        with tempfile.TemporaryDirectory() as directory:
+            weight_path = os.path.join(directory, "weight.safetensors")
+            with open(weight_path, "wb") as handle:
+                handle.write(b"pinned weight bytes")
+            expected = hashlib.sha256(b"pinned weight bytes").hexdigest()
+            engine.WEIGHT_SHA256[name] = expected
+            try:
+                engine._validate_weight_file(name, weight_path)
+                with open(weight_path, "ab") as handle:
+                    handle.write(b"corrupt")
+                with self.assertRaisesRegex(RuntimeError, "sha256 mismatch"):
+                    engine._validate_weight_file(name, weight_path)
+            finally:
+                engine.WEIGHT_SHA256[name] = original
+
+    def test_planner_icons_do_not_depend_on_uncleared_bitmap_artwork(self):
+        repo = Path(__file__).resolve().parents[1]
+        frontend = (repo / "js" / "character_designer_sheet_planner.js").read_text(encoding="utf-8")
+        self.assertIn("function personFigure", frontend)
+        self.assertNotIn("mannequin-atlas", frontend)
+        self.assertNotIn("face_right", frontend)
+        self.assertFalse((repo / "js" / "assets").exists())
 
 
 if __name__ == "__main__":
