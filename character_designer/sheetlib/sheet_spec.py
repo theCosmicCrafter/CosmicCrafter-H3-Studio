@@ -255,13 +255,13 @@ VIEWS: tuple[SheetOption, ...] = (
     SheetOption(
         "front",
         "Full body (facing forward)",
-        "Full body straight on, standing, weight even, arms clear of the body. "
-        + _FULL_BODY_SHOT + " Both feet are on the ground and visible.",
+        "Full body straight on, facing the camera. "
+        + _FULL_BODY_SHOT,
     ),
     SheetOption(
         "profile",
         "Full body (90 degrees, side)",
-        "Full body at exactly 90 degrees, viewed from the side, standing profile. "
+        "Full body at exactly 90 degrees, viewed from the side in profile. "
         + _FULL_BODY_SHOT + " Head and body face the same direction, so only the "
         "side of the face is visible: looking straight ahead, gaze away from the "
         "camera, no eye contact with the viewer.",
@@ -293,8 +293,8 @@ VIEWS: tuple[SheetOption, ...] = (
     SheetOption(
         "back",
         "Full body (from behind)",
-        "Full body seen from directly behind, back and the back of the head visible, "
-        "standing. " + _FULL_BODY_SHOT + " Face turned away from the camera: no eye "
+        "Full body seen from directly behind, with the back and the back of the head "
+        "visible. " + _FULL_BODY_SHOT + " Face turned away from the camera: no eye "
         "contact, the subject is not looking at the viewer.",
     ),
     # --- the angles a turnaround is missing without ------------------------------
@@ -306,8 +306,7 @@ VIEWS: tuple[SheetOption, ...] = (
         "Three-quarter (45 degrees)",
         "Full body turned 45 degrees toward the viewer's left, three-quarter view: the near "
         "shoulder is closer to the lens, the far shoulder sits behind it, and both eyes "
-        "are still visible. " + _FULL_BODY_SHOT + " Both feet are on the ground and "
-        "visible.",
+        "are still visible. " + _FULL_BODY_SHOT,
     ),
     SheetOption(
         "three-quarter-right",
@@ -315,7 +314,7 @@ VIEWS: tuple[SheetOption, ...] = (
         "Full body turned 45 degrees toward the viewer's right, three-quarter view: the "
         "subject's left shoulder is nearer the lens and the right one sits behind it, both "
         "eyes are still visible, and the toes point toward the right edge of the frame. "
-        + _FULL_BODY_SHOT + " Both feet are on the ground and visible.",
+        + _FULL_BODY_SHOT,
     ),
     SheetOption(
         "three-quarter-back",
@@ -372,16 +371,14 @@ VIEWS: tuple[SheetOption, ...] = (
         "high-angle",
         "Full body (from above, high angle)",
         "Full body from a high angle: the camera looks down at about 30 degrees, so the "
-        "head is nearest the lens and the feet are furthest away. " + _FULL_BODY_SHOT
-        + " Both feet are on the ground and visible.",
+        "head is nearest the lens and the feet are furthest away. " + _FULL_BODY_SHOT,
     ),
     SheetOption(
         "low-angle",
         "Full body (from below, low angle)",
         "Full body from a low angle: the camera sits low and looks up at about 30 "
         "degrees, so the legs and hips are nearest the lens and the head is furthest "
-        "away - an upward view of the whole figure, not a close-up. " + _FULL_BODY_SHOT
-        + " Both feet are on the ground and visible.",
+        "away - an upward view of the whole figure, not a close-up. " + _FULL_BODY_SHOT,
     ),
     SheetOption(
         "over-shoulder",
