@@ -1,5 +1,13 @@
 import { app } from "../../scripts/app.js";
 
+const ATLAS_URL = new URL("./assets/mannequin-atlas.png", import.meta.url).href;
+const FACE_ASSETS = {
+  "profile-right": new URL("./assets/face_right.png", import.meta.url).href,
+  "three-quarter-left": new URL("./assets/face_3q_left.png", import.meta.url).href,
+  "three-quarter-right": new URL("./assets/face_3q_right.png", import.meta.url).href,
+  "head-back": new URL("./assets/face_back.png", import.meta.url).href,
+};
+
 const POSES = [
   ["neutral", "Neutral"], ["a-pose", "A-pose"], ["t-pose", "T-pose"],
   ["sitting", "Sitting"], ["kneeling", "Kneeling"], ["crouching", "Crouching"],
@@ -52,11 +60,17 @@ const MEDIUM_OPTIONS = [
   ["painting", "Painting"], ["watercolour", "Watercolour"], ["pixel", "Pixel art"], ["none", "No medium instruction"],
 ];
 const ASPECTS = ["3:4", "9:16", "2:3", "1:1", "4:3", "3:2", "16:9", "21:9"];
+const COMMON_HIDDEN_WIDGETS = [
+  "character_description", "negative_prompt", "reference_roles", "reference_style", "prompt_style",
+  "embed_negative_in_prompt", "sheet_name",
+];
 const HIDDEN_POSE_WIDGETS = [
+  ...COMMON_HIDDEN_WIDGETS,
   "sheet_mode", "pose_set", "custom_poses", "view_set", "custom_views", "medium",
   "layout", "columns", "short_edge", "aspect", "gap", "padding", "captions", "background", "background_color", "fit",
 ];
 const HIDDEN_EXPRESSION_WIDGETS = [
+  ...COMMON_HIDDEN_WIDGETS,
   "expression_set", "custom_expressions", "view", "medium",
   "layout", "columns", "short_edge", "aspect", "gap", "padding", "captions", "background", "background_color", "fit",
 ];
@@ -66,8 +80,20 @@ function injectStyle() {
   const style = document.createElement("style");
   style.id = "cd-sheet-planner-style";
   style.textContent = `
-.cdsp{box-sizing:border-box;width:100%;height:100%;min-height:560px;padding:10px;border-radius:10px;background:#151b22;color:#dbe5ee;font:12px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;overflow:auto;border:1px solid #293746}
-.cdsp *{box-sizing:border-box}.cdsp button,.cdsp select,.cdsp input{font:inherit}.cdsp-header{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:8px}.cdsp-title{font-size:15px;font-weight:700;color:#f1f7fb}.cdsp-subtitle{font-size:11px;color:#8fa4b5;margin-top:2px}.cdsp-count{font-size:11px;color:#7ed7c6;white-space:nowrap;padding-top:2px}.cdsp-modes{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin:6px 0 8px}.cdsp-mode,.cdsp-smallbtn{border:1px solid #33465a;background:#1c2630;color:#c8d6e2;border-radius:7px;padding:5px 8px;cursor:pointer}.cdsp-mode.active{background:#15483f;border-color:#28b893;color:#cffff1}.cdsp-smallbtn:hover,.cdsp-mode:hover{border-color:#5f839c}.cdsp-preset{flex:1;min-width:130px;background:#101820;color:#dbe5ee;border:1px solid #33465a;border-radius:7px;padding:5px}.cdsp-section{margin:7px 0}.cdsp-section-title{display:flex;justify-content:space-between;color:#91a9bb;font-size:11px;margin:0 1px 5px;text-transform:uppercase;letter-spacing:.04em}.cdsp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(94px,1fr));gap:6px;max-height:252px;overflow:auto;padding-right:2px}.cdsp-grid.compact{max-height:182px}.cdsp-card{position:relative;min-height:94px;border:1px solid #314356;border-radius:8px;background:#1b2630;color:#d8e5ee;padding:5px 4px 6px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;cursor:pointer}.cdsp-card:hover{border-color:#63839b;background:#202d38}.cdsp-card.selected{border-color:#26c79e;background:#153d38;box-shadow:inset 0 0 0 1px rgba(38,199,158,.28)}.cdsp-card svg{width:52px;height:52px;color:#b8c9d5;flex:none}.cdsp-card.selected svg{color:#c9fff0}.cdsp-card-label{font-size:10px;line-height:1.15;text-align:center;min-height:22px;display:flex;align-items:center}.cdsp-check{position:absolute;top:4px;right:4px;width:15px;height:15px;border-radius:50%;display:grid;place-items:center;background:#23b78f;color:white;font-size:11px;opacity:0}.cdsp-card.selected .cdsp-check{opacity:1}.cdsp-controls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px}.cdsp-control label{display:block;color:#8fa4b5;font-size:10px;margin-bottom:2px}.cdsp-control select,.cdsp-control input{width:100%;background:#101820;color:#dbe5ee;border:1px solid #33465a;border-radius:6px;padding:4px;min-height:26px}.cdsp-control input[type=color]{padding:1px;height:27px}.cdsp-checkrow{display:flex;align-items:end;gap:5px;padding-bottom:4px;color:#c8d6e2}.cdsp-checkrow input{width:auto}.cdsp-previewwrap{margin-top:9px}.cdsp-preview-head{display:flex;justify-content:space-between;color:#8fa4b5;font-size:11px;margin-bottom:4px}.cdsp-preview{position:relative;width:100%;height:154px;margin:auto;background:#202028;border:1px solid #344657;border-radius:6px;overflow:hidden}.cdsp-cell{position:absolute;border:1px solid rgba(210,225,235,.36);background:rgba(93,125,147,.18);overflow:hidden}.cdsp-cell span{position:absolute;left:2px;right:2px;bottom:1px;font-size:7px;color:#dce8f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cdsp-caption{position:absolute;left:0;right:0;bottom:0;height:8px;background:rgba(0,0,0,.28)}.cdsp-foot{display:flex;justify-content:space-between;gap:8px;color:#8fa4b5;font-size:10px;margin-top:5px}.cdsp-warn{color:#e7bc73}.cdsp-mode-note{padding:4px 0 0;color:#8fa4b5;font-size:10px}.cdsp-matrix{display:grid;grid-template-columns:1fr;gap:4px}.cdsp-selection{min-width:0}.cdsp.wide{display:grid;grid-template-columns:minmax(0,1fr) 270px;column-gap:10px;align-content:start}.cdsp.wide .cdsp-header,.cdsp.wide .cdsp-modes,.cdsp.wide .cdsp-foot{grid-column:1/-1}.cdsp.wide .cdsp-selection{grid-column:1;grid-row:3/span 3}.cdsp.wide .cdsp-controls{grid-column:2;grid-row:3;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:0}.cdsp.wide .cdsp-previewwrap{grid-column:2;grid-row:4;margin-top:0}.cdsp.wide .cdsp-matrix{grid-template-columns:1fr 1fr}.cdsp.wide .cdsp-grid{grid-template-columns:repeat(auto-fill,minmax(102px,1fr));max-height:430px}.cdsp.wide .cdsp-grid.compact{max-height:205px}`;
+.cdsp{box-sizing:border-box;width:100%;height:100%;min-height:650px;padding:12px;border-radius:12px;background:linear-gradient(180deg,#172028 0%,#121a22 100%);color:#dce8f1;font:12px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;overflow:auto;border:1px solid #2d3f4f;box-shadow:inset 0 1px 0 rgba(255,255,255,.025)}
+.cdsp *{box-sizing:border-box}.cdsp button,.cdsp select,.cdsp input,.cdsp textarea{font:inherit}.cdsp button{font-family:inherit}
+.cdsp-header{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:8px}.cdsp-title{font-size:15px;font-weight:750;color:#f1f7fb;letter-spacing:.01em}.cdsp-subtitle{font-size:11px;color:#8fa5b7;margin-top:2px}.cdsp-count{font-size:11px;color:#7ed7c6;white-space:nowrap;padding-top:2px}
+.cdsp-modes{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0 10px}.cdsp-mode,.cdsp-smallbtn{border:1px solid #3a4e61;background:#1c2731;color:#c9d9e5;border-radius:8px;padding:5px 9px;cursor:pointer}.cdsp-mode.active{background:#124b41;border-color:#27c49c;color:#d4fff2}.cdsp-smallbtn:hover,.cdsp-mode:hover{border-color:#688da7}.cdsp-preset{flex:1;min-width:140px;background:#101820;color:#dce8f1;border:1px solid #3a4e61;border-radius:8px;padding:5px 7px}
+.cdsp-section{margin:7px 0}.cdsp-section-title{display:flex;justify-content:space-between;color:#93abbe;font-size:10px;margin:0 1px 5px;text-transform:uppercase;letter-spacing:.055em}.cdsp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:7px;max-height:270px;overflow:auto;padding-right:2px;scrollbar-color:#3a5266 transparent}.cdsp-grid.compact{max-height:196px}
+.cdsp-card{position:relative;min-height:106px;border:1px solid #354a5c;border-radius:10px;background:linear-gradient(180deg,#202b35,#1a242e);color:#dce8f1;padding:6px 5px 7px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:4px;cursor:pointer;transition:border-color .12s,background .12s,transform .12s}.cdsp-card:hover{border-color:#6c8fa8;background:#23303b;transform:translateY(-1px)}.cdsp-card.selected{border-color:#28c99e;background:linear-gradient(180deg,#17483f,#153832);box-shadow:inset 0 0 0 1px rgba(40,201,158,.28),0 0 0 1px rgba(40,201,158,.08)}
+.cdsp-art{width:60px;height:60px;display:grid;place-items:center;color:#becad4;flex:none}.cdsp-card.selected .cdsp-art{color:#becad4}.cdsp-art svg{width:100%;height:100%;display:block;filter:drop-shadow(0 3px 4px rgba(0,0,0,.24))}.cdsp-bitmap{width:58px;height:58px;display:block;overflow:hidden;border-radius:8px;background:#0b1117}.cdsp-bitmap img{width:100%;height:100%;object-fit:cover;display:block;filter:saturate(.25) brightness(1.02)}
+.cdsp-card-label{font-size:10px;line-height:1.15;text-align:center;min-height:22px;display:flex;align-items:center;color:#d7e4ee}.cdsp-check{position:absolute;top:5px;right:5px;width:16px;height:16px;border-radius:50%;display:grid;place-items:center;background:#23bd90;color:white;font-size:11px;opacity:0;box-shadow:0 1px 4px rgba(0,0,0,.35)}.cdsp-card.selected .cdsp-check{opacity:1}
+.cdsp-detail{margin-top:8px;border-top:1px solid #2c3d4c;padding-top:8px}.cdsp-tabs{display:flex;gap:4px;border-bottom:1px solid #314557;margin-bottom:8px}.cdsp-tab{border:1px solid transparent;border-bottom:none;background:transparent;color:#91a8ba;border-radius:8px 8px 0 0;padding:6px 10px;cursor:pointer}.cdsp-tab.active{color:#d9fff4;background:#16252e;border-color:#314557;margin-bottom:-1px}.cdsp-tab:hover{color:#d5e6f0}
+.cdsp-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.cdsp-control{min-width:0}.cdsp-control>label{display:block;color:#8fa7ba;font-size:10px;margin:0 1px 3px}.cdsp-control select,.cdsp-control input[type=number],.cdsp-control input[type=text],.cdsp-control textarea{width:100%;background:#0e161e;color:#dce8f1;border:1px solid #3a4e61;border-radius:8px;padding:6px 7px;outline:none}.cdsp-control select:focus,.cdsp-control input:focus,.cdsp-control textarea:focus{border-color:#2abb98}.cdsp-control textarea{min-height:76px;resize:vertical;line-height:1.35}.cdsp-control textarea.short{min-height:54px}.cdsp-control input[type=color]{width:100%;height:31px;padding:2px;background:#0e161e;border:1px solid #3a4e61;border-radius:8px}.cdsp-checkrow{display:flex!important;align-items:center;gap:6px;color:#c8d9e5!important;font-size:11px!important;padding-top:5px}.cdsp-wide2{grid-column:1/-1}
+.cdsp-previewwrap{margin-top:9px}.cdsp-preview-head{display:flex;justify-content:space-between;color:#93abbe;font-size:10px;text-transform:uppercase;letter-spacing:.05em;margin-bottom:5px}.cdsp-preview{position:relative;width:100%;overflow:hidden;border-radius:9px;border:1px solid #344858;background:#0d141b;margin:0 auto}.cdsp-cell{position:absolute;overflow:hidden;border:1px solid rgba(125,156,178,.5);background:#18232c;display:flex;flex-direction:column;align-items:center;justify-content:flex-end}.cdsp-cell-art{position:absolute;inset:1px 1px 15px;display:grid;place-items:center;color:#bfcad4;opacity:.92}.cdsp-cell-art svg{width:100%;height:100%}.cdsp-cell-art .cdsp-bitmap{width:100%;height:100%;border-radius:0;background:transparent}.cdsp-cell>span{position:relative;z-index:2;width:100%;padding:1px 2px;color:#a9bdcc;background:rgba(8,13,18,.72);font-size:8px;line-height:1.1;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cdsp-caption{position:absolute;left:0;right:0;bottom:12px;height:1px;background:rgba(126,157,179,.35)}
+.cdsp-foot{display:flex;justify-content:space-between;gap:8px;border-top:1px solid #2c3d4c;color:#8fa7ba;font-size:10px;margin-top:9px;padding-top:7px}.cdsp-warn{color:#e7bc73}
+.cdsp.wide{display:block}.cdsp.wide .cdsp-grid{grid-template-columns:repeat(auto-fill,minmax(92px,1fr));max-height:330px}.cdsp.wide .cdsp-grid.compact{max-height:208px}.cdsp.wide .cdsp-controls{grid-template-columns:repeat(4,minmax(0,1fr))}.cdsp.wide .cdsp-matrix{display:grid;grid-template-columns:1fr 1fr;gap:8px}.cdsp-hint{color:#8fa7ba;font-size:10px;line-height:1.35;margin:6px 0}
+`;
   document.head.append(style);
 }
 
@@ -117,9 +143,20 @@ function setWidget(node, name, value) {
     node.onWidgetChanged?.(name, value, previous, item);
   });
 }
+function setWidgetQuiet(node, name, value) {
+  const item = widget(node, name);
+  if (!item || item.value === value) return;
+  const previous = item.value;
+  item.value = value;
+  item.callback?.(value);
+  node.onWidgetChanged?.(name, value, previous, item);
+  node.setDirtyCanvas?.(true, true);
+}
 function hideWidget(item) {
   if (!item) return;
   item.hidden = true;
+  item.options ??= {};
+  item.options.hidden = true;
   const element = item.element ?? item.inputEl;
   if (element) element.hidden = true;
 }
@@ -129,81 +166,97 @@ function el(tag, className, text) {
   if (text !== undefined) node.textContent = text;
   return node;
 }
-function line(x1, y1, x2, y2) {
-  return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+
+function atlasIcon(rect, mirror = false) {
+  const [x, y, w, h] = rect;
+  const transform = mirror ? ` transform="translate(${w} 0) scale(-1 1)"` : "";
+  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><g${transform}><image href="${ATLAS_URL}" x="${-x}" y="${-y}" width="1254" height="1254"/></g></svg>`;
 }
-function stickFigure(parts) {
-  const body = parts.body || [[32, 18, 32, 38]];
-  const arms = parts.arms || [];
-  const legs = parts.legs || [];
-  const extra = parts.extra || "";
-  const head = parts.head || [32, 11, 6];
-  return `<svg viewBox="0 0 64 64" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><circle cx="${head[0]}" cy="${head[1]}" r="${head[2]}"/>${[...body, ...arms, ...legs].map(v => line(...v)).join("")}${extra}</g></svg>`;
-}
-function poseIcon(key) {
-  const down = [[32, 22, 24, 35], [32, 22, 40, 35]];
-  const straight = [[32, 38, 27, 56], [32, 38, 37, 56]];
-  const map = {
-    neutral: { arms: down, legs: straight },
-    "a-pose": { arms: [[32, 22, 20, 31], [32, 22, 44, 31]], legs: [[32, 38, 25, 56], [32, 38, 39, 56]] },
-    "t-pose": { arms: [[32, 22, 15, 22], [32, 22, 49, 22]], legs: straight },
-    sitting: { body: [[32, 19, 31, 36]], arms: [[31, 23, 23, 34], [31, 23, 40, 39]], legs: [[31, 36, 22, 43], [22, 43, 37, 49], [31, 36, 44, 45]], extra: line(15, 55, 51, 55) },
-    kneeling: { body: [[32, 19, 32, 38]], arms: down, legs: [[32, 38, 25, 45], [25, 45, 25, 55], [32, 38, 39, 45], [39, 45, 39, 55]], extra: line(18, 56, 47, 56) },
-    crouching: { body: [[31, 22, 31, 34]], arms: [[31, 25, 23, 35], [31, 25, 39, 35]], legs: [[31, 34, 22, 39], [22, 39, 28, 52], [31, 34, 42, 39], [42, 39, 36, 52]], extra: line(18, 55, 48, 55) },
-    lying: { head: [12, 43, 5], body: [[17, 43, 43, 43]], arms: [[24, 43, 20, 52], [31, 43, 39, 51]], legs: [[43, 43, 55, 38], [43, 43, 55, 49]] },
-    walking: { arms: [[32, 22, 23, 32], [32, 22, 42, 30]], legs: [[32, 38, 23, 49], [23, 49, 20, 57], [32, 38, 41, 48], [41, 48, 46, 55]] },
-    contrapposto: { body: [[31, 18, 34, 38]], arms: [[32, 22, 25, 35], [33, 22, 41, 33]], legs: [[34, 38, 29, 56], [34, 38, 42, 51], [42, 51, 39, 56]] },
-    "hands-on-hips": { arms: [[32, 22, 24, 29], [24, 29, 29, 34], [32, 22, 40, 29], [40, 29, 35, 34]], legs: straight },
-    "arms-crossed": { arms: [[32, 22, 24, 29], [24, 29, 40, 27], [32, 22, 40, 30], [40, 30, 25, 28]], legs: straight },
-    "reach-camera": { arms: [[32, 22, 24, 35], [32, 22, 49, 17]], legs: straight, extra: '<circle cx="53" cy="15" r="3" fill="currentColor" stroke="none"/>' },
-    "hair-touch": { arms: [[32, 22, 24, 35], [32, 22, 38, 13], [38, 13, 35, 7]], legs: straight },
-  };
-  return stickFigure(map[key] || map.neutral);
-}
-function detailIcon(key) {
-  const shapes = {
-    hands: '<path d="M22 35V20q0-4 4-4t4 4v10m0-8q0-4 4-4t4 4v13m0-8q0-4 4-4t4 4v17q0 12-12 12t-12-12z"/>',
-    eyes: '<path d="M10 32q11-13 22-13t22 13q-11 13-22 13T10 32z"/><circle cx="32" cy="32" r="5"/>',
-    legs: '<path d="M25 9v25l-5 20m17-45v25l6 20M20 54h8m9 0h9"/>',
-    mouth: '<path d="M17 31q8-8 15-1q7-7 15 1q-7 11-15 11t-15-11z"/><path d="M20 33q12 5 24 0"/>',
-    feet: '<path d="M16 42q9-3 15 3v8H13q-4 0-4-4t7-7zm32 0q-9-3-15 3v8h18q4 0 4-4t-7-7z"/>',
-    breasts: '<path d="M16 39q0-13 10-13t10 13q0 8-10 8t-10-8zm18 0q0-13 10-13t10 13q0 8-10 8t-10-8z" transform="translate(-3 -4) scale(.9)"/>',
-    groin: '<path d="M22 15h20l6 34H16zM25 42q7-8 14 0"/>',
-    butt: '<path d="M19 18q13-8 26 0q6 18 0 31q-13 8-26 0q-6-18 0-31zM32 20v31"/>',
-  };
-  if (shapes[key]) return `<svg viewBox="0 0 64 64" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">${shapes[key]}</g></svg>`;
-  return "";
+function bitmapIcon(url) {
+  return `<span class="cdsp-bitmap" aria-hidden="true"><img src="${url}" alt="" draggable="false"></span>`;
 }
 function viewIcon(key) {
-  const detail = detailIcon(key);
-  if (detail) return detail;
-  const isHead = key.startsWith("face") || key.startsWith("portrait") || key === "head-back";
-  const isBack = key.includes("back") || key === "over-shoulder";
-  const direction = key.includes("left") ? -1 : key.includes("right") || key.includes("profile") || key.includes("three-quarter") ? 1 : 0;
-  if (isHead) {
-    const face = isBack ? "" : direction === 0 ? '<path d="M25 30h4m8 0h4M28 40q4 3 8 0"/>' : direction < 0 ? '<path d="M25 30h5M27 40q5 3 9 0"/><path d="M20 31l-5 3 5 3"/>' : '<path d="M34 30h5M28 40q5 3 9 0"/><path d="M44 31l5 3-5 3"/>';
-    const hair = isBack ? '<path d="M22 22q10-11 20 0v19q-10 7-20 0z"/>' : "";
-    return `<svg viewBox="0 0 64 64" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M32 9c-9 0-15 7-15 17 0 11 7 20 15 20s15-9 15-20c0-10-6-17-15-17z"/><path d="M20 60q2-10 12-13m12 0q10 3 12 13"/>${face}${hair}</g></svg>`;
-  }
-  const angle = key === "high-angle" ? '<path d="M18 10l10 7M46 10l-10 7"/>' : key === "low-angle" ? '<path d="M18 56l10-7m18 7l-10-7"/>' : "";
-  const turn = direction ? `<path d="M${direction < 0 ? 22 : 42} 32h8m${direction < 0 ? "-5-5" : "-3-5"}l5 5-5 5" transform="scale(${direction},1) translate(${direction < 0 ? -64 : 0},0)"/>` : "";
-  const backMarks = isBack ? '<path d="M25 21h14M27 28h10"/>' : '<path d="M26 19h4m6 0h4"/>';
-  return `<svg viewBox="0 0 64 64" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="32" cy="11" r="6"/><path d="M32 18v20M32 22l-8 12m8-12l8 12M32 38l-6 18m6-18l7 18"/>${backMarks}${angle}${turn}</g></svg>`;
+  if (key === "portrait-three-quarter" || key === "face-three-quarter") return bitmapIcon(FACE_ASSETS["three-quarter-right"]);
+  if (key === "face-profile-right") return bitmapIcon(FACE_ASSETS["profile-right"]);
+  if (key === "face-profile-left") return bitmapIcon(FACE_ASSETS["profile-right"]);
+  if (key === "head-back") return bitmapIcon(FACE_ASSETS["head-back"]);
+
+  const rects = {
+    face: [0, 75, 470, 560], portrait: [0, 75, 470, 560],
+    front: [495, 20, 350, 625], "three-quarter": [495, 20, 350, 625],
+    profile: [904, 20, 350, 625], "profile-left": [904, 20, 350, 625], "profile-right": [904, 20, 350, 625],
+    back: [55, 625, 350, 625], "three-quarter-right": [495, 20, 350, 625], "three-quarter-back": [55, 625, 350, 625],
+    "face-profile": [1010, 35, 140, 205],
+    "high-angle": [495, 20, 350, 625], "low-angle": [495, 20, 350, 625], "over-shoulder": [55, 625, 350, 625],
+    hands: [415, 755, 445, 400], feet: [860, 820, 380, 340],
+    legs: [515, 295, 310, 350], eyes: [105, 105, 260, 165], mouth: [135, 220, 205, 165],
+    breasts: [520, 105, 300, 205], groin: [540, 230, 260, 175], butt: [95, 790, 260, 235],
+  };
+  const mirror = key.includes("left") || key === "three-quarter-right";
+  return atlasIcon(rects[key] || rects.front, mirror);
+}
+
+function basePoseJoints() {
+  return {
+    head: [32, 8], neck: [32, 15], pelvis: [32, 34],
+    shoulderL: [26, 18], elbowL: [23, 26], handL: [22, 34],
+    shoulderR: [38, 18], elbowR: [41, 26], handR: [42, 34],
+    hipL: [29, 34], kneeL: [28, 45], footL: [27, 56],
+    hipR: [35, 34], kneeR: [36, 45], footR: [37, 56],
+  };
+}
+function poseJoints(key) {
+  const j = basePoseJoints();
+  const poses = {
+    "a-pose": { elbowL: [21, 27], handL: [17, 34], elbowR: [43, 27], handR: [47, 34], kneeL: [26, 45], footL: [24, 56], kneeR: [38, 45], footR: [40, 56] },
+    "t-pose": { elbowL: [19, 18], handL: [12, 18], elbowR: [45, 18], handR: [52, 18] },
+    sitting: { pelvis: [32, 36], hipL: [29, 36], hipR: [35, 36], kneeL: [21, 42], footL: [25, 54], kneeR: [43, 42], footR: [39, 54], elbowL: [25, 29], handL: [22, 39], elbowR: [39, 29], handR: [42, 39] },
+    kneeling: { hipL: [29, 35], kneeL: [27, 47], footL: [22, 54], hipR: [35, 35], kneeR: [37, 47], footR: [42, 54] },
+    crouching: { head: [32, 10], neck: [32, 18], pelvis: [32, 31], shoulderL: [26, 20], shoulderR: [38, 20], hipL: [29, 31], hipR: [35, 31], kneeL: [21, 38], footL: [25, 54], kneeR: [43, 38], footR: [39, 54], elbowL: [24, 29], handL: [22, 38], elbowR: [40, 29], handR: [42, 38] },
+    lying: { head: [10, 42], neck: [16, 42], pelvis: [38, 42], shoulderL: [18, 37], elbowL: [24, 34], handL: [31, 35], shoulderR: [18, 47], elbowR: [25, 51], handR: [32, 49], hipL: [38, 38], kneeL: [48, 36], footL: [57, 34], hipR: [38, 46], kneeR: [48, 49], footR: [57, 51] },
+    walking: { elbowL: [24, 27], handL: [20, 34], elbowR: [42, 25], handR: [47, 31], kneeL: [25, 45], footL: [18, 54], kneeR: [40, 43], footR: [47, 51] },
+    contrapposto: { head: [30, 8], neck: [30, 15], pelvis: [34, 34], shoulderL: [24, 18], shoulderR: [36, 18], hipL: [31, 34], hipR: [37, 34], kneeL: [29, 45], footL: [28, 56], kneeR: [41, 44], footR: [38, 55], elbowL: [22, 27], handL: [23, 35], elbowR: [40, 27], handR: [43, 34] },
+    "hands-on-hips": { elbowL: [19, 25], handL: [28, 31], elbowR: [45, 25], handR: [36, 31] },
+    "arms-crossed": { elbowL: [22, 27], handL: [40, 27], elbowR: [42, 28], handR: [25, 29] },
+    "reach-camera": { elbowL: [23, 26], handL: [22, 34], elbowR: [44, 15], handR: [51, 9] },
+    "hair-touch": { elbowL: [23, 26], handL: [22, 34], elbowR: [41, 16], handR: [35, 5] },
+  };
+  Object.assign(j, poses[key] || {});
+  return j;
+}
+function limb(j, a, b, c) {
+  return `<path d="M${j[a][0]} ${j[a][1]}L${j[b][0]} ${j[b][1]}L${j[c][0]} ${j[c][1]}"/>`;
+}
+function poseIcon(key) {
+  const j = poseJoints(key);
+  const floor = key === "lying" ? '<ellipse cx="34" cy="55" rx="24" ry="3" fill="currentColor" opacity=".10"/>' : '<ellipse cx="32" cy="58" rx="18" ry="3" fill="currentColor" opacity=".12"/>';
+  const reach = key === "reach-camera" ? `<circle cx="${j.handR[0]}" cy="${j.handR[1]}" r="4.5" fill="currentColor" opacity=".35"/><path d="M54 5l3-3M56 10h4" stroke="currentColor" stroke-width="1.7" opacity=".55"/>` : "";
+  return `<svg viewBox="0 0 64 64" aria-hidden="true"><g fill="none" stroke-linecap="round" stroke-linejoin="round">${floor}
+    <g stroke="currentColor" opacity=".24" stroke-width="7">${limb(j, "shoulderL", "elbowL", "handL")}${limb(j, "shoulderR", "elbowR", "handR")}${limb(j, "hipL", "kneeL", "footL")}${limb(j, "hipR", "kneeR", "footR")}</g>
+    <line x1="${j.neck[0]}" y1="${j.neck[1]}" x2="${j.pelvis[0]}" y2="${j.pelvis[1]}" stroke="currentColor" stroke-width="11" opacity=".88"/>
+    <g stroke="currentColor" opacity=".95" stroke-width="5.2">${limb(j, "shoulderL", "elbowL", "handL")}${limb(j, "shoulderR", "elbowR", "handR")}${limb(j, "hipL", "kneeL", "footL")}${limb(j, "hipR", "kneeR", "footR")}</g>
+    <g stroke="#eef5f8" opacity=".24" stroke-width="1.25">${limb(j, "shoulderL", "elbowL", "handL")}${limb(j, "hipR", "kneeR", "footR")}</g>
+    <circle cx="${j.head[0]}" cy="${j.head[1]}" r="7.1" fill="currentColor" opacity=".94" stroke="none"/>
+    <path d="M${j.head[0] - 3} ${j.head[1] - 1}h6M${j.head[0] - 2} ${j.head[1] + 3}q2 1.5 4 0" stroke="#26323c" stroke-width="1.2" opacity=".45"/>
+    <circle cx="${j.handL[0]}" cy="${j.handL[1]}" r="2.2" fill="currentColor" stroke="none"/><circle cx="${j.handR[0]}" cy="${j.handR[1]}" r="2.2" fill="currentColor" stroke="none"/>
+    <circle cx="${j.footL[0]}" cy="${j.footL[1]}" r="2.3" fill="currentColor" stroke="none"/><circle cx="${j.footR[0]}" cy="${j.footR[1]}" r="2.3" fill="currentColor" stroke="none"/>${reach}
+  </g></svg>`;
 }
 function expressionIcon(key) {
   const eyes = {
-    neutral: 'M24 29h4m8 0h4', smile: 'M23 28q3-4 6 0m6 0q3-4 6 0', smirk: 'M24 29h4m8 0h4', frown: 'M22 26l7 3m6 0l7-3', anger: 'M21 25l8 4m6 0l8-4', fear: 'M23 26q3-3 6 0m6 0q3-3 6 0', surprised: 'M23 26q3-3 6 0m6 0q3-3 6 0', embarrassed: 'M23 29q3 3 6 0m6 0q3 3 6 0', crying: 'M23 29h5m8 0h5', "closed-eyes": 'M23 30q3 3 6 0m6 0q3 3 6 0', "lips-parted": 'M24 29h4m8 0h4', laugh: 'M23 28q3-4 6 0m6 0q3-4 6 0', pout: 'M24 29h4m8 0h4', wink: 'M23 29q3 3 6 0m6-1h5', disgust: 'M22 27l7 2m6 0l7-2', determined: 'M22 27l7 2m6 0l7-2', pain: 'M23 28q3-3 6 0m6 0q3-3 6 0', aroused: 'M23 28q3-4 6 0m6 0q3-4 6 0', pleasure: 'M23 29q3 3 6 0m6 0q3 3 6 0', orgasm: 'M23 28q3-4 6 0m6 0q3-4 6 0', "tongue-out": 'M24 29h4m8 0h4', ahego: 'M23 28l5 4m0-4l-5 4m8-4l5 4m0-4l-5 4',
-  }[key] || 'M24 29h4m8 0h4';
+    neutral: "M24 29h4m8 0h4", smile: "M23 28q3-4 6 0m6 0q3-4 6 0", smirk: "M24 29h4m8 0h4", frown: "M22 26l7 3m6 0l7-3", anger: "M21 25l8 4m6 0l8-4", fear: "M23 26q3-3 6 0m6 0q3-3 6 0", surprised: "M23 26q3-3 6 0m6 0q3-3 6 0", embarrassed: "M23 29q3 3 6 0m6 0q3 3 6 0", crying: "M23 29h5m8 0h5", "closed-eyes": "M23 30q3 3 6 0m6 0q3 3 6 0", "lips-parted": "M24 29h4m8 0h4", laugh: "M23 28q3-4 6 0m6 0q3-4 6 0", pout: "M24 29h4m8 0h4", wink: "M23 29q3 3 6 0m6-1h5", disgust: "M22 27l7 2m6 0l7-2", determined: "M22 27l7 2m6 0l7-2", pain: "M23 28q3-3 6 0m6 0q3-3 6 0", aroused: "M23 28q3-4 6 0m6 0q3-4 6 0", pleasure: "M23 29q3 3 6 0m6 0q3 3 6 0", orgasm: "M23 28q3-4 6 0m6 0q3-4 6 0", "tongue-out": "M24 29h4m8 0h4", ahego: "M23 28l5 4m0-4l-5 4m8-4l5 4m0-4l-5 4",
+  }[key] || "M24 29h4m8 0h4";
   const mouth = {
-    neutral: 'M28 40h8', smile: 'M26 38q6 8 12 0', smirk: 'M28 40q6 2 10-3', frown: 'M27 42q5-5 10 0', anger: 'M27 41h10M25 36h14', fear: 'M29 39a3 4 0 1 0 .1 0z', surprised: 'M32 37a3 5 0 1 0 .1 0z', embarrassed: 'M27 40q5 2 10 0M21 35l3 2m16-2l3 2', crying: 'M27 41q5-4 10 0M24 32l-2 7m18-7l2 7', "closed-eyes": 'M27 39q5 5 10 0', "lips-parted": 'M27 38q5 3 10 0q-2 5-5 5t-5-5z', laugh: 'M25 37q7 10 14 0q-7 4-14 0z', pout: 'M29 40q3-2 6 0q-3 3-6 0z', wink: 'M26 38q6 7 12 0', disgust: 'M26 41q6-4 12 0', determined: 'M27 40h10', pain: 'M26 40l3-2 3 2 3-2 3 2', aroused: 'M27 38q5 6 10 0', pleasure: 'M26 38q6 7 12 0', orgasm: 'M25 37q7 10 14 0', "tongue-out": 'M27 38h10q-1 8-5 8t-5-8z', ahego: 'M27 38h10q-1 9-5 9t-5-9z',
-  }[key] || 'M28 40h8';
-  return `<svg viewBox="0 0 64 64" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M32 9c-9 0-15 7-15 17 0 11 7 20 15 20s15-9 15-20c0-10-6-17-15-17z"/><path d="${eyes}"/><path d="${mouth}"/></g></svg>`;
+    neutral: "M28 40h8", smile: "M26 38q6 8 12 0", smirk: "M28 40q6 2 10-3", frown: "M27 42q5-5 10 0", anger: "M27 41h10M25 36h14", fear: "M29 39a3 4 0 1 0 .1 0z", surprised: "M32 37a3 5 0 1 0 .1 0z", embarrassed: "M27 40q5 2 10 0M21 35l3 2m16-2l3 2", crying: "M27 41q5-4 10 0M24 32l-2 7m18-7l2 7", "closed-eyes": "M27 39q5 5 10 0", "lips-parted": "M27 38q5 3 10 0q-2 5-5 5t-5-5z", laugh: "M25 37q7 10 14 0q-7 4-14 0z", pout: "M29 40q3-2 6 0q-3 3-6 0z", wink: "M26 38q6 7 12 0", disgust: "M26 41q6-4 12 0", determined: "M27 40h10", pain: "M26 40l3-2 3 2 3-2 3 2", aroused: "M27 38q5 6 10 0", pleasure: "M26 38q6 7 12 0", orgasm: "M25 37q7 10 14 0", "tongue-out": "M27 38h10q-1 8-5 8t-5-8z", ahego: "M27 38h10q-1 9-5 9t-5-9z",
+  }[key] || "M28 40h8";
+  return `<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 8c-10 0-16 8-16 18 0 12 7 21 16 21s16-9 16-21c0-10-6-18-16-18z" fill="currentColor" opacity=".16"/><g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M32 8c-10 0-16 8-16 18 0 12 7 21 16 21s16-9 16-21c0-10-6-18-16-18z"/><path d="${eyes}"/><path d="${mouth}"/></g></svg>`;
 }
 function iconFor(kind, key) {
   if (kind === "pose") return poseIcon(key);
   if (kind === "view") return viewIcon(key);
   return expressionIcon(key);
 }
+
 function parseAspect(aspect) {
   const [w, h] = String(aspect || "3:2").split(":").map(Number);
   return w > 0 && h > 0 ? w / h : 1.5;
@@ -289,16 +342,18 @@ function selectionCount(node, type) {
   if (mode === "view_sheet") return views;
   return poses * views;
 }
-function cellLabels(node, type) {
-  if (type === "expression") return readSelection(node, selectionConfig(type)).map(key => EXPRESSIONS.find(x => x.key === key)?.label || key);
+function cellDescriptors(node, type) {
+  if (type === "expression") return readSelection(node, selectionConfig(type)).map(key => ({ key, iconKind: "expression", label: EXPRESSIONS.find(x => x.key === key)?.label || key }));
   const mode = widgetValue(node, "sheet_mode", "pose_sheet");
   const poses = readSelection(node, selectionConfig(type, "pose"));
   const views = readSelection(node, selectionConfig(type, "view"));
-  if (mode === "pose_sheet") return poses.map(key => POSES.find(x => x.key === key)?.label || key);
-  if (mode === "view_sheet") return views.map(key => VIEWS.find(x => x.key === key)?.label || key);
-  const labels = [];
-  for (const view of views) for (const pose of poses) labels.push(`${VIEWS.find(x => x.key === view)?.label || view} · ${POSES.find(x => x.key === pose)?.label || pose}`);
-  return labels;
+  const poseLabel = key => POSES.find(x => x.key === key)?.label || key;
+  const viewLabel = key => VIEWS.find(x => x.key === key)?.label || key;
+  if (mode === "pose_sheet") return poses.map(key => ({ key, iconKind: "pose", label: poseLabel(key) }));
+  if (mode === "view_sheet") return views.map(key => ({ key, iconKind: "view", label: viewLabel(key) }));
+  const cells = [];
+  for (const view of views) for (const pose of poses) cells.push({ key: view, pose, iconKind: "view", label: `${viewLabel(view)} · ${poseLabel(pose)}` });
+  return cells;
 }
 function makeSelect(options, current, onChange) {
   const select = document.createElement("select");
@@ -311,8 +366,8 @@ function makeSelect(options, current, onChange) {
   select.addEventListener("change", () => onChange(select.value));
   return select;
 }
-function control(labelText, input) {
-  const wrap = el("div", "cdsp-control");
+function control(labelText, input, wide = false) {
+  const wrap = el("div", `cdsp-control${wide ? " cdsp-wide2" : ""}`);
   const label = el("label", "", labelText);
   wrap.append(label, input);
   return wrap;
@@ -322,6 +377,27 @@ function numberInput(value, min, max, step, onChange) {
   input.type = "number"; input.min = min; input.max = max; input.step = step; input.value = value;
   input.addEventListener("change", () => onChange(Math.max(min, Math.min(max, Number(input.value) || min))));
   return input;
+}
+function textInput(node, name, multiline = false, placeholder = "") {
+  const input = document.createElement(multiline ? "textarea" : "input");
+  if (!multiline) input.type = "text";
+  input.value = widgetValue(node, name, "");
+  input.placeholder = placeholder;
+  input.spellcheck = false;
+  input.addEventListener("input", () => setWidgetQuiet(node, name, input.value));
+  input.addEventListener("change", () => setWidgetQuiet(node, name, input.value));
+  return input;
+}
+function checkboxControl(labelText, checked, onChange) {
+  const box = el("div", "cdsp-control");
+  const label = el("label", "", labelText);
+  const row = el("label", "cdsp-checkrow");
+  const input = document.createElement("input");
+  input.type = "checkbox"; input.checked = checked;
+  input.addEventListener("change", () => onChange(input.checked));
+  row.append(input, document.createTextNode(labelText === "Captions" ? "show" : "enabled"));
+  box.append(label, row);
+  return box;
 }
 function makeCardSection(node, type, kind, title, compact) {
   const config = selectionConfig(type, kind);
@@ -334,7 +410,7 @@ function makeCardSection(node, type, kind, title, compact) {
     const card = el("button", `cdsp-card${selected.includes(item.key) ? " selected" : ""}`);
     card.type = "button";
     card.title = item.label;
-    const icon = el("span");
+    const icon = el("span", "cdsp-art");
     icon.innerHTML = iconFor(config.icon, item.key);
     const label = el("span", "cdsp-card-label", item.label);
     const check = el("span", "cdsp-check", "✓");
@@ -368,6 +444,87 @@ function makePresetControl(node, type, kind) {
     else setWidget(node, config.setWidget, "custom");
   });
   return select;
+}
+function makeLayoutPreview(node, type, layout, cells) {
+  const geometry = layoutRects(cells.length, layout);
+  const [sheetW, sheetH] = geometry.canvas;
+  const previewWrap = el("div", "cdsp-previewwrap");
+  const previewHead = el("div", "cdsp-preview-head");
+  const pixels = sheetW * sheetH;
+  previewHead.append(el("span", "", "Sheet preview"), el("span", "", `${sheetW.toLocaleString()} × ${sheetH.toLocaleString()} · ${(pixels / 1000000).toFixed(2)} MP`));
+  const preview = el("div", "cdsp-preview");
+  const ratio = sheetW / sheetH;
+  preview.style.maxWidth = ratio >= 1 ? "100%" : `${Math.round(190 * ratio)}px`;
+  preview.style.aspectRatio = `${sheetW} / ${sheetH}`;
+  preview.style.height = ratio >= 1 ? "auto" : "190px";
+  if (ratio >= 1) preview.style.maxHeight = "190px";
+  geometry.rects.forEach((rect, index) => {
+    const cell = el("div", "cdsp-cell");
+    Object.assign(cell.style, {
+      left: `${rect[0] / sheetW * 100}%`, top: `${rect[1] / sheetH * 100}%`,
+      width: `${rect[2] / sheetW * 100}%`, height: `${(rect[3] + (layout.captions ? 22 : 0)) / sheetH * 100}%`,
+    });
+    const art = el("span", "cdsp-cell-art");
+    const descriptor = cells[index] || { iconKind: "pose", key: "neutral" };
+    art.innerHTML = iconFor(descriptor.iconKind, descriptor.key);
+    cell.append(art);
+    if (layout.captions) cell.append(el("i", "cdsp-caption"));
+    cell.append(el("span", "", descriptor.label || `Cell ${index + 1}`));
+    preview.append(cell);
+  });
+  previewWrap.append(previewHead, preview, el("div", "cdsp-hint", "A prompt layout guide. Exact geometry and generation quality are not guaranteed."));
+  return previewWrap;
+}
+function makeDetailPanel(node, type, layout, cells) {
+  const wrap = el("div", "cdsp-detail");
+  const tabs = el("div", "cdsp-tabs");
+  const body = el("div", "cdsp-tabbody");
+  const active = node._cdspActiveTab || "layout";
+  for (const [id, label] of [["layout", "Layout"], ["style", "Style"], ["prompt", "Prompts"], ["advanced", "Settings"]]) {
+    const tab = el("button", `cdsp-tab${active === id ? " active" : ""}`, label);
+    tab.type = "button";
+    tab.addEventListener("click", () => { node._cdspActiveTab = id; });
+    tabs.append(tab);
+  }
+  const controls = el("div", "cdsp-controls");
+  if (active === "layout") {
+    controls.append(control("Layout", makeSelect([["grid", "Grid"], ["hero-left", "Hero left"], ["turnaround", "Turnaround"]], layout.layout, value => setWidget(node, "layout", value))));
+    controls.append(control("Columns", numberInput(layout.columns, 1, 16, 1, value => setWidget(node, "columns", value))));
+    controls.append(control("Short edge", numberInput(layout.shortEdge, 512, 4096, 16, value => setWidget(node, "short_edge", value))));
+    controls.append(control("Aspect", makeSelect(ASPECTS.map(x => [x, x]), layout.aspect, value => setWidget(node, "aspect", value))));
+    controls.append(control("Gap", numberInput(layout.gap, 0, 128, 1, value => setWidget(node, "gap", value))));
+    controls.append(control("Padding", numberInput(layout.padding, 0, 256, 1, value => setWidget(node, "padding", value))));
+    if (type === "expression") {
+      const currentView = widgetValue(node, "view", "face");
+      controls.append(control("Framing", makeSelect(VIEWS.filter(x => ["face", "portrait", "portrait-three-quarter", "eyes", "mouth"].includes(x.key)).map(x => [x.key, x.label]), currentView, value => setWidget(node, "view", value)), true));
+    }
+    body.append(controls, makeLayoutPreview(node, type, layout, cells));
+  } else if (active === "style") {
+    controls.append(control("Medium / rendering", makeSelect(MEDIUM_OPTIONS, layout.medium, value => setWidget(node, "medium", value)), true));
+    controls.append(control("Backdrop", makeSelect([["neutral", "Neutral"], ["tan", "Tan"], ["white", "White"], ["grey", "Grey"], ["black", "Black"], ["green", "Green"], ["blue", "Blue"], ["custom", "Custom"]], layout.background, value => setWidget(node, "background", value))));
+    const color = document.createElement("input");
+    color.type = "color"; color.value = /^#[0-9a-f]{6}$/i.test(layout.backgroundColor) ? layout.backgroundColor : "#101014";
+    color.addEventListener("change", () => setWidget(node, "background_color", color.value));
+    controls.append(control("Composer color", color));
+    controls.append(control("Fit", makeSelect([["contain", "Contain"], ["cover", "Cover"], ["stretch", "Stretch"]], layout.fit, value => setWidget(node, "fit", value))));
+    controls.append(checkboxControl("Captions", layout.captions, value => setWidget(node, "captions", value)));
+    body.append(controls, el("div", "cdsp-hint", "Style controls affect prompt/render treatment. Composer color and fit affect local sheet composition."));
+  } else if (active === "prompt") {
+    const character = textInput(node, "character_description", true, "Identity, body, wardrobe, style, and continuity shared by every cell");
+    character.className = "short";
+    controls.append(control("Character description", character, true));
+    controls.append(control("Negative prompt", textInput(node, "negative_prompt", true, "Things the backend should avoid"), true));
+    controls.append(control("Reference roles", textInput(node, "reference_roles", true, "One role per line, optionally: 1: face and hair"), true));
+    controls.append(control("Sheet store name", textInput(node, "sheet_name", false, "pose_sheet"), true));
+    body.append(controls, el("div", "cdsp-hint", "These fields write the canonical widgets directly; saved workflows and graph execution use the same values."));
+  } else {
+    controls.append(control("Reference style", makeSelect([["plain_roles", "Plain roles"], ["h3_tags", "H3 picture tags"], ["none", "None"]], widgetValue(node, "reference_style", "plain_roles"), value => setWidget(node, "reference_style", value)), true));
+    controls.append(control("Prompt style", makeSelect([["model_agnostic", "Model agnostic"], ["h3_structured", "H3 structured"]], widgetValue(node, "prompt_style", "model_agnostic"), value => setWidget(node, "prompt_style", value)), true));
+    controls.append(checkboxControl("Embed negative in positive", widgetValue(node, "embed_negative_in_prompt", false) === true, value => setWidget(node, "embed_negative_in_prompt", value)), true);
+    body.append(controls, el("div", "cdsp-hint", "Advanced prompt serialization controls. Normally leave negative prompts separate for modern backends."));
+  }
+  wrap.append(tabs, body);
+  return wrap;
 }
 function renderPlanner(root, node, type) {
   root.textContent = "";
@@ -423,62 +580,10 @@ function renderPlanner(root, node, type) {
   shell.append(selectionWrap);
 
   const layout = readLayout(node);
-  const controls = el("div", "cdsp-controls");
-  controls.append(control("Style", makeSelect(MEDIUM_OPTIONS, layout.medium, value => setWidget(node, "medium", value))));
-  controls.append(control("Layout", makeSelect([["grid", "Grid"], ["hero-left", "Hero left"], ["turnaround", "Turnaround"]], layout.layout, value => setWidget(node, "layout", value))));
-  controls.append(control("Columns", numberInput(layout.columns, 1, 8, 1, value => setWidget(node, "columns", value))));
-  controls.append(control("Short edge", numberInput(layout.shortEdge, 512, 4096, 16, value => setWidget(node, "short_edge", value))));
-  controls.append(control("Aspect", makeSelect(ASPECTS.map(x => [x, x]), layout.aspect, value => setWidget(node, "aspect", value))));
-  controls.append(control("Gap", numberInput(layout.gap, 0, 128, 1, value => setWidget(node, "gap", value))));
-  controls.append(control("Padding", numberInput(layout.padding, 0, 256, 1, value => setWidget(node, "padding", value))));
-  const captionBox = el("div", "cdsp-control");
-  const captionLabel = el("label", "", "Captions");
-  const captionRow = el("label", "cdsp-checkrow");
-  const captionInput = document.createElement("input");
-  captionInput.type = "checkbox"; captionInput.checked = layout.captions;
-  captionInput.addEventListener("change", () => setWidget(node, "captions", captionInput.checked));
-  captionRow.append(captionInput, document.createTextNode("show"));
-  captionBox.append(captionLabel, captionRow);
-  controls.append(captionBox);
-  if (type === "expression") {
-    const currentView = widgetValue(node, "view", "face");
-    controls.append(control("Framing", makeSelect(VIEWS.filter(x => ["face", "portrait", "portrait-three-quarter", "eyes", "mouth"].includes(x.key)).map(x => [x.key, x.label]), currentView, value => setWidget(node, "view", value))));
-  }
-  controls.append(control("Backdrop", makeSelect([["neutral", "Neutral"], ["tan", "Tan"], ["white", "White"], ["grey", "Grey"], ["black", "Black"], ["green", "Green"], ["blue", "Blue"], ["custom", "Custom"]], layout.background, value => setWidget(node, "background", value))));
-  const color = document.createElement("input");
-  color.type = "color"; color.value = /^#[0-9a-f]{6}$/i.test(layout.backgroundColor) ? layout.backgroundColor : "#101014";
-  color.addEventListener("change", () => setWidget(node, "background_color", color.value));
-  controls.append(control("Composer color", color));
-  controls.append(control("Fit", makeSelect([["contain", "Contain"], ["cover", "Cover"], ["stretch", "Stretch"]], layout.fit, value => setWidget(node, "fit", value))));
-  shell.append(controls);
-
-  const labels = cellLabels(node, type);
-  const geometry = layoutRects(labels.length, layout);
-  const [sheetW, sheetH] = geometry.canvas;
-  const previewWrap = el("div", "cdsp-previewwrap");
-  const previewHead = el("div", "cdsp-preview-head");
-  const pixels = sheetW * sheetH;
-  previewHead.append(el("span", "", "Layout preview"), el("span", "", `${sheetW.toLocaleString()} × ${sheetH.toLocaleString()} · ${(pixels / 1000000).toFixed(2)} MP`));
-  const preview = el("div", "cdsp-preview");
-  const ratio = sheetW / sheetH;
-  preview.style.maxWidth = ratio >= 1 ? "100%" : `${Math.round(154 * ratio)}px`;
-  preview.style.aspectRatio = `${sheetW} / ${sheetH}`;
-  preview.style.height = ratio >= 1 ? "auto" : "154px";
-  if (ratio >= 1) preview.style.maxHeight = "154px";
-  geometry.rects.forEach((rect, index) => {
-    const cell = el("div", "cdsp-cell");
-    Object.assign(cell.style, {
-      left: `${rect[0] / sheetW * 100}%`, top: `${rect[1] / sheetH * 100}%`,
-      width: `${rect[2] / sheetW * 100}%`, height: `${(rect[3] + (layout.captions ? 22 : 0)) / sheetH * 100}%`,
-    });
-    if (layout.captions) cell.append(el("i", "cdsp-caption"));
-    cell.append(el("span", "", labels[index] || `Cell ${index + 1}`));
-    preview.append(cell);
-  });
-  previewWrap.append(previewHead, preview);
-  shell.append(previewWrap);
+  const cells = cellDescriptors(node, type);
+  shell.append(makeDetailPanel(node, type, layout, cells));
   const foot = el("div", "cdsp-foot");
-  foot.append(el("span", "", count > MAX_SHEET_CELLS ? `${MAX_SHEET_CELLS}-cell backend cap exceeded` : "Planner output stays modular: use selectors and assembler branches."), el("span", count > MAX_SHEET_CELLS ? "cdsp-warn" : "", count > MAX_SHEET_CELLS ? "Reduce selection" : `${count} cell${count === 1 ? "" : "s"}`));
+  foot.append(el("span", "", count > MAX_SHEET_CELLS ? `${MAX_SHEET_CELLS}-cell backend cap exceeded` : "A prompt layout guide. Exact geometry and generation quality are not guaranteed."), el("span", count > MAX_SHEET_CELLS ? "cdsp-warn" : "", count > MAX_SHEET_CELLS ? "Reduce selection" : "Saved immediately"));
   shell.append(foot);
   root.append(shell);
 }
@@ -491,20 +596,28 @@ function installPlannerUI(node, type) {
     serialize: false,
     hideOnZoom: false,
     margin: 4,
-    getMinHeight: () => type === "expression" ? 620 : 650,
+    getMinHeight: () => type === "expression" ? 680 : 720,
+    getHeight: () => type === "expression" ? 760 : 800,
+    onDraw: drawn => { drawn.width = undefined; },
   });
-  if (!("computeLayoutSize" in widgetInstance)) {
-    widgetInstance.computeSize = () => [node.size?.[0] ?? 520, Math.max((node.size?.[1] ?? 900) - (widgetInstance.y || 0) - 8, type === "expression" ? 620 : 650)];
+  widgetInstance.options ??= {};
+  widgetInstance.options.serialize = false;
+  widgetInstance.serialize = false;
+  node.min_size = [620, type === "expression" ? 760 : 800];
+  if ((node.size?.[0] || 0) < 700 || (node.size?.[1] || 0) < (type === "expression" ? 820 : 860)) {
+    node.setSize?.([Math.max(760, node.size?.[0] || 0), Math.max(type === "expression" ? 920 : 980, node.size?.[1] || 0)]);
   }
-  node.min_size = [560, type === "expression" ? 720 : 760];
-  if (!node.graph) node.setSize?.([Math.max(node.size?.[0] || 0, 760), Math.max(node.size?.[1] || 0, type === "expression" ? 980 : 1020)]);
   let lastSignature = "";
   const signature = () => JSON.stringify({
     mode: widgetValue(node, "sheet_mode", ""), poseSet: widgetValue(node, "pose_set", ""), poses: widgetValue(node, "custom_poses", ""),
     viewSet: widgetValue(node, "view_set", ""), views: widgetValue(node, "custom_views", ""), expressionSet: widgetValue(node, "expression_set", ""),
-    expressions: widgetValue(node, "custom_expressions", ""), layout: readLayout(node), view: widgetValue(node, "view", ""), width: node.size?.[0] || 0,
+    expressions: widgetValue(node, "custom_expressions", ""), layout: readLayout(node), view: widgetValue(node, "view", ""),
+    referenceStyle: widgetValue(node, "reference_style", ""), promptStyle: widgetValue(node, "prompt_style", ""), sheetName: widgetValue(node, "sheet_name", ""),
+    tab: node._cdspActiveTab || "layout", width: node.size?.[0] || 0,
   });
   const renderIfNeeded = force => {
+    const active = document.activeElement;
+    if (!force && active && host.contains(active) && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)) return;
     const next = signature();
     if (force || next !== lastSignature) {
       lastSignature = next;

@@ -51,6 +51,12 @@ work inside this GPL-3.0-only package:
   wrappers in `character_designer/sheet_nodes.py` are modular adaptations for
   this GPL package and intentionally do not reproduce the upstream monolithic
   node or web application.
+- The gray faceted mannequin bitmaps in `js/assets/` are reused from the
+  upstream H3 Character Sheet Designer interface for visual continuity with
+  the planner interaction being adapted. They are interface artwork, not
+  model output or newly generated character art, and are not covered by this
+  repository's GPL grant. Preserve upstream provenance/permission notices
+  when redistributing them.
 
 ## Absorbed nodes
 
