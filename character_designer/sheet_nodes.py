@@ -420,8 +420,8 @@ def _sampler_options(kind: str) -> list[str]:
         return fallback_samplers if kind == "sampler" else fallback_schedulers
 
 
-def _batch_generation_inputs() -> list[Any]:
-    return [
+def _batch_generation_inputs(expression_transfer: bool = False) -> list[Any]:
+    inputs = [
         io.Model.Input("model", optional=True, tooltip="Optional diffusion model. When model, clip, and vae are all connected, the planner batch-renders every selected cell internally."),
         io.Clip.Input("clip", optional=True, tooltip="Optional text encoder used by internal batch rendering."),
         io.Vae.Input("vae", optional=True, tooltip="Optional VAE used by internal batch rendering."),
@@ -437,6 +437,15 @@ def _batch_generation_inputs() -> list[Any]:
         io.Combo.Input("batch_reference_mode", options=["off", "user", "first_cell", "user_and_first_cell"], default="off", optional=True, tooltip="off disables reference conditioning; user uses connected reference images; first_cell reuses the first generated cell as the identity reference for later cells; user_and_first_cell combines both."),
         io.Float.Input("batch_reference_end_percent", default=1.0, min=0.05, max=1.0, step=0.05, round=0.01, optional=True, tooltip="When reference conditioning stops in the denoise schedule. Lower values preserve identity early while giving later denoise steps more freedom for expression/pose changes."),
     ]
+    if expression_transfer:
+        inputs.extend([
+            io.Combo.Input("batch_expression_mode", options=["diffusion", "transfer"], default="diffusion", optional=True, tooltip="diffusion renders every expression independently; transfer renders or uses one neutral identity anchor and geometrically transfers every expression from it for much stronger cross-cell identity."),
+            io.Combo.Input("transfer_source", options=["generated_neutral", "connected_reference"], default="generated_neutral", optional=True, tooltip="generated_neutral diffusion-renders one neutral anchor first; connected_reference uses the first connected reference image as the source portrait."),
+            io.Float.Input("transfer_strength", default=1.0, min=0.0, max=2.0, step=0.05, round=0.01, optional=True),
+            io.Float.Input("transfer_crop_factor", default=1.7, min=1.2, max=3.0, step=0.05, round=0.01, optional=True, tooltip="Face crop context for expression transfer. Increase if hair or chin is clipped."),
+            io.Combo.Input("transfer_style", options=["A", "B"], default="A", optional=True, tooltip="Expression wardrobe variation where available. B is often the stronger or subtler alternate depending on expression."),
+        ])
+    return inputs
 
 
 def _batch_generation_outputs() -> list[Any]:
@@ -662,28 +671,112 @@ def _render_cells_internally(model: Any, clip: Any, vae: Any, cells: list[dict[s
     return batch, report
 
 
-def _planner_batch_tail(plan_output: io.NodeOutput, model: Any, clip: Any, vae: Any, width: int, height: int, seed: int, steps: int, cfg: float, sampler_name: str, scheduler: str, seed_mode: str, reference_images: Any = None, reference_mode: str = "off", reference_end_percent: float = 1.0) -> tuple[Any, Any, str]:
+def _render_expression_transfer_sheet(model: Any, clip: Any, vae: Any, cells: list[dict[str, Any]], negative_prompt: str, width: int, height: int, seed: int, steps: int, cfg: float, sampler_name: str, scheduler: str, seed_mode: str, reference_images: Any = None, reference_mode: str = "off", reference_end_percent: float = 1.0, transfer_source: str = "generated_neutral", transfer_strength: float = 1.0, transfer_crop_factor: float = 1.7, transfer_style_index: int = 0, anchor_cells: list[dict[str, Any]] | None = None) -> tuple[torch.Tensor, dict[str, Any]]:
+    """Render an expression sheet from one identity anchor instead of resampling every cell."""
+    if not cells:
+        raise ValueError("The sheet plan contains no cells to batch-render")
+    supported_views = {"face", "portrait", "portrait-three-quarter"}
+    bad_views = sorted({str(cell.get("view") or "face") for cell in cells} - supported_views)
+    if bad_views:
+        raise ValueError("expression transfer requires a view containing the whole face (face, portrait, or portrait-three-quarter); unsupported: " + ", ".join(bad_views))
+    started = time.time()
+    source_mode = str(transfer_source or "generated_neutral").strip().lower()
+    if source_mode not in {"generated_neutral", "connected_reference"}:
+        raise ValueError("transfer_source must be generated_neutral or connected_reference")
+    anchor_report: dict[str, Any] = {"mode": source_mode}
+    if source_mode == "connected_reference":
+        if reference_images is None or not torch.is_tensor(reference_images) or len(reference_images.shape) < 4 or int(reference_images.shape[0]) < 1:
+            raise ValueError("transfer_source=connected_reference requires reference_images to be connected")
+        source = reference_images[:1, :, :, :3].detach().to(device="cpu", dtype=torch.float32).clone()
+        anchor_report["source"] = "first_connected_reference_image"
+    else:
+        if not anchor_cells:
+            raise ValueError("generated_neutral expression transfer requires a neutral anchor cell prompt")
+        anchor_batch, diffusion_report = _render_cells_internally(
+            model, clip, vae, anchor_cells[:1], negative_prompt, width, height, seed, steps, cfg,
+            sampler_name, scheduler, seed_mode, reference_images, reference_mode, reference_end_percent,
+        )
+        source = anchor_batch[:1].detach().to(device="cpu", dtype=torch.float32).clone()
+        anchor_report["source"] = "generated_neutral_anchor"
+        anchor_report["diffusion"] = diffusion_report
+    expressions = [str(cell.get("expression") or "neutral") for cell in cells]
+    from .expression_transfer import render_expression_batch
+    batch, face_masks, transfer_items = render_expression_batch(
+        source,
+        expressions,
+        strength=float(transfer_strength),
+        crop_factor=float(transfer_crop_factor),
+        style_index=int(transfer_style_index),
+    )
+    report = {
+        "schema": SCHEMA,
+        "batch_render": True,
+        "expression_render_mode": "transfer",
+        "cell_count": len(cells),
+        "requested_width": int(width),
+        "requested_height": int(height),
+        "seed": int(seed),
+        "seed_mode": str(seed_mode),
+        "steps": int(steps),
+        "cfg": float(cfg),
+        "sampler": str(sampler_name),
+        "scheduler": str(scheduler),
+        "reference_mode": str(reference_mode),
+        "reference_end_percent": float(reference_end_percent),
+        "transfer_source": source_mode,
+        "transfer_strength": float(transfer_strength),
+        "transfer_crop_factor": float(transfer_crop_factor),
+        "transfer_style_index": int(transfer_style_index),
+        "anchor": anchor_report,
+        "transfer_items": transfer_items,
+        "face_mask_batch_items": int(face_masks.shape[0]),
+        "elapsed_seconds": round(time.time() - started, 3),
+    }
+    return batch, report
+
+
+def _planner_batch_tail(plan_output: io.NodeOutput, model: Any, clip: Any, vae: Any, width: int, height: int, seed: int, steps: int, cfg: float, sampler_name: str, scheduler: str, seed_mode: str, reference_images: Any = None, reference_mode: str = "off", reference_end_percent: float = 1.0, expression_transfer_options: dict[str, Any] | None = None, anchor_cells_json: str | None = None) -> tuple[Any, Any, str]:
     connected = [model is not None, clip is not None, vae is not None]
-    if not any(connected):
+    transfer_options = expression_transfer_options or {}
+    transfer_reference_only = (
+        str(transfer_options.get("mode") or "diffusion") == "transfer"
+        and str(transfer_options.get("source") or "generated_neutral") == "connected_reference"
+        and torch.is_tensor(reference_images)
+        and len(reference_images.shape) == 4
+        and int(reference_images.shape[0]) > 0
+    )
+    if not any(connected) and not transfer_reference_only:
         placeholder = torch.zeros((1, 64, 64, 3), dtype=torch.float32)
         report = {"schema": SCHEMA, "batch_render": False, "reason": "model_clip_vae_not_connected"}
         return placeholder, placeholder.clone(), json.dumps(report, sort_keys=True, separators=(",", ":"))
-    if not all(connected):
+    if not all(connected) and not transfer_reference_only:
         missing = [name for name, present in zip(("model", "clip", "vae"), connected) if not present]
         raise ValueError(f"Internal batch rendering requires model, clip, and vae together; missing: {', '.join(missing)}")
     cells_json = str(plan_output[1])
     layout_json = str(plan_output[2])
     negative_prompt = str(plan_output[6] or "")
     cells = _parse_sheet_cells(cells_json)
-    batch, report = _render_cells_internally(model, clip, vae, cells, negative_prompt, width, height, seed, steps, cfg, sampler_name, scheduler, seed_mode, reference_images, reference_mode, reference_end_percent)
+    if str(transfer_options.get("mode") or "diffusion") == "transfer":
+        anchor_cells = _parse_sheet_cells(anchor_cells_json) if anchor_cells_json else None
+        batch, report = _render_expression_transfer_sheet(
+            model, clip, vae, cells, negative_prompt, width, height, seed, steps, cfg, sampler_name, scheduler, seed_mode,
+            reference_images, reference_mode, reference_end_percent,
+            str(transfer_options.get("source") or "generated_neutral"),
+            float(transfer_options.get("strength", 1.0)),
+            float(transfer_options.get("crop_factor", 1.7)),
+            int(transfer_options.get("style_index", 0)),
+            anchor_cells,
+        )
+    else:
+        batch, report = _render_cells_internally(model, clip, vae, cells, negative_prompt, width, height, seed, steps, cfg, sampler_name, scheduler, seed_mode, reference_images, reference_mode, reference_end_percent)
     composed = CharacterDesignerSheetComposer.execute(batch, cells_json=cells_json, layout_json=layout_json, allow_partial=False)
     report["sheet_width"] = int(composed[3])
     report["sheet_height"] = int(composed[4])
     return composed[0], batch, json.dumps(report, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
 
-def _finish_planner_output(plan_output: io.NodeOutput, model: Any, clip: Any, vae: Any, width: int, height: int, seed: int, steps: int, cfg: float, sampler_name: str, scheduler: str, seed_mode: str, reference_images: Any = None, reference_mode: str = "off", reference_end_percent: float = 1.0) -> io.NodeOutput:
-    sheet_image, cell_images, report_json = _planner_batch_tail(plan_output, model, clip, vae, width, height, seed, steps, cfg, sampler_name, scheduler, seed_mode, reference_images, reference_mode, reference_end_percent)
+def _finish_planner_output(plan_output: io.NodeOutput, model: Any, clip: Any, vae: Any, width: int, height: int, seed: int, steps: int, cfg: float, sampler_name: str, scheduler: str, seed_mode: str, reference_images: Any = None, reference_mode: str = "off", reference_end_percent: float = 1.0, expression_transfer_options: dict[str, Any] | None = None, anchor_cells_json: str | None = None) -> io.NodeOutput:
+    sheet_image, cell_images, report_json = _planner_batch_tail(plan_output, model, clip, vae, width, height, seed, steps, cfg, sampler_name, scheduler, seed_mode, reference_images, reference_mode, reference_end_percent, expression_transfer_options, anchor_cells_json)
     return io.NodeOutput(*plan_output, sheet_image, cell_images, report_json)
 
 
@@ -773,7 +866,7 @@ class CharacterDesignerExpressionSheetPlanner(io.ComfyNode):
                 *_layout_inputs("grid", 3),
                 io.Boolean.Input("embed_negative_in_prompt", default=False, label_on="embed in positive", label_off="separate negative", tooltip="Off is the backend-standard path: negative_prompt is emitted separately. On also embeds it in positive prompt text for backends with no negative conditioning input."),
                 io.String.Input("sheet_name", default="expression_sheet", optional=True, tooltip="Stable folder/manifest name used by Cell Image Saver and Saved Cell Batch Loader. Change it when multiple characters or independent sheets coexist."),
-                *_batch_generation_inputs(),
+                *_batch_generation_inputs(expression_transfer=True),
             ],
             outputs=[
                 io.String.Output("sheet_prompt", display_name="sheet_prompt"),
@@ -790,7 +883,7 @@ class CharacterDesignerExpressionSheetPlanner(io.ComfyNode):
         )
 
     @classmethod
-    def execute(cls, character_description="", sheet_name="expression_sheet", expression_set="basic_6", custom_expressions="", view="face", medium="photo", negative_prompt="", embed_negative_in_prompt=False, reference_roles="", reference_style="plain_roles", prompt_style="model_agnostic", pose_guidance=None, layout="grid", columns=3, short_edge=1536, aspect="3:2", gap=16, padding=24, captions=True, background="neutral", background_color="#101014", fit="contain", model=None, clip=None, vae=None, batch_width=768, batch_height=1024, batch_seed=0, batch_steps=16, batch_cfg=1.0, batch_sampler="euler", batch_scheduler="simple", batch_seed_mode="fixed", reference_images=None, batch_reference_mode="off", batch_reference_end_percent=1.0) -> io.NodeOutput:
+    def execute(cls, character_description="", sheet_name="expression_sheet", expression_set="basic_6", custom_expressions="", view="face", medium="photo", negative_prompt="", embed_negative_in_prompt=False, reference_roles="", reference_style="plain_roles", prompt_style="model_agnostic", pose_guidance=None, layout="grid", columns=3, short_edge=1536, aspect="3:2", gap=16, padding=24, captions=True, background="neutral", background_color="#101014", fit="contain", model=None, clip=None, vae=None, batch_width=768, batch_height=1024, batch_seed=0, batch_steps=16, batch_cfg=1.0, batch_sampler="euler", batch_scheduler="simple", batch_seed_mode="fixed", reference_images=None, batch_reference_mode="off", batch_reference_end_percent=1.0, batch_expression_mode="diffusion", transfer_source="generated_neutral", transfer_strength=1.0, transfer_crop_factor=1.7, transfer_style="A") -> io.NodeOutput:
         expression_keys = _choose_keys(expression_set, EXPRESSION_SETS, custom_expressions, set(EXPRESSION_KEYS), "expression keys")
         if view not in VIEW_KEYS:
             raise ValueError(f"Unknown expression-sheet view: {view}")
@@ -802,7 +895,25 @@ class CharacterDesignerExpressionSheetPlanner(io.ComfyNode):
             captions=captions, background=background, background_color=background_color, fit=fit,
             prompt_style=prompt_style, embed_negative_in_prompt=embed_negative_in_prompt,
         )
-        return _finish_planner_output(planned, model, clip, vae, batch_width, batch_height, batch_seed, batch_steps, batch_cfg, batch_sampler, batch_scheduler, batch_seed_mode, reference_images, batch_reference_mode, batch_reference_end_percent)
+        anchor_cells_json = None
+        if str(batch_expression_mode or "diffusion") == "transfer" and str(transfer_source or "generated_neutral") == "generated_neutral":
+            anchor_planned = _plan_execute(
+                sheet_type="expression_sheet", mode="expression_sheet", name=str(sheet_name or "expression_sheet"), character_description=character_description,
+                negative_prompt=negative_prompt, medium=medium, reference_roles=reference_roles, reference_style=reference_style,
+                pose_guidance=pose_guidance or "", pose_keys=["neutral"], view_keys=[view], expression_keys=["neutral"],
+                layout=layout, columns=columns, short_edge=short_edge, aspect=aspect, gap=gap, padding=padding,
+                captions=captions, background=background, background_color=background_color, fit=fit,
+                prompt_style=prompt_style, embed_negative_in_prompt=embed_negative_in_prompt,
+            )
+            anchor_cells_json = str(anchor_planned[1])
+        transfer_options = {
+            "mode": str(batch_expression_mode or "diffusion"),
+            "source": str(transfer_source or "generated_neutral"),
+            "strength": float(transfer_strength),
+            "crop_factor": float(transfer_crop_factor),
+            "style_index": 1 if str(transfer_style).upper() == "B" else 0,
+        }
+        return _finish_planner_output(planned, model, clip, vae, batch_width, batch_height, batch_seed, batch_steps, batch_cfg, batch_sampler, batch_scheduler, batch_seed_mode, reference_images, batch_reference_mode, batch_reference_end_percent, transfer_options, anchor_cells_json)
 
 
 def _parse_sheet_document(cells_json: Any) -> dict[str, Any]:
@@ -1448,9 +1559,13 @@ class CharacterDesignerReferencePrivacyBlur(io.ComfyNode):
         return io.NodeOutput(result, json.dumps(payload, sort_keys=True, separators=(",", ":")), detected_total, blurred_total)
 
 
+from .expression_nodes import CharacterDesignerExpressionTransfer
+
+
 CHARACTER_DESIGNER_SHEET_NODES = [
     CharacterDesignerPoseSheetPlanner,
     CharacterDesignerExpressionSheetPlanner,
+    CharacterDesignerExpressionTransfer,
     CharacterDesignerCellPromptSelector,
     CharacterDesignerSheetComposer,
     CharacterDesignerCellImageAssembler,

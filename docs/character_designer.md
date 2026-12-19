@@ -134,6 +134,19 @@ Flux3 Klein supports multi-reference latent conditioning natively; no FaceID/Ins
 
 `batch_reference_end_percent` releases the visual reference after the early denoise range. A value around `0.35` is the validated starting point: it preserves identity while restoring expression freedom. At `1.0`, the reference remains active for the whole denoise and can freeze the reference expression, pose, or framing. Native visual references carry composition as well as identity, so they are automatically skipped for tightly cropped no-head detail views (`chest`, `hands`, `legs`, `torso`, `feet`, `breasts`, `groin`, `butt`); those crops rely on the shared character prompt, fixed seed, and crop-aware negatives instead of importing a face or portrait framing back into the crop. Reference conditioning is backend-specific metadata understood by Flux3 Klein. Other backends may ignore it; use external adapter branches when a backend requires one.
 
+### Identity-preserving expression transfer
+
+The Expression Sheet Planner also has a backend-independent `transfer` mode. Instead of independently diffusing every expression, it prepares one source portrait once and geometrically transfers the selected expressions from that same face, so cross-cell identity is exact by construction. The neutral cell reuses the source pixels unchanged rather than losing detail through an unnecessary resynthesis pass.
+
+Two source modes are available:
+
+- `generated_neutral` uses the connected diffusion backend once to create a neutral anchor, then transfers every selected expression from that anchor. This is the concise generated-character path.
+- `connected_reference` uses the first connected `reference_images` item as the portrait anchor. This path does not require `MODEL`, `CLIP`, or `VAE` at all, so it also works as a lightweight expression-sheet renderer for an existing character image.
+
+`transfer_strength` scales the expression vectors, `transfer_crop_factor` controls how much face/hair context is included, and `transfer_style` selects the A/B wardrobe variation where one exists. Transfer mode requires a view containing the whole face (`face`, `portrait`, or `portrait-three-quarter`); eye-only and mouth-only crops remain diffusion-mode views. **Character Designer | Expression Transfer** exposes the same renderer as a standalone node with image, face-mask, and JSON-report outputs.
+
+The current transfer renderer is a compact LivePortrait keypoint/warping engine. On first use it downloads the official LivePortrait safetensors into ComfyUI's `models/liveportrait` folder. That makes it portable across diffusion backends and very strong for identity, pose geometry, eye closure, brow motion, mouth shape, and head movement, but it does not invent new high-frequency detail: tears, tongue geometry, pores, and other features that were absent from the source may still need a backend-specific low-denoise refinement pass. Flux3/Klein reference attention controls are optional backend-specific enhancements, not a dependency of the transfer path.
+
 Every planner outputs:
 
 | Output | Use |
@@ -207,12 +220,13 @@ By default a missing detector or detection failure passes the original image thr
 
 ## Provenance and licensing
 
-The 3D Poser is adapted from an upstream Apache-2.0 3D pose-editor codebase and retains its license/notice. The pure sheet vocabulary, planner, layout/compositor, frame picker, and face-blur logic are vendored from the GPL-3.0 5tar5ystem MMH3 Character Sheet Builder. H3 Studio is GPL-3.0-only, so the combined package is license-compatible; attribution is in `THIRD_PARTY_NOTICES.md` and `character_designer/sheetlib/NOTICE-5TAR5YSTEM.txt`.
+The 3D Poser is adapted from an upstream Apache-2.0 3D pose-editor codebase and retains its license/notice. The pure sheet vocabulary, planner, layout/compositor, frame picker, and face-blur logic are vendored from the GPL-3.0 5tar5ystem MMH3 Character Sheet Builder. The expression-transfer engine is adapted from H3MD Expression Studio (AGPL-3.0) and includes the MIT-licensed LivePortrait network code and OpenCV YuNet detector; its license texts/notices are in `character_designer/expression_engine/`. The exact combined-package licensing posture should be reviewed before public redistribution. Other attribution is in `THIRD_PARTY_NOTICES.md` and `character_designer/sheetlib/NOTICE-5TAR5YSTEM.txt`.
 
 ## Current boundaries
 
 - Integrated batch rendering is deliberately concise, not a replacement for every advanced graph: it does not expose per-cell LoRAs, ControlNets, IP-Adapters, retries, or mixed backend settings. Native reference images are shared across the batch rather than independently varied per cell.
 - The composer expects one image per planned cell for the classic external composite path; **Cell Image Assembler** is the supported in-graph ordering node, while **Cell Image Saver** + **Saved Cell Batch Loader** are the supported sequential/resumable path.
 - Expression sheets are intentionally separate rather than merged into the 13-pose sheet.
+- Expression transfer preserves identity and face geometry but is not a detail-synthesis model: tears, tongue geometry, pores, and other absent high-frequency features still need diffusion refinement or a future parametric-3D control-reference path.
 - H3-specific RefMod export and the upstream monolithic web app are not copied into this integration.
 - Face-blur detection is optional and depends on the local YOLO face model being present.

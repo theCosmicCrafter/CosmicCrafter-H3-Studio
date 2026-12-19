@@ -74,6 +74,7 @@ const HIDDEN_EXPRESSION_WIDGETS = [
   ...COMMON_HIDDEN_WIDGETS,
   "expression_set", "custom_expressions", "view", "medium",
   "layout", "columns", "short_edge", "aspect", "gap", "padding", "captions", "background", "background_color", "fit",
+  "batch_expression_mode", "transfer_source", "transfer_strength", "transfer_crop_factor", "transfer_style",
 ];
 
 function injectStyle() {
@@ -537,7 +538,14 @@ function makeDetailPanel(node, type, layout, cells) {
     controls.append(control("Seed behavior", makeSelect([["fixed", "Fixed noise · identity continuity"], ["per_cell", "Per-cell noise · more variation"]], widgetValue(node, "batch_seed_mode", "fixed"), value => setWidget(node, "batch_seed_mode", value)), true));
     controls.append(control("Identity references", makeSelect([["off", "Off"], ["user", "Connected reference images"], ["first_cell", "Reuse first generated cell"], ["user_and_first_cell", "Connected images + first cell"]], widgetValue(node, "batch_reference_mode", "off"), value => setWidget(node, "batch_reference_mode", value)), true));
     controls.append(control("Reference release", numberInput(Number(widgetValue(node, "batch_reference_end_percent", 1)) || 1, 0.05, 1, 0.05, value => setWidget(node, "batch_reference_end_percent", value)), true));
-    body.append(controls, el("div", "cdsp-hint", "Connect MODEL, CLIP, and VAE to run every selected cell as one internal batch. Leave them disconnected for lightweight planning only. Flux3 Klein can use native reference latents: connect an IMAGE batch to reference_images or reuse the first generated cell as the identity anchor."));
+    if (type === "expression") {
+      controls.append(control("Expression render", makeSelect([["diffusion", "Independent diffusion cells"], ["transfer", "Transfer from one identity anchor"]], widgetValue(node, "batch_expression_mode", "diffusion"), value => setWidget(node, "batch_expression_mode", value)), true));
+      controls.append(control("Transfer source", makeSelect([["generated_neutral", "Generated neutral anchor"], ["connected_reference", "First connected reference image"]], widgetValue(node, "transfer_source", "generated_neutral"), value => setWidget(node, "transfer_source", value)), true));
+      controls.append(control("Transfer strength", numberInput(Number(widgetValue(node, "transfer_strength", 1)) || 1, 0, 2, 0.05, value => setWidget(node, "transfer_strength", value))));
+      controls.append(control("Face crop context", numberInput(Number(widgetValue(node, "transfer_crop_factor", 1.7)) || 1.7, 1.2, 3, 0.05, value => setWidget(node, "transfer_crop_factor", value))));
+      controls.append(control("Expression style", makeSelect([["A", "Style A"], ["B", "Style B"]], widgetValue(node, "transfer_style", "A"), value => setWidget(node, "transfer_style", value))));
+    }
+    body.append(controls, el("div", "cdsp-hint", "Connect MODEL, CLIP, and VAE to run every selected cell as one internal batch. Leave them disconnected for lightweight planning only. Expression transfer uses one neutral/generated or connected portrait as the identity anchor and warps expressions from it, independent of the diffusion backend. Flux3 Klein can additionally use native reference latents."));
   }
   wrap.append(tabs, body);
   return wrap;
@@ -633,6 +641,9 @@ function installPlannerUI(node, type) {
     batchSteps: widgetValue(node, "batch_steps", ""), batchCfg: widgetValue(node, "batch_cfg", ""), batchSampler: widgetValue(node, "batch_sampler", ""),
     batchScheduler: widgetValue(node, "batch_scheduler", ""), batchSeedMode: widgetValue(node, "batch_seed_mode", ""),
     batchReferenceMode: widgetValue(node, "batch_reference_mode", ""), batchReferenceEnd: widgetValue(node, "batch_reference_end_percent", ""),
+    expressionMode: widgetValue(node, "batch_expression_mode", ""), transferSource: widgetValue(node, "transfer_source", ""),
+    transferStrength: widgetValue(node, "transfer_strength", ""), transferCrop: widgetValue(node, "transfer_crop_factor", ""),
+    transferStyle: widgetValue(node, "transfer_style", ""),
     tab: node._cdspActiveTab || "layout", width: node.size?.[0] || 0,
   });
   const renderIfNeeded = force => {

@@ -509,5 +509,84 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertEqual(encoded[0]["mean"], 0.0)
         self.assertEqual(encoded[1]["mean"], 1.0)
 
+    def test_expression_recipes_cover_character_designer_vocabulary(self):
+        from h3studio_test.character_designer.expression_transfer import SLIDERS, expression_recipe
+
+        for key in sheet_nodes.EXPRESSION_KEYS:
+            with self.subTest(expression=key):
+                left, right, description, recipe_source = expression_recipe(key)
+                self.assertIsInstance(description, str)
+                self.assertTrue(description)
+                self.assertIsInstance(recipe_source, str)
+                self.assertTrue(recipe_source)
+                for params in (left, right):
+                    for slider in SLIDERS:
+                        self.assertIsInstance(float(params.get(slider, 0.0)), float)
+                    self.assertIsInstance(params.get("kp", []), list)
+
+        left, right, _, _ = expression_recipe("neutral")
+        self.assertTrue(all(float(left.get(slider, 0.0)) == 0.0 for slider in SLIDERS))
+        self.assertEqual(left.get("kp", []), [])
+        self.assertTrue(all(float(right.get(slider, 0.0)) == 0.0 for slider in SLIDERS))
+
+    def test_expression_transfer_rejects_non_face_views_before_model_work(self):
+        cells = [{"view": "eyes", "expression": "smile"}]
+        with self.assertRaisesRegex(ValueError, "requires a view containing the whole face"):
+            sheet_nodes._render_expression_transfer_sheet(None, None, None, cells, "", 512, 512, 0, 1, 1.0, "euler", "simple", "fixed")
+
+    def test_expression_transfer_connected_reference_requires_image_batch(self):
+        cells = [{"view": "face", "expression": "smile"}]
+        with self.assertRaisesRegex(ValueError, "requires reference_images"):
+            sheet_nodes._render_expression_transfer_sheet(
+                None, None, None, cells, "", 512, 512, 0, 1, 1.0, "euler", "simple", "fixed",
+                transfer_source="connected_reference",
+            )
+
+    def test_connected_reference_expression_transfer_does_not_require_diffusion_inputs(self):
+        original = sheet_nodes._render_expression_transfer_sheet
+
+        def fake_transfer(model, clip, vae, cells, *args, **kwargs):
+            self.assertIsNone(model)
+            self.assertIsNone(clip)
+            self.assertIsNone(vae)
+            count = len(cells)
+            return torch.zeros((count, 16, 16, 3)), {"batch_render": True, "expression_render_mode": "transfer"}
+
+        sheet_nodes._render_expression_transfer_sheet = fake_transfer
+        try:
+            result = sheet_nodes.CharacterDesignerExpressionSheetPlanner.execute(
+                character_description="A test character",
+                expression_set="custom",
+                custom_expressions="smile",
+                batch_expression_mode="transfer",
+                transfer_source="connected_reference",
+                reference_images=torch.zeros((1, 32, 32, 3)),
+                captions=False,
+            )
+        finally:
+            sheet_nodes._render_expression_transfer_sheet = original
+        report = json.loads(result[-1])
+        self.assertTrue(report["batch_render"])
+        self.assertEqual(report["expression_render_mode"], "transfer")
+        self.assertEqual(tuple(result[-2].shape), (1, 16, 16, 3))
+
+
+    def test_expression_transfer_widgets_append_after_existing_batch_widgets(self):
+        expression_schema = sheet_nodes.CharacterDesignerExpressionSheetPlanner.define_schema().kwargs
+        pose_schema = sheet_nodes.CharacterDesignerPoseSheetPlanner.define_schema().kwargs
+
+        def names(schema):
+            return [item[2][0] for item in schema["inputs"] if len(item) > 2 and item[2]]
+
+        expression_names = names(expression_schema)
+        pose_names = names(pose_schema)
+        self.assertLess(expression_names.index("batch_reference_end_percent"), expression_names.index("batch_expression_mode"))
+        self.assertLess(expression_names.index("batch_expression_mode"), expression_names.index("transfer_crop_factor"))
+        self.assertIn("transfer_source", expression_names)
+        self.assertIn("transfer_strength", expression_names)
+        self.assertNotIn("batch_expression_mode", pose_names)
+        self.assertNotIn("transfer_crop_factor", pose_names)
+
+
 if __name__ == "__main__":
     unittest.main()

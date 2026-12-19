@@ -1,0 +1,304 @@
+"""Identity-preserving expression transfer for Character Designer.
+
+The renderer uses the compact LivePortrait-based engine vendored in
+``expression_engine``.  It deliberately treats expression transfer as a geometry
+edit of one source portrait rather than independent resampling, which is what
+keeps identity stable across an expression sheet.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from typing import Any
+
+import cv2
+import numpy as np
+import torch
+
+from .expression_engine import engine as FE
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PRESET_FILE = os.path.join(HERE, "expression_presets", "expressions.json")
+SLIDERS = ("pitch", "yaw", "roll", "blink", "eyebrow", "wink", "pupil_x", "pupil_y", "aaa", "eee", "woo", "smile")
+HEAD = ("pitch", "yaw", "roll")
+
+
+def _zero() -> dict[str, Any]:
+    out = {name: 0.0 for name in SLIDERS}
+    out["kp"] = []
+    return out
+
+
+def params(**values: float) -> dict[str, Any]:
+    out = _zero()
+    for key, value in values.items():
+        if key in out:
+            out[key] = float(value)
+    return out
+
+
+def with_kp(base: dict[str, Any], *offsets: tuple[int, int, float]) -> dict[str, Any]:
+    out = dict(base)
+    out["kp"] = list(base.get("kp", [])) + [[int(index), int(axis), float(value)] for index, axis, value in offsets]
+    return out
+
+
+def scaled(p: dict[str, Any], amount: float) -> dict[str, Any]:
+    out = {name: float(p.get(name, 0.0)) * float(amount) for name in SLIDERS}
+    out["kp"] = [[int(index), int(axis), float(value) * float(amount)] for index, axis, value in p.get("kp", [])]
+    return out
+
+
+def add(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
+    out = {name: float(a.get(name, 0.0)) + float(b.get(name, 0.0)) for name in SLIDERS}
+    out["kp"] = list(a.get("kp", [])) + list(b.get("kp", []))
+    return out
+
+
+def load_presets(path: str = PRESET_FILE) -> list[dict[str, Any]]:
+    with open(path, "r", encoding="utf-8") as handle:
+        return json.load(handle)["expressions"]
+
+
+def style_sides(style: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    both = style.get("both", {})
+    left = add(scaled(both, 1.0), scaled(style.get("left", {}), 1.0))
+    right = add(scaled(both, 1.0), scaled(style.get("right", {}), 1.0))
+    return left, right
+
+
+def builtin_recipe(expression_id: str, style_index: int = 0) -> tuple[dict[str, Any], dict[str, Any], str]:
+    for expression in load_presets():
+        if expression.get("id") == expression_id:
+            styles = expression.get("styles") or []
+            if not styles:
+                break
+            style = styles[min(max(int(style_index), 0), len(styles) - 1)]
+            left, right = style_sides(style)
+            return left, right, str(style.get("en") or expression.get("en") or expression_id)
+    raise KeyError(expression_id)
+
+
+def mirrored(base: dict[str, Any], *, left_smile: float = 0.0, right_smile: float = 0.0) -> tuple[dict[str, Any], dict[str, Any]]:
+    left = dict(base)
+    right = dict(base)
+    left["kp"] = list(base.get("kp", []))
+    right["kp"] = list(base.get("kp", []))
+    left["smile"] = float(base.get("smile", 0.0)) + left_smile
+    right["smile"] = float(base.get("smile", 0.0)) + right_smile
+    return left, right
+
+
+# Recipes for Character Designer's expression vocabulary. Where possible these build
+# on the measured H3MD wardrobe; the additional entries use the same control space so
+# the renderer remains deterministic and inspectable.
+def custom_recipe(key: str) -> tuple[dict[str, Any], dict[str, Any], str]:
+    z = _zero()
+    if key == "neutral":
+        return z, dict(z, kp=[]), "neutral relaxed face"
+    if key == "smirk":
+        base = params(smile=0.35, blink=-1.5, eyebrow=1.0)
+        left, right = mirrored(base, left_smile=0.38, right_smile=-0.12)
+        return left, right, "small asymmetric one-sided smirk"
+    if key == "frown":
+        base = with_kp(params(smile=-0.75, blink=-2.0, eyebrow=-5.0), (14, 1, 0.004), (20, 1, 0.003))
+        return base, dict(base, kp=list(base["kp"])), "frown with mouth corners pulled down and brows lowered"
+    if key == "closed-eyes":
+        base = params(smile=0.35, blink=-12.0, eyebrow=1.0)
+        return base, dict(base, kp=[]), "eyes closed and relaxed with a soft closed-mouth smile"
+    if key == "lips-parted":
+        base = params(aaa=10.0, smile=0.05)
+        return base, dict(base, kp=[]), "lips slightly parted with a relaxed calm face"
+    if key == "wink":
+        base = params(smile=0.55, wink=1.2, blink=-1.0, eyebrow=1.0)
+        return base, dict(base, kp=[]), "one eye closed in a wink with a small engaged smile"
+    if key == "determined":
+        base = with_kp(params(smile=-0.18, blink=-4.5, eyebrow=-4.0), (1, 1, 0.002), (2, 1, -0.002))
+        return base, dict(base, kp=list(base["kp"])), "determined narrowed steady eyes and set jaw"
+    if key == "pain":
+        base = params(blink=-10.0, eyebrow=-3.0, aaa=28.0, smile=-0.55, pitch=2.0)
+        return base, dict(base, kp=[]), "pain grimace with squeezed eyes and open strained mouth"
+    if key == "aroused":
+        base = params(blink=-4.0, eyebrow=2.0, aaa=12.0, smile=0.2, pupil_y=1.0)
+        return base, dict(base, kp=[]), "heavy-lidded aroused expression with parted lips"
+    if key == "pleasure":
+        base = params(blink=-8.0, eyebrow=4.0, aaa=24.0, smile=0.55, pitch=-4.0)
+        return base, dict(base, kp=[]), "deep pleasure with half-closed eyes and open mouth"
+    if key == "orgasm":
+        base = params(blink=-11.0, eyebrow=3.0, aaa=42.0, smile=0.25, pitch=-6.0)
+        return base, dict(base, kp=[]), "peak expression with squeezed eyes and wide gasping mouth"
+    if key == "tongue-out":
+        # LivePortrait has no tongue synthesis channel; this opens/loosens the mouth and
+        # lifts the chin, but tongue geometry still requires diffusion or another renderer.
+        base = params(aaa=30.0, smile=0.15, blink=-1.0, pitch=-4.0)
+        return base, dict(base, kp=[]), "mouth open and lips relaxed with chin slightly lifted"
+    if key == "ahego":
+        # Same renderer limitation as tongue-out: approximate the face pose and rolled-up
+        # gaze, but not the tongue itself.
+        base = params(aaa=42.0, smile=0.2, blink=-3.0, eyebrow=5.0, pupil_y=4.0, pitch=-5.0)
+        return base, dict(base, kp=[]), "mouth wide open with raised brows and eyes rolled upward"
+    raise KeyError(key)
+
+
+BUILTIN_EXPRESSION_MAP = {
+    "smile": "smile",
+    "anger": "angry",
+    "fear": "fear",
+    "surprised": "surprised",
+    "embarrassed": "shy_smile",
+    "crying": "crying",
+    "laugh": "laugh",
+    "pout": "pout",
+    "disgust": "disgust",
+}
+
+
+def expression_recipe(key: str, style_index: int = 0) -> tuple[dict[str, Any], dict[str, Any], str, str]:
+    normalized = str(key or "neutral").strip().lower()
+    builtin = BUILTIN_EXPRESSION_MAP.get(normalized)
+    if builtin:
+        left, right, description = builtin_recipe(builtin, style_index)
+        return left, right, description, builtin
+    left, right, description = custom_recipe(normalized)
+    return left, right, description, "custom"
+
+
+def _same(left: dict[str, Any], right: dict[str, Any]) -> bool:
+    return all(float(left.get(name, 0.0)) == float(right.get(name, 0.0)) for name in SLIDERS) and list(left.get("kp", [])) == list(right.get("kp", []))
+
+
+class ExpressionFaceEditor:
+    """One prepared source portrait; renders expressions without resampling identity."""
+
+    def __init__(self, image_hwc_float: torch.Tensor, crop_factor: float = 1.7):
+        self.engine = FE.ENGINE
+        tensor = image_hwc_float[0] if image_hwc_float.dim() == 4 else image_hwc_float
+        self.source_tensor = tensor[..., :3].detach().cpu().clamp(0, 1).float()
+        self.source_rgb = (self.source_tensor * 255).byte().numpy()
+        self.psi = self.engine.prepare(self.source_rgb, float(crop_factor))
+        self.pipe = self.engine.nets()
+
+    def _motion(self, p: dict[str, Any]) -> tuple[torch.Tensor, torch.Tensor]:
+        source = self.psi.x_s_info
+        expression = torch.zeros_like(source["exp"])
+        rotation = FE.expression_offsets(
+            expression,
+            float(p.get("blink", 0.0)),
+            float(p.get("eyebrow", 0.0)),
+            float(p.get("wink", 0.0)),
+            float(p.get("pupil_x", 0.0)),
+            float(p.get("pupil_y", 0.0)),
+            float(p.get("aaa", 0.0)),
+            float(p.get("eee", 0.0)),
+            float(p.get("woo", 0.0)),
+            float(p.get("smile", 0.0)),
+            float(p.get("pitch", 0.0)),
+            -float(p.get("yaw", 0.0)),
+            float(p.get("roll", 0.0)),
+        )
+        for index, axis, value in p.get("kp", []):
+            expression[0, int(index), int(axis)] += float(value)
+        return expression, rotation
+
+    def _decode(self, expression_delta: torch.Tensor, rotation_delta: torch.Tensor) -> np.ndarray:
+        source = self.psi.x_s_info
+        source_expression = source["exp"].clone() + source["kp"]
+        rotation = FE.rotation_matrix(
+            source["pitch"] + rotation_delta[0],
+            source["yaw"] + rotation_delta[1],
+            source["roll"] + rotation_delta[2],
+        )
+        keypoints = source["scale"] * ((source_expression + expression_delta) @ rotation) + source["t"]
+        keypoints = self.pipe.stitching(self.psi.x_s_user, keypoints)
+        output = self.pipe.warp_decode(self.psi.f_s_user, self.psi.x_s_user, keypoints)
+        return self.pipe.parse_output(output["out"])[0]
+
+    def render_crop(self, left: dict[str, Any], right: dict[str, Any]) -> np.ndarray:
+        head = {name: left.get(name, 0.0) for name in HEAD}
+        left = dict(left, **head)
+        right = dict(right, **head)
+        left_expression, rotation = self._motion(left)
+        if _same(left, right):
+            return self._decode(left_expression, rotation)
+        right_expression, _ = self._motion(right)
+        left_crop = self._decode(left_expression, rotation).astype(np.float32)
+        right_crop = self._decode(right_expression, rotation).astype(np.float32)
+        width = left_crop.shape[1]
+        x = np.arange(width, dtype=np.float32)
+        middle, feather = width * 0.5, width * 0.06
+        mix = np.clip((x - (middle - feather)) / (2 * feather), 0, 1)[None, :, None]
+        return np.clip(left_crop * (1 - mix) + right_crop * mix, 0, 255).astype(np.uint8)
+
+    def paste(self, crop: np.ndarray) -> np.ndarray:
+        height, width = self.psi.src_rgb.shape[:2]
+        full = cv2.warpAffine(crop, self.psi.crop_trans_m, (width, height), cv2.INTER_LINEAR)
+        out = self.psi.mask_ori * full + (1 - self.psi.mask_ori) * self.psi.src_rgb
+        return np.clip(out, 0, 255).astype(np.uint8)
+
+    def render(self, left: dict[str, Any], right: dict[str, Any]) -> np.ndarray:
+        return self.paste(self.render_crop(left, right))
+
+    def face_mask(self) -> np.ndarray:
+        return np.clip(self.psi.mask_ori[..., 0], 0, 1).astype(np.float32)
+
+
+def image_to_tensor(rgb: np.ndarray) -> torch.Tensor:
+    return torch.from_numpy(rgb.astype(np.float32) / 255.0)[None].float()
+
+
+def render_expression(image: torch.Tensor, expression: str, strength: float = 1.0, crop_factor: float = 1.7, style_index: int = 0) -> tuple[torch.Tensor, torch.Tensor, dict[str, Any]]:
+    """Render one expression on one IMAGE tensor item.
+
+    Returns ``(image, face_mask, metadata)``.  The neutral expression returns the
+    source pixels unchanged: warping and decoding neutral would only lose detail.
+    """
+    key = str(expression or "neutral").strip().lower()
+    left, right, description, recipe_source = expression_recipe(key, style_index)
+    left = scaled(left, strength)
+    right = scaled(right, strength)
+    editor = ExpressionFaceEditor(image, crop_factor)
+    if key == "neutral" or float(strength) == 0.0:
+        rgb = editor.source_rgb.copy()
+    else:
+        rgb = editor.render(left, right)
+    metadata = {
+        "expression": key,
+        "recipe_source": recipe_source,
+        "description": description,
+        "strength": float(strength),
+        "crop_factor": float(crop_factor),
+        "width": int(rgb.shape[1]),
+        "height": int(rgb.shape[0]),
+    }
+    return image_to_tensor(rgb), torch.from_numpy(editor.face_mask())[None].float(), metadata
+
+
+def render_expression_batch(image: torch.Tensor, expressions: list[str], strength: float = 1.0, crop_factor: float = 1.7, style_index: int = 0) -> tuple[torch.Tensor, torch.Tensor, list[dict[str, Any]]]:
+    """Render several expressions from one prepared source portrait."""
+    editor = ExpressionFaceEditor(image, crop_factor)
+    frames: list[torch.Tensor] = []
+    masks: list[torch.Tensor] = []
+    metadata: list[dict[str, Any]] = []
+    mask = torch.from_numpy(editor.face_mask())[None].float()
+    for expression in expressions:
+        key = str(expression or "neutral").strip().lower()
+        left, right, description, recipe_source = expression_recipe(key, style_index)
+        left = scaled(left, strength)
+        right = scaled(right, strength)
+        if key == "neutral" or float(strength) == 0.0:
+            rgb = editor.source_rgb.copy()
+        else:
+            rgb = editor.render(left, right)
+        frames.append(image_to_tensor(rgb))
+        masks.append(mask.clone())
+        metadata.append({
+            "expression": key,
+            "recipe_source": recipe_source,
+            "description": description,
+            "strength": float(strength),
+            "crop_factor": float(crop_factor),
+            "width": int(rgb.shape[1]),
+            "height": int(rgb.shape[0]),
+        })
+    return torch.cat(frames, dim=0), torch.cat(masks, dim=0), metadata
