@@ -48,14 +48,14 @@ Both sheet planners open with an embedded visual planner rather than a long list
 
 The interface provides:
 
-- pose/view/expression cards with original lightweight vector icons;
+- shaded faceted-mannequin view artwork, shaded pose glyphs, and expression cards;
 - pose-sheet mode tabs for poses, views, and matrices;
 - preset dropdowns plus manual custom selection;
 - live selected-cell counts, including matrix cross-products;
-- style, layout, column, dimension, gap, padding, caption, backdrop, composer-color, and fit controls;
-- an exact-geometry layout preview derived from the same rows, columns, padding, gaps, captions, and aspect calculations used by the backend compositor.
+- Layout, Style, Prompts, and Settings tabs that expose the canonical text, negative-prompt, reference, sheet-name, layout, dimension, caption, backdrop, composer-color, fit, and prompt-serialization controls without showing duplicate raw widgets;
+- an exact-geometry layout preview derived from the same rows, columns, padding, gaps, captions, and aspect calculations used by the backend compositor, with mannequin artwork as a visual guide.
 
-Selecting a preset stores that preset in the canonical widget. Changing any card stores an ordered comma-separated custom list in the corresponding custom-key widget. Widen a node for the responsive two-pane layout; narrow nodes use one scrollable column. A plan larger than the backend's 64-cell cap is called out in the footer rather than silently truncated.
+Selecting a preset stores that preset in the canonical widget. Changing any card stores an ordered comma-separated custom list in the corresponding custom-key widget. Wide nodes use the full-width planner layout; narrow nodes use one scrollable column. A plan larger than the backend's 64-cell cap is called out in the footer rather than silently truncated.
 
 ## Pose-sheet modes
 
