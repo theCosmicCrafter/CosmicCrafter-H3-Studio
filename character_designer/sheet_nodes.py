@@ -28,6 +28,8 @@ from .sheetlib.sheet_spec import (
     ENGINE_IMAGE,
     EXPRESSION_KEYS,
     IMAGE_MEDIUMS,
+    NO_HEAD_DETAIL_VIEWS,
+    ANATOMY_DETAIL_VIEWS,
     POSE_KEYS,
     VIEW_KEYS,
     SheetCell,
@@ -68,6 +70,23 @@ CLASSIC_13_VIEWS = [
     "legs",
 ]
 SAFE_DETAIL_VIEWS = [key for key in VIEW_KEYS if key not in {"breasts", "groin", "butt"}]
+
+
+def _cell_negative_prompt(base_negative: str, view: Any) -> str:
+    """Combine the sheet negative with crop constraints diffusion backends can actually use."""
+    key = str(view or "").strip().lower()
+    additions: list[str] = []
+    if key in NO_HEAD_DETAIL_VIEWS:
+        additions.extend(["face", "head", "eyes", "portrait", "full body"])
+    if key in ANATOMY_DETAIL_VIEWS:
+        additions.extend(["clothing", "fabric", "underwear", "shirt", "pants"])
+    parts = [part.strip() for part in str(base_negative or "").split(",") if part.strip()]
+    lowered = {part.lower() for part in parts}
+    for part in additions:
+        if part.lower() not in lowered:
+            parts.append(part)
+            lowered.add(part.lower())
+    return ", ".join(parts)
 
 EXPRESSION_SETS = {
     "basic_6": ["neutral", "smile", "surprised", "anger", "crying", "fear"],
@@ -290,6 +309,7 @@ def _sheet_payload(
             "pose": cell.pose,
             "expression": cell.expression,
             "prompt": build_cell_prompt(spec, cell),
+            "negative_prompt": _cell_negative_prompt(negative_prompt, cell.view),
             "rect": [int(value) for value in rect],
         })
 
@@ -458,12 +478,16 @@ def _render_cells_internally(model: Any, clip: Any, vae: Any, cells: list[dict[s
     compression = _latent_compression(model)
     render_width = max(compression, int(round(int(width) / compression)) * compression)
     render_height = max(compression, int(round(int(height) / compression)) * compression)
-    negative = _encode_clip_text(clip, negative_prompt)
+    negative_cache: dict[str, Any] = {}
     frames: list[torch.Tensor] = []
     started = time.time()
     for index, cell in enumerate(cells):
         comfy.model_management.throw_exception_if_processing_interrupted()
         prompt = str(cell.get("prompt") or "")
+        cell_negative_prompt = str(cell.get("negative_prompt") or negative_prompt)
+        if cell_negative_prompt not in negative_cache:
+            negative_cache[cell_negative_prompt] = _encode_clip_text(clip, cell_negative_prompt)
+        negative = negative_cache[cell_negative_prompt]
         positive = _encode_clip_text(clip, prompt)
         latent_image = torch.zeros((1, 4, render_height // compression, render_width // compression), dtype=torch.float32)
         latent_image = comfy.sample.fix_empty_latent_channels(model, latent_image)
@@ -510,6 +534,7 @@ def _render_cells_internally(model: Any, clip: Any, vae: Any, cells: list[dict[s
         "cfg": float(cfg),
         "sampler": str(sampler_name),
         "scheduler": str(scheduler),
+        "per_cell_negative_prompts": any(str(cell.get("negative_prompt") or "") != str(negative_prompt or "") for cell in cells),
         "elapsed_seconds": round(time.time() - started, 3),
     }
     return batch, report
@@ -724,7 +749,7 @@ class CharacterDesignerCellPromptSelector(io.ComfyNode):
             index,
             len(cells),
             json.dumps(cell, ensure_ascii=False, sort_keys=True, separators=(",", ":")),
-            str(document.get("negative_prompt") or ""),
+            str(cell.get("negative_prompt") or document.get("negative_prompt") or ""),
             width,
             height,
         )

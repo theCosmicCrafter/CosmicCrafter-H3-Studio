@@ -175,6 +175,29 @@ class CharacterDesignerPlannerTest(unittest.TestCase):
         self.assertEqual(assembled[1], 29)
         self.assertEqual(tuple(assembled[0].shape), (29, 8, 8, 3))
 
+    def test_detail_crop_prompts_do_not_pull_face_or_clothing_back(self):
+        result = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(
+            character_description="A test character",
+            sheet_mode="view_sheet",
+            view_set="custom",
+            custom_views="face,chest,groin",
+            negative_prompt="bad anatomy",
+        )
+        cells = {cell["view"]: cell for cell in json.loads(result[1])["cells"]}
+        self.assertIn("catchlight in the eyes", cells["face"]["prompt"])
+        self.assertNotIn("catchlight in the eyes", cells["chest"]["prompt"])
+        self.assertNotIn("under the jaw", cells["chest"]["prompt"])
+        self.assertIn("unclothed groin", cells["groin"]["prompt"])
+        self.assertIn("skin tone and anatomy", cells["groin"]["prompt"])
+        self.assertNotIn("body proportions and clothing", cells["groin"]["prompt"])
+        self.assertEqual(cells["face"]["negative_prompt"], "bad anatomy")
+        self.assertIn("head", cells["chest"]["negative_prompt"])
+        self.assertIn("full body", cells["chest"]["negative_prompt"])
+        self.assertIn("clothing", cells["groin"]["negative_prompt"])
+        self.assertIn("underwear", cells["groin"]["negative_prompt"])
+        selected = sheet_nodes.CharacterDesignerCellPromptSelector.execute(result[1], cell_index=2)
+        self.assertEqual(selected[5], cells["groin"]["negative_prompt"])
+
     def test_lying_pose_prompt_uses_coherent_overhead_surface(self):
         result = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(
             character_description="A test character",

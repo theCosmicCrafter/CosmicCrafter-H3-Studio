@@ -444,20 +444,20 @@ VIEWS: tuple[SheetOption, ...] = (
     SheetOption(
         "breasts",
         "Breasts (close up)",
-        "Framed on the chest: both breasts inside the frame, straight on and fully "
+        "Framed on the unclothed chest: both breasts inside the frame, straight on and fully "
         "visible, nipples in shot, the collarbone above the frame. No face in shot.",
     ),
     SheetOption(
         "groin",
         "Groin (close up)",
-        "Framed on the groin and the top of the thighs: the genital area inside the "
+        "Framed on the unclothed groin and the top of the thighs: the genital area inside the "
         "frame, straight on with the legs slightly apart, the waist above the frame. "
         "No face in shot.",
     ),
     SheetOption(
         "butt",
         "Butt (close up, from behind)",
-        "Framed on the buttocks seen from directly behind at hip height: both cheeks "
+        "Framed on the unclothed buttocks seen from directly behind at hip height: both cheeks "
         "inside the frame, the lower back above the frame and the thighs below it. No "
         "face in shot.",
     ),
@@ -541,6 +541,15 @@ NO_FACE_FRAMINGS: tuple[str, ...] = (
     "back", "three-quarter-back", "head-back", "hands", "legs", "torso", "chest",
     "feet", "breasts", "groin", "butt",
 )
+
+#: Detail crops where the head itself must stay out of frame. These need a different
+#: lighting/negative contract from back views, where the head is visible but the face is not.
+NO_HEAD_DETAIL_VIEWS: tuple[str, ...] = (
+    "hands", "legs", "torso", "chest", "feet", "breasts", "groin", "butt",
+)
+
+#: Detail crops that explicitly document unclothed adult anatomy when selected.
+ANATOMY_DETAIL_VIEWS: tuple[str, ...] = ("breasts", "groin", "butt")
 
 #: The framings whose own frame text says the subject is NOT looking at the viewer (a
 #: side view, a back view). Read from :data:`VIEWS` so the two can never drift apart: an
@@ -3173,6 +3182,34 @@ def light_clause() -> str:
     return LIGHT_CLAUSE
 
 
+#: Same key direction and shadow-free backdrop, without invoking facial features in crops
+#: where the head must not appear. Naming jaws/catchlights there pulls a face back into
+#: exactly the panels whose framing forbids one.
+LIGHT_CLAUSE_NO_HEAD = (
+    "One soft key light from the upper front-left of the frame, the same direction in every "
+    "panel: gentle directional shading across the visible body detail, with detail still "
+    "visible in the shadow, no hard-edged or second light, and no cast shadow on the backdrop."
+)
+
+
+def light_clause_for_view(view: Any) -> str:
+    """The light sentence a framing can truthfully satisfy."""
+    if str(view or "").strip().lower() in NO_HEAD_DETAIL_VIEWS:
+        return LIGHT_CLAUSE_NO_HEAD
+    return light_clause()
+
+
+def identity_line_for_view(view: Any) -> str:
+    """Identity continuity that does not contradict the selected detail crop."""
+    key = str(view or "").strip().lower()
+    if key in ANATOMY_DETAIL_VIEWS:
+        return (
+            "Keep the same person across every image: identity, body proportions, skin tone "
+            "and anatomy."
+        )
+    return "Keep the same person across every image: identity, hair, body proportions and clothing."
+
+
 def background_clause(spec: SheetSpec) -> str:
     """What the model is told to put behind the figure, as a noun phrase.
 
@@ -3435,21 +3472,18 @@ def cell_closing_lines(
     if not wired:
         # No picture/video reference, so nothing to attribute: say who the person is
         # outright instead of naming references that are not wired in.
-        lines.append(
-            "Keep the same person across every image: identity, hair, body proportions "
-            "and clothing."
-        )
+        lines.append(identity_line_for_view(cell.view))
     if spec.negative_prompt.strip():
         lines.append(f"Do not include: {spec.negative_prompt.strip()}.")
     if cell.pose == "lying":
         lines.append(
             f"Single person lying on {lying_surface_clause(spec)}, camera directly overhead, "
-            f"no text, no watermark, no extra people. {light_clause()}"
+            f"no text, no watermark, no extra people. {light_clause_for_view(cell.view)}"
         )
     else:
         lines.append(
             f"Single person against {background_clause(spec)}, no text, no watermark, no extra people. "
-            f"{light_clause()}"
+            f"{light_clause_for_view(cell.view)}"
         )
     # Last line before the sampler: restate which reference owns the likeness. Cheap
     # to add and the position that carries the most weight.
@@ -3712,6 +3746,10 @@ __all__ = [
     "FACE_FRAMINGS",
     "PROFILE_FRAMINGS",
     "NO_FACE_FRAMINGS",
+    "NO_HEAD_DETAIL_VIEWS",
+    "ANATOMY_DETAIL_VIEWS",
+    "light_clause_for_view",
+    "identity_line_for_view",
     "VIEW_VARIANTS",
     "BLUR_KINDS",
     "BLUR_MODES",

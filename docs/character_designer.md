@@ -16,7 +16,7 @@ The suite still avoids forcing a monolithic character-sheet pattern. Integrated 
 | **Character Designer \| Control Pack Info** | Reports dimensions, pass availability, object order, people count, and recommended control use. |
 | **Character Designer \| Pose Sheet Planner** | Plans pose/view sheets and can optionally batch-render them internally when MODEL/CLIP/VAE are connected. Default `pose_sheet + all_13 + front_only` produces all 13 supported poses as separate cells. `view_sheet` and `pose_view_matrix` are also available. |
 | **Character Designer \| Expression Sheet Planner** | Plans emotion sheets independently of pose sheets, with the same optional internal batch mode. Presets cover 6 basic, 12 extended, or all 22 expressions. |
-| **Character Designer \| Cell Prompt Selector** | Selects one cell prompt from a planner so multiple generation branches can render cells in parallel or sequence. Also exposes that cell's planned width/height and the sheet negative prompt. |
+| **Character Designer \| Cell Prompt Selector** | Selects one cell prompt from a planner so multiple generation branches can render cells in parallel or sequence. Also exposes that cell's planned width/height and crop-aware negative prompt. |
 | **Character Designer \| Cell Image Assembler** | Collects one-frame outputs from numbered cell slots into one correctly ordered IMAGE batch for the composer. |
 | **Character Designer \| Sheet Composer** | Composites one generated image per cell into a captionable character sheet. |
 | **Character Designer \| Sheet Cell Extractor** | Crops one panel, or a uniform grid of panels, back out of a composed or one-pass sheet for reuse as references. |
@@ -131,7 +131,7 @@ Every planner outputs:
 | `cells_json` | Feed one or more **Cell Prompt Selector** nodes for exact per-cell prompts. |
 | `layout_json` | Feed **Sheet Composer** to preserve the planned layout. |
 | `cell_count`, `rows`, `columns` | Graph inspection/control metadata. |
-| `negative_prompt` | Feed the backend's negative-conditioning input. Positive prompts keep negative text out by default; enable `embed_negative_in_prompt` only for backends with no negative-conditioning input. |
+| `negative_prompt` | Feed the backend's negative-conditioning input. Positive prompts keep negative text out by default; enable `embed_negative_in_prompt` only for backends with no negative-conditioning input. Detail cells carry crop-aware per-cell negatives inside `cells_json`: no-head crops reject face/head/full-body framing, while the explicitly selected anatomy crops also reject clothing so those cards do not contradict themselves. |
 | `sheet_width`, `sheet_height` | Feed exact one-pass latent dimensions. For per-cell branches, use each selector's own `width` and `height` instead. |
 
 ### One-pass pattern
