@@ -75,9 +75,22 @@ Both planners support:
 
 Reference roles are optional. `plain_roles` writes model-neutral sentences such as “Reference 1 supplies face and hair.” `h3_tags` additionally enables `<Picture N>` ownership language for H3-style reference conditioning.
 
-## Workflow template
+## Workflow templates
 
 `workflows/CharacterDesigner_Modular_Sheet_Template.json` is a validated modular two-cell skeleton. The red/blue **Empty Image** nodes are placeholders: replace each one with the generation branch for that cell, using the matching selector's prompt, negative prompt, width, and height. The template shows the intended selector → branch → assembler → composer → extractor chain without forcing any diffusion backend.
+
+The package also includes backend-ready checkpoint workflows. They use ordinary ComfyUI checkpoint loading, text encoding, exact-size latents, KSampler, and VAE decode nodes rather than a bundled black-box sampler. The included checkpoint is only a local low-step starting point; change it and the sampler settings for the target model.
+
+| Workflow | Use |
+| --- | --- |
+| `CharacterDesigner_OnePass_Sheet_Checkpoint.json` | Generate the whole sheet in one sampler pass at the exact planned sheet dimensions, then extract the uniform panels. |
+| `CharacterDesigner_PoseSheet_13Cell_Parallel_Checkpoint.json` | Render all 13 pose cells as independent branches with per-cell prompts, dimensions, seeds, disk saving, ordered assembly, composition, and extraction. |
+| `CharacterDesigner_ExpressionSheet_6Cell_Parallel_Checkpoint.json` | Render the basic six expressions as an independent parallel expression sheet. |
+| `CharacterDesigner_Sequential_Cell_Render_Checkpoint.json` | Render one selected `cell_index` per queue run and save it to the sheet's disk store; increment the index between runs. |
+| `CharacterDesigner_Sheet_Recompose_From_Disk.json` | Reload a completed sequential disk store, compose the sheet, and extract panels without re-rendering. |
+| `CharacterDesigner_Poser_Guided_OnePass_Checkpoint.json` | Wire 3D Poser prompt guidance and control planes into a one-pass sheet skeleton; click **Send to node** in the Poser before queueing. |
+
+“Parallel” means independent graph branches with independent settings. ComfyUI's scheduler still decides how much GPU work can run at once.
 
 ## One-pass versus per-cell rendering
 
@@ -90,6 +103,7 @@ Every planner outputs:
 | `layout_json` | Feed **Sheet Composer** to preserve the planned layout. |
 | `cell_count`, `rows`, `columns` | Graph inspection/control metadata. |
 | `negative_prompt` | Feed the backend's negative-conditioning input. Positive prompts keep negative text out by default; enable `embed_negative_in_prompt` only for backends with no negative-conditioning input. |
+| `sheet_width`, `sheet_height` | Feed exact one-pass latent dimensions. For per-cell branches, use each selector's own `width` and `height` instead. |
 
 ### One-pass pattern
 
