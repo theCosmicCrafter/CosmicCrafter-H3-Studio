@@ -138,6 +138,24 @@ class CharacterDesignerPlannerTest(unittest.TestCase):
                 view_set="core_4_views",
             )
 
+    def test_all_27_explicit_views_are_valid_sheet_cells(self):
+        all_views = ",".join(sheet_nodes.VIEW_KEYS)
+        result = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(
+            character_description="A test character",
+            sheet_mode="view_sheet",
+            view_set="custom",
+            custom_views=all_views,
+        )
+        self.assertEqual(result[3], 27)
+        cells = json.loads(result[1])["cells"]
+        self.assertEqual(len(cells), 27)
+        self.assertEqual(len({cell["view"] for cell in cells}), 27)
+
+        kwargs = {f"cell_{index:02d}": torch.zeros(1, 8, 8, 3) for index in range(1, 28)}
+        assembled = sheet_nodes.CharacterDesignerCellImageAssembler.execute(**kwargs)
+        self.assertEqual(assembled[1], 27)
+        self.assertEqual(tuple(assembled[0].shape), (27, 8, 8, 3))
+
 
 class CharacterDesignerUtilityNodeTest(unittest.TestCase):
     def test_cell_prompt_selector(self):

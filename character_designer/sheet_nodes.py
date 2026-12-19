@@ -41,7 +41,7 @@ from .sheetlib.sheet_spec import (
 )
 
 SCHEMA = "character-designer-sheet/v1"
-MAX_SHEET_CELLS = 24
+MAX_SHEET_CELLS = 32
 
 POSE_SETS = {
     "all_13": list(POSE_KEYS),
@@ -694,8 +694,8 @@ class CharacterDesignerCellImageAssembler(io.ComfyNode):
         )
 
     @classmethod
-    def execute(cls, require_contiguous=True, cell_01=None, cell_02=None, cell_03=None, cell_04=None, cell_05=None, cell_06=None, cell_07=None, cell_08=None, cell_09=None, cell_10=None, cell_11=None, cell_12=None, cell_13=None, cell_14=None, cell_15=None, cell_16=None, cell_17=None, cell_18=None, cell_19=None, cell_20=None, cell_21=None, cell_22=None, cell_23=None, cell_24=None) -> io.NodeOutput:
-        slots = [cell_01, cell_02, cell_03, cell_04, cell_05, cell_06, cell_07, cell_08, cell_09, cell_10, cell_11, cell_12, cell_13, cell_14, cell_15, cell_16, cell_17, cell_18, cell_19, cell_20, cell_21, cell_22, cell_23, cell_24]
+    def execute(cls, require_contiguous=True, cell_01=None, cell_02=None, cell_03=None, cell_04=None, cell_05=None, cell_06=None, cell_07=None, cell_08=None, cell_09=None, cell_10=None, cell_11=None, cell_12=None, cell_13=None, cell_14=None, cell_15=None, cell_16=None, cell_17=None, cell_18=None, cell_19=None, cell_20=None, cell_21=None, cell_22=None, cell_23=None, cell_24=None, cell_25=None, cell_26=None, cell_27=None, cell_28=None, cell_29=None, cell_30=None, cell_31=None, cell_32=None) -> io.NodeOutput:
+        slots = [cell_01, cell_02, cell_03, cell_04, cell_05, cell_06, cell_07, cell_08, cell_09, cell_10, cell_11, cell_12, cell_13, cell_14, cell_15, cell_16, cell_17, cell_18, cell_19, cell_20, cell_21, cell_22, cell_23, cell_24, cell_25, cell_26, cell_27, cell_28, cell_29, cell_30, cell_31, cell_32]
         connected = [index for index, image in enumerate(slots) if isinstance(image, torch.Tensor)]
         if not connected:
             raise ValueError("Connect at least one one-frame cell image")

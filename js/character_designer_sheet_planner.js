@@ -45,6 +45,7 @@ const EXPRESSION_PRESETS = {
   extended_12: ["neutral", "smile", "smirk", "frown", "anger", "fear", "surprised", "embarrassed", "crying", "laugh", "pout", "determined"],
   all_22: EXPRESSIONS.map(x => x.key),
 };
+const MAX_SHEET_CELLS = 32;
 const MEDIUM_OPTIONS = [
   ["match", "Match reference"], ["photo", "Photographic"], ["cinematic", "Cinematic"], ["cgi", "CGI"],
   ["render3d", "3D render"], ["cartoon", "Cartoon"], ["anime", "Anime"], ["comic", "Comic"],
@@ -477,7 +478,7 @@ function renderPlanner(root, node, type) {
   previewWrap.append(previewHead, preview);
   shell.append(previewWrap);
   const foot = el("div", "cdsp-foot");
-  foot.append(el("span", "", count > 24 ? "24-cell backend cap exceeded" : "Planner output stays modular: use selectors and assembler branches."), el("span", count > 24 ? "cdsp-warn" : "", count > 24 ? "Reduce selection" : `${count} cell${count === 1 ? "" : "s"}`));
+  foot.append(el("span", "", count > MAX_SHEET_CELLS ? `${MAX_SHEET_CELLS}-cell backend cap exceeded` : "Planner output stays modular: use selectors and assembler branches."), el("span", count > MAX_SHEET_CELLS ? "cdsp-warn" : "", count > MAX_SHEET_CELLS ? "Reduce selection" : `${count} cell${count === 1 ? "" : "s"}`));
   shell.append(foot);
   root.append(shell);
 }

@@ -55,7 +55,7 @@ The interface provides:
 - style, layout, column, dimension, gap, padding, caption, backdrop, composer-color, and fit controls;
 - an exact-geometry layout preview derived from the same rows, columns, padding, gaps, captions, and aspect calculations used by the backend compositor.
 
-Selecting a preset stores that preset in the canonical widget. Changing any card stores an ordered comma-separated custom list in the corresponding custom-key widget. Widen a node for the responsive two-pane layout; narrow nodes use one scrollable column. A matrix plan larger than the backend's 24-cell cap is called out in the footer rather than silently truncated.
+Selecting a preset stores that preset in the canonical widget. Changing any card stores an ordered comma-separated custom list in the corresponding custom-key widget. Widen a node for the responsive two-pane layout; narrow nodes use one scrollable column. A plan larger than the backend's 32-cell cap is called out in the footer rather than silently truncated.
 
 ## Pose-sheet modes
 
@@ -65,7 +65,7 @@ Selecting a preset stores that preset in the canonical widget. Changing any card
 | --- | --- |
 | `pose_sheet` | Selected poses in the first selected view. Default: all 13 poses in the front view. |
 | `view_sheet` | Selected views in a neutral pose, suitable for turnaround/reference sheets. |
-| `pose_view_matrix` | Cross-product of selected views/poses, capped at 24 cells. |
+| `pose_view_matrix` | Cross-product of selected views/poses, capped at 32 cells. |
 
 Available pose keys:
 
@@ -94,13 +94,13 @@ Reference roles are optional. `plain_roles` writes model-neutral sentences such 
 
 `workflows/CharacterDesigner_Modular_Sheet_Template.json` is a validated modular two-cell skeleton. The red/blue **Empty Image** nodes are placeholders: replace each one with the generation branch for that cell, using the matching selector's prompt, negative prompt, width, and height. The template shows the intended selector → branch → assembler → composer → extractor chain without forcing any diffusion backend.
 
-The package also includes backend-ready checkpoint workflows. They use ordinary ComfyUI checkpoint loading, text encoding, exact-size latents, KSampler, and VAE decode nodes rather than a bundled black-box sampler. The included checkpoint is only a local low-step starting point; change it and the sampler settings for the target model.
+The package also includes backend-ready checkpoint workflows. They use ordinary ComfyUI checkpoint loading, text encoding, exact-size latents, KSampler, and VAE decode nodes rather than a bundled black-box sampler. Those checkpoint graphs are compatibility/starting-point templates, not the recommended current-generation path. For Flux3, Qwen Image, Ming, MOSS, Krea2, and other componentized backends, keep the model, text encoder, VAE, latent type, sampling shift, steps, and CFG matched to that backend's native component stack. The Flux3 Klein example below is the current concrete reference implementation.
 
 | Workflow | Use |
 | --- | --- |
 | `CharacterDesigner_OnePass_Sheet_Checkpoint.json` | Generate the whole sheet in one sampler pass at the exact planned sheet dimensions, then extract the uniform panels. |
 | `CharacterDesigner_PoseSheet_13Cell_Parallel_Checkpoint.json` | Render all 13 pose cells as independent branches with per-cell prompts, dimensions, seeds, disk saving, ordered assembly, composition, and extraction. |
-| `CharacterDesigner_PoseSheet_13Cell_Parallel_Pony_Example.json` | Concrete Pony/SDXL example of the same 13-cell parallel graph, tuned with a fixed seed, 20 steps, Pony quality tags, and 3072×3072 sheet settings. It is a starting point, not a promise of exact identity or pose adherence. |
+| `CharacterDesigner_PoseSheet_13Cell_Parallel_Flux3Klein_Example.json` | Current-generation Flux3 Klein example of the same 13-cell parallel graph. It uses componentized UNET/CLIP/VAE loading, the Qwen3-VL Flux3 text encoder, exact 16-pixel-aligned 624×672 cell latents, a fixed shared seed, 16 steps, CFG 1, and euler/simple sampling. It is a starting point, not a promise of exact identity or pose adherence. |
 | `CharacterDesigner_ExpressionSheet_6Cell_Parallel_Checkpoint.json` | Render the basic six expressions as an independent parallel expression sheet. |
 | `CharacterDesigner_Sequential_Cell_Render_Checkpoint.json` | Render one selected `cell_index` per queue run and save it to the sheet's disk store; increment the index between runs. |
 | `CharacterDesigner_Sheet_Recompose_From_Disk.json` | Reload a completed sequential disk store, compose the sheet, and extract panels without re-rendering. |

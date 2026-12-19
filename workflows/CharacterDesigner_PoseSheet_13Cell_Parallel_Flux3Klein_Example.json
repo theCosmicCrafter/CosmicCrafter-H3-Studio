@@ -1,8 +1,8 @@
 {
   "id": "88af1080-18dd-45af-b4db-b90506abd991",
   "revision": 0,
-  "last_node_id": 99,
-  "last_link_id": 216,
+  "last_node_id": 102,
+  "last_link_id": 217,
   "nodes": [
     {
       "id": 1,
@@ -316,9 +316,9 @@
           "links": null
         }
       ],
-      "title": "1. Plan 13 poses (validated Pony settings)",
+      "title": "1. Plan 13 poses (Flux3 Klein settings)",
       "widgets_values": [
-        "score_9, score_8_up, score_7_up, source_anime, silver hair, blue eyes, blue jacket, black leggings, young adult woman, original anime character with a slim build, short silver-white hair, bright blue eyes, a cropped blue jacket, black leggings, consistent identity, face, hair, body proportions, and outfit across every panel",
+        "silver hair, blue eyes, blue jacket, black leggings, young adult woman, original anime character with a slim build, short silver-white hair, bright blue eyes, a cropped blue jacket, black leggings, consistent identity, face, hair, body proportions, and outfit across every panel",
         "pose_sheet",
         "all_13",
         "front_only",
@@ -327,10 +327,10 @@
         "model_agnostic",
         "grid",
         5,
-        3072,
-        "1:1",
+        2160,
+        "3:2",
         16,
-        24,
+        23,
         true,
         "neutral",
         "#101014",
@@ -338,87 +338,54 @@
         false,
         "",
         "",
-        "score_6, score_5, score_4, worst quality, low quality, blurry, extra limbs, bad hands, bad anatomy, watermark, text, cropped, inconsistent identity, extra people, room, furniture, detailed background",
+        "worst quality, low quality, blurry, extra limbs, bad hands, bad anatomy, watermark, text, cropped, inconsistent identity, extra people, room, furniture, detailed background",
         "",
-        "full13_real"
-      ],
-      "widgets_values_named": {
-        "character_description": "consistent original character: same face, hair, body proportions, wardrobe, and style in every panel",
-        "sheet_mode": "pose_sheet",
-        "pose_set": "all_13",
-        "view_set": "front_only",
-        "medium": "photo",
-        "reference_style": "plain_roles",
-        "prompt_style": "model_agnostic",
-        "layout": "grid",
-        "columns": 5,
-        "short_edge": 1536,
-        "aspect": "3:2",
-        "gap": 16,
-        "padding": 24,
-        "captions": true,
-        "background": "neutral",
-        "background_color": "#101014",
-        "fit": "contain",
-        "embed_negative_in_prompt": false,
-        "custom_poses": "",
-        "custom_views": "",
-        "negative_prompt": "blurry, extra limbs, bad hands, watermark, text, cropped panels, inconsistent character",
-        "reference_roles": "",
-        "sheet_name": "pose_sheet_parallel"
-      }
+        "full13_flux3_klein"
+      ]
     },
     {
-      "id": 2,
-      "type": "CheckpointLoaderSimple",
+      "id": 100,
+      "type": "CLIPLoader",
       "pos": [
         36,
-        972
+        1128
       ],
       "size": [
-        270,
-        98
+        360,
+        153
       ],
       "flags": {},
-      "order": 1,
+      "order": 2,
       "mode": 0,
-      "properties": {
-        "Node name for S&R": "CheckpointLoaderSimple"
-      },
       "inputs": [
         {
-          "localized_name": "ckpt_name",
-          "name": "ckpt_name",
+          "name": "clip_name",
           "type": "COMBO",
+          "link": null,
           "widget": {
-            "name": "ckpt_name"
+            "name": "clip_name"
+          }
+        },
+        {
+          "name": "type",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "type"
+          }
+        },
+        {
+          "name": "device",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "device"
           },
-          "link": null
+          "shape": 7
         }
       ],
       "outputs": [
         {
-          "localized_name": "MODEL",
-          "name": "MODEL",
-          "type": "MODEL",
-          "links": [
-            8,
-            24,
-            40,
-            56,
-            72,
-            88,
-            104,
-            120,
-            136,
-            152,
-            168,
-            184,
-            200
-          ]
-        },
-        {
-          "localized_name": "CLIP",
           "name": "CLIP",
           "type": "CLIP",
           "links": [
@@ -448,10 +415,53 @@
             180,
             194,
             196
-          ]
-        },
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "CLIPLoader",
+        "models": [
+          {
+            "name": "qwen3vl_4b_int8_convrot.safetensors",
+            "url": "https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy/resolve/main/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+            "directory": "text_encoders"
+          }
+        ]
+      },
+      "widgets_values": [
+        "qwen3vl_4b_int8_convrot.safetensors",
+        "flux3",
+        "default"
+      ],
+      "title": "Flux3 Qwen3-VL text encoder"
+    },
+    {
+      "id": 101,
+      "type": "VAELoader",
+      "pos": [
+        36,
+        1310
+      ],
+      "size": [
+        360,
+        101
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
         {
-          "localized_name": "VAE",
+          "name": "vae_name",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "vae_name"
+          }
+        }
+      ],
+      "outputs": [
+        {
           "name": "VAE",
           "type": "VAE",
           "links": [
@@ -468,16 +478,171 @@
             173,
             189,
             205
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "VAELoader",
+        "models": [
+          {
+            "name": "flux2-vae.safetensors",
+            "url": "https://huggingface.co/Comfy-Org/flux2-dev/resolve/main/split_files/vae/flux2-vae.safetensors",
+            "directory": "vae"
+          }
+        ]
+      },
+      "widgets_values": [
+        "flux2-vae.safetensors"
+      ],
+      "title": "Flux2/Flux3 VAE"
+    },
+    {
+      "id": 102,
+      "type": "ModelSamplingFlux",
+      "pos": [
+        36,
+        1440
+      ],
+      "size": [
+        330,
+        150
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "link": 217
+        },
+        {
+          "name": "max_shift",
+          "type": "FLOAT",
+          "link": null,
+          "widget": {
+            "name": "max_shift"
+          },
+          "shape": 7
+        },
+        {
+          "name": "base_shift",
+          "type": "FLOAT",
+          "link": null,
+          "widget": {
+            "name": "base_shift"
+          },
+          "shape": 7
+        },
+        {
+          "name": "width",
+          "type": "INT",
+          "link": null,
+          "widget": {
+            "name": "width"
+          },
+          "shape": 7
+        },
+        {
+          "name": "height",
+          "type": "INT",
+          "link": null,
+          "widget": {
+            "name": "height"
+          },
+          "shape": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [
+            8,
+            24,
+            40,
+            56,
+            72,
+            88,
+            104,
+            120,
+            136,
+            152,
+            168,
+            184,
+            200
           ]
         }
       ],
-      "title": "Choose your checkpoint",
+      "properties": {
+        "Node name for S&R": "ModelSamplingFlux"
+      },
       "widgets_values": [
-        "Pony\\v6.safetensors"
+        2.7726,
+        2.7726,
+        2048,
+        2048
       ],
-      "widgets_values_named": {
-        "ckpt_name": "Chroma\\base model\\chroma_v41LowStepRl.safetensors"
-      }
+      "title": "Flux3 Klein sampling geometry"
+    },
+    {
+      "id": 2,
+      "type": "UNETLoader",
+      "pos": [
+        36,
+        972
+      ],
+      "size": [
+        360,
+        127
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "unet_name",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "unet_name"
+          }
+        },
+        {
+          "name": "weight_dtype",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "weight_dtype"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [
+            217
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "UNETLoader",
+        "models": [
+          {
+            "name": "flux3-image-klein-int8-convrot.safetensors",
+            "url": "https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy/resolve/main/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+            "directory": "diffusion_models"
+          }
+        ]
+      },
+      "widgets_values": [
+        "flux3-image-klein-int8-convrot.safetensors",
+        "default"
+      ],
+      "title": "Flux3 Klein diffusion model"
     },
     {
       "id": 3,
@@ -700,10 +865,7 @@
       "title": "2. Assemble 13 cells",
       "widgets_values": [
         true
-      ],
-      "widgets_values_named": {
-        "require_contiguous": true
-      }
+      ]
     },
     {
       "id": 4,
@@ -802,10 +964,7 @@
       "title": "Cell 1 prompt",
       "widgets_values": [
         0
-      ],
-      "widgets_values_named": {
-        "cell_index": 0
-      }
+      ]
     },
     {
       "id": 5,
@@ -854,10 +1013,7 @@
       "title": "Cell 1 positive",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 6,
@@ -906,14 +1062,11 @@
       "title": "Cell 1 negative",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 7,
-      "type": "EmptyLatentImage",
+      "type": "EmptyFlux2LatentImage",
       "pos": [
         504,
         702
@@ -926,7 +1079,7 @@
       "order": 18,
       "mode": 0,
       "properties": {
-        "Node name for S&R": "EmptyLatentImage"
+        "Node name for S&R": "EmptyFlux2LatentImage"
       },
       "inputs": [
         {
@@ -972,12 +1125,7 @@
         1024,
         1024,
         1
-      ],
-      "widgets_values_named": {
-        "width": 1024,
-        "height": 1024,
-        "batch_size": 1
-      }
+      ]
     },
     {
       "id": 8,
@@ -1090,21 +1238,12 @@
       "widgets_values": [
         810001,
         "fixed",
-        20,
-        7.0,
-        "dpmpp_2m_sde",
-        "karras",
+        16,
+        1.0,
+        "euler",
+        "simple",
         1.0
-      ],
-      "widgets_values_named": {
-        "seed": 730000,
-        "control_after_generate": "randomize",
-        "steps": 8,
-        "cfg": 3.5,
-        "sampler_name": "euler",
-        "scheduler": "normal",
-        "denoise": 1
-      }
+      ]
     },
     {
       "id": 9,
@@ -1225,11 +1364,7 @@
       "widgets_values": [
         true,
         ""
-      ],
-      "widgets_values_named": {
-        "overwrite": true,
-        "sheet_name": ""
-      }
+      ]
     },
     {
       "id": 11,
@@ -1328,10 +1463,7 @@
       "title": "Cell 2 prompt",
       "widgets_values": [
         1
-      ],
-      "widgets_values_named": {
-        "cell_index": 1
-      }
+      ]
     },
     {
       "id": 12,
@@ -1380,10 +1512,7 @@
       "title": "Cell 2 positive",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 13,
@@ -1432,14 +1561,11 @@
       "title": "Cell 2 negative",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 14,
-      "type": "EmptyLatentImage",
+      "type": "EmptyFlux2LatentImage",
       "pos": [
         1314,
         702
@@ -1452,7 +1578,7 @@
       "order": 21,
       "mode": 0,
       "properties": {
-        "Node name for S&R": "EmptyLatentImage"
+        "Node name for S&R": "EmptyFlux2LatentImage"
       },
       "inputs": [
         {
@@ -1498,12 +1624,7 @@
         1024,
         1024,
         1
-      ],
-      "widgets_values_named": {
-        "width": 1024,
-        "height": 1024,
-        "batch_size": 1
-      }
+      ]
     },
     {
       "id": 15,
@@ -1616,21 +1737,12 @@
       "widgets_values": [
         810001,
         "fixed",
-        20,
-        7.0,
-        "dpmpp_2m_sde",
-        "karras",
+        16,
+        1.0,
+        "euler",
+        "simple",
         1.0
-      ],
-      "widgets_values_named": {
-        "seed": 730001,
-        "control_after_generate": "randomize",
-        "steps": 8,
-        "cfg": 3.5,
-        "sampler_name": "euler",
-        "scheduler": "normal",
-        "denoise": 1
-      }
+      ]
     },
     {
       "id": 16,
@@ -1751,11 +1863,7 @@
       "widgets_values": [
         true,
         ""
-      ],
-      "widgets_values_named": {
-        "overwrite": true,
-        "sheet_name": ""
-      }
+      ]
     },
     {
       "id": 18,
@@ -1854,10 +1962,7 @@
       "title": "Cell 3 prompt",
       "widgets_values": [
         2
-      ],
-      "widgets_values_named": {
-        "cell_index": 2
-      }
+      ]
     },
     {
       "id": 19,
@@ -1906,10 +2011,7 @@
       "title": "Cell 3 positive",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 20,
@@ -1958,14 +2060,11 @@
       "title": "Cell 3 negative",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 21,
-      "type": "EmptyLatentImage",
+      "type": "EmptyFlux2LatentImage",
       "pos": [
         2142,
         702
@@ -1978,7 +2077,7 @@
       "order": 24,
       "mode": 0,
       "properties": {
-        "Node name for S&R": "EmptyLatentImage"
+        "Node name for S&R": "EmptyFlux2LatentImage"
       },
       "inputs": [
         {
@@ -2024,12 +2123,7 @@
         1024,
         1024,
         1
-      ],
-      "widgets_values_named": {
-        "width": 1024,
-        "height": 1024,
-        "batch_size": 1
-      }
+      ]
     },
     {
       "id": 22,
@@ -2142,21 +2236,12 @@
       "widgets_values": [
         810001,
         "fixed",
-        20,
-        7.0,
-        "dpmpp_2m_sde",
-        "karras",
+        16,
+        1.0,
+        "euler",
+        "simple",
         1.0
-      ],
-      "widgets_values_named": {
-        "seed": 730002,
-        "control_after_generate": "randomize",
-        "steps": 8,
-        "cfg": 3.5,
-        "sampler_name": "euler",
-        "scheduler": "normal",
-        "denoise": 1
-      }
+      ]
     },
     {
       "id": 23,
@@ -2277,11 +2362,7 @@
       "widgets_values": [
         true,
         ""
-      ],
-      "widgets_values_named": {
-        "overwrite": true,
-        "sheet_name": ""
-      }
+      ]
     },
     {
       "id": 25,
@@ -2380,10 +2461,7 @@
       "title": "Cell 4 prompt",
       "widgets_values": [
         3
-      ],
-      "widgets_values_named": {
-        "cell_index": 3
-      }
+      ]
     },
     {
       "id": 26,
@@ -2432,10 +2510,7 @@
       "title": "Cell 4 positive",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 27,
@@ -2484,14 +2559,11 @@
       "title": "Cell 4 negative",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 28,
-      "type": "EmptyLatentImage",
+      "type": "EmptyFlux2LatentImage",
       "pos": [
         2952,
         702
@@ -2504,7 +2576,7 @@
       "order": 27,
       "mode": 0,
       "properties": {
-        "Node name for S&R": "EmptyLatentImage"
+        "Node name for S&R": "EmptyFlux2LatentImage"
       },
       "inputs": [
         {
@@ -2550,12 +2622,7 @@
         1024,
         1024,
         1
-      ],
-      "widgets_values_named": {
-        "width": 1024,
-        "height": 1024,
-        "batch_size": 1
-      }
+      ]
     },
     {
       "id": 29,
@@ -2668,21 +2735,12 @@
       "widgets_values": [
         810001,
         "fixed",
-        20,
-        7.0,
-        "dpmpp_2m_sde",
-        "karras",
+        16,
+        1.0,
+        "euler",
+        "simple",
         1.0
-      ],
-      "widgets_values_named": {
-        "seed": 730003,
-        "control_after_generate": "randomize",
-        "steps": 8,
-        "cfg": 3.5,
-        "sampler_name": "euler",
-        "scheduler": "normal",
-        "denoise": 1
-      }
+      ]
     },
     {
       "id": 30,
@@ -2803,11 +2861,7 @@
       "widgets_values": [
         true,
         ""
-      ],
-      "widgets_values_named": {
-        "overwrite": true,
-        "sheet_name": ""
-      }
+      ]
     },
     {
       "id": 32,
@@ -2906,10 +2960,7 @@
       "title": "Cell 5 prompt",
       "widgets_values": [
         4
-      ],
-      "widgets_values_named": {
-        "cell_index": 4
-      }
+      ]
     },
     {
       "id": 33,
@@ -2958,10 +3009,7 @@
       "title": "Cell 5 positive",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 34,
@@ -3010,14 +3058,11 @@
       "title": "Cell 5 negative",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 35,
-      "type": "EmptyLatentImage",
+      "type": "EmptyFlux2LatentImage",
       "pos": [
         504,
         1530
@@ -3030,7 +3075,7 @@
       "order": 30,
       "mode": 0,
       "properties": {
-        "Node name for S&R": "EmptyLatentImage"
+        "Node name for S&R": "EmptyFlux2LatentImage"
       },
       "inputs": [
         {
@@ -3076,12 +3121,7 @@
         1024,
         1024,
         1
-      ],
-      "widgets_values_named": {
-        "width": 1024,
-        "height": 1024,
-        "batch_size": 1
-      }
+      ]
     },
     {
       "id": 36,
@@ -3194,21 +3234,12 @@
       "widgets_values": [
         810001,
         "fixed",
-        20,
-        7.0,
-        "dpmpp_2m_sde",
-        "karras",
+        16,
+        1.0,
+        "euler",
+        "simple",
         1.0
-      ],
-      "widgets_values_named": {
-        "seed": 730004,
-        "control_after_generate": "randomize",
-        "steps": 8,
-        "cfg": 3.5,
-        "sampler_name": "euler",
-        "scheduler": "normal",
-        "denoise": 1
-      }
+      ]
     },
     {
       "id": 37,
@@ -3329,11 +3360,7 @@
       "widgets_values": [
         true,
         ""
-      ],
-      "widgets_values_named": {
-        "overwrite": true,
-        "sheet_name": ""
-      }
+      ]
     },
     {
       "id": 39,
@@ -3432,10 +3459,7 @@
       "title": "Cell 6 prompt",
       "widgets_values": [
         5
-      ],
-      "widgets_values_named": {
-        "cell_index": 5
-      }
+      ]
     },
     {
       "id": 40,
@@ -3484,10 +3508,7 @@
       "title": "Cell 6 positive",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 41,
@@ -3536,14 +3557,11 @@
       "title": "Cell 6 negative",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 42,
-      "type": "EmptyLatentImage",
+      "type": "EmptyFlux2LatentImage",
       "pos": [
         1314,
         1530
@@ -3556,7 +3574,7 @@
       "order": 33,
       "mode": 0,
       "properties": {
-        "Node name for S&R": "EmptyLatentImage"
+        "Node name for S&R": "EmptyFlux2LatentImage"
       },
       "inputs": [
         {
@@ -3602,12 +3620,7 @@
         1024,
         1024,
         1
-      ],
-      "widgets_values_named": {
-        "width": 1024,
-        "height": 1024,
-        "batch_size": 1
-      }
+      ]
     },
     {
       "id": 43,
@@ -3720,21 +3733,12 @@
       "widgets_values": [
         810001,
         "fixed",
-        20,
-        7.0,
-        "dpmpp_2m_sde",
-        "karras",
+        16,
+        1.0,
+        "euler",
+        "simple",
         1.0
-      ],
-      "widgets_values_named": {
-        "seed": 730005,
-        "control_after_generate": "randomize",
-        "steps": 8,
-        "cfg": 3.5,
-        "sampler_name": "euler",
-        "scheduler": "normal",
-        "denoise": 1
-      }
+      ]
     },
     {
       "id": 44,
@@ -3855,11 +3859,7 @@
       "widgets_values": [
         true,
         ""
-      ],
-      "widgets_values_named": {
-        "overwrite": true,
-        "sheet_name": ""
-      }
+      ]
     },
     {
       "id": 46,
@@ -3958,10 +3958,7 @@
       "title": "Cell 7 prompt",
       "widgets_values": [
         6
-      ],
-      "widgets_values_named": {
-        "cell_index": 6
-      }
+      ]
     },
     {
       "id": 47,
@@ -4010,10 +4007,7 @@
       "title": "Cell 7 positive",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 48,
@@ -4062,14 +4056,11 @@
       "title": "Cell 7 negative",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 49,
-      "type": "EmptyLatentImage",
+      "type": "EmptyFlux2LatentImage",
       "pos": [
         2142,
         1530
@@ -4082,7 +4073,7 @@
       "order": 36,
       "mode": 0,
       "properties": {
-        "Node name for S&R": "EmptyLatentImage"
+        "Node name for S&R": "EmptyFlux2LatentImage"
       },
       "inputs": [
         {
@@ -4128,12 +4119,7 @@
         1024,
         1024,
         1
-      ],
-      "widgets_values_named": {
-        "width": 1024,
-        "height": 1024,
-        "batch_size": 1
-      }
+      ]
     },
     {
       "id": 50,
@@ -4246,21 +4232,12 @@
       "widgets_values": [
         810001,
         "fixed",
-        20,
-        7.0,
-        "dpmpp_2m_sde",
-        "karras",
+        16,
+        1.0,
+        "euler",
+        "simple",
         1.0
-      ],
-      "widgets_values_named": {
-        "seed": 730006,
-        "control_after_generate": "randomize",
-        "steps": 8,
-        "cfg": 3.5,
-        "sampler_name": "euler",
-        "scheduler": "normal",
-        "denoise": 1
-      }
+      ]
     },
     {
       "id": 51,
@@ -4381,11 +4358,7 @@
       "widgets_values": [
         true,
         ""
-      ],
-      "widgets_values_named": {
-        "overwrite": true,
-        "sheet_name": ""
-      }
+      ]
     },
     {
       "id": 53,
@@ -4484,10 +4457,7 @@
       "title": "Cell 8 prompt",
       "widgets_values": [
         7
-      ],
-      "widgets_values_named": {
-        "cell_index": 7
-      }
+      ]
     },
     {
       "id": 54,
@@ -4536,10 +4506,7 @@
       "title": "Cell 8 positive",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 55,
@@ -4588,14 +4555,11 @@
       "title": "Cell 8 negative",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 56,
-      "type": "EmptyLatentImage",
+      "type": "EmptyFlux2LatentImage",
       "pos": [
         2952,
         1530
@@ -4608,7 +4572,7 @@
       "order": 39,
       "mode": 0,
       "properties": {
-        "Node name for S&R": "EmptyLatentImage"
+        "Node name for S&R": "EmptyFlux2LatentImage"
       },
       "inputs": [
         {
@@ -4654,12 +4618,7 @@
         1024,
         1024,
         1
-      ],
-      "widgets_values_named": {
-        "width": 1024,
-        "height": 1024,
-        "batch_size": 1
-      }
+      ]
     },
     {
       "id": 57,
@@ -4772,21 +4731,12 @@
       "widgets_values": [
         810001,
         "fixed",
-        20,
-        7.0,
-        "dpmpp_2m_sde",
-        "karras",
+        16,
+        1.0,
+        "euler",
+        "simple",
         1.0
-      ],
-      "widgets_values_named": {
-        "seed": 730007,
-        "control_after_generate": "randomize",
-        "steps": 8,
-        "cfg": 3.5,
-        "sampler_name": "euler",
-        "scheduler": "normal",
-        "denoise": 1
-      }
+      ]
     },
     {
       "id": 58,
@@ -4907,11 +4857,7 @@
       "widgets_values": [
         true,
         ""
-      ],
-      "widgets_values_named": {
-        "overwrite": true,
-        "sheet_name": ""
-      }
+      ]
     },
     {
       "id": 60,
@@ -5010,10 +4956,7 @@
       "title": "Cell 9 prompt",
       "widgets_values": [
         8
-      ],
-      "widgets_values_named": {
-        "cell_index": 8
-      }
+      ]
     },
     {
       "id": 61,
@@ -5062,10 +5005,7 @@
       "title": "Cell 9 positive",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 62,
@@ -5114,14 +5054,11 @@
       "title": "Cell 9 negative",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 63,
-      "type": "EmptyLatentImage",
+      "type": "EmptyFlux2LatentImage",
       "pos": [
         504,
         2358
@@ -5134,7 +5071,7 @@
       "order": 42,
       "mode": 0,
       "properties": {
-        "Node name for S&R": "EmptyLatentImage"
+        "Node name for S&R": "EmptyFlux2LatentImage"
       },
       "inputs": [
         {
@@ -5180,12 +5117,7 @@
         1024,
         1024,
         1
-      ],
-      "widgets_values_named": {
-        "width": 1024,
-        "height": 1024,
-        "batch_size": 1
-      }
+      ]
     },
     {
       "id": 64,
@@ -5298,21 +5230,12 @@
       "widgets_values": [
         810001,
         "fixed",
-        20,
-        7.0,
-        "dpmpp_2m_sde",
-        "karras",
+        16,
+        1.0,
+        "euler",
+        "simple",
         1.0
-      ],
-      "widgets_values_named": {
-        "seed": 730008,
-        "control_after_generate": "randomize",
-        "steps": 8,
-        "cfg": 3.5,
-        "sampler_name": "euler",
-        "scheduler": "normal",
-        "denoise": 1
-      }
+      ]
     },
     {
       "id": 65,
@@ -5433,11 +5356,7 @@
       "widgets_values": [
         true,
         ""
-      ],
-      "widgets_values_named": {
-        "overwrite": true,
-        "sheet_name": ""
-      }
+      ]
     },
     {
       "id": 67,
@@ -5536,10 +5455,7 @@
       "title": "Cell 10 prompt",
       "widgets_values": [
         9
-      ],
-      "widgets_values_named": {
-        "cell_index": 9
-      }
+      ]
     },
     {
       "id": 68,
@@ -5588,10 +5504,7 @@
       "title": "Cell 10 positive",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 69,
@@ -5640,14 +5553,11 @@
       "title": "Cell 10 negative",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 70,
-      "type": "EmptyLatentImage",
+      "type": "EmptyFlux2LatentImage",
       "pos": [
         1314,
         2358
@@ -5660,7 +5570,7 @@
       "order": 45,
       "mode": 0,
       "properties": {
-        "Node name for S&R": "EmptyLatentImage"
+        "Node name for S&R": "EmptyFlux2LatentImage"
       },
       "inputs": [
         {
@@ -5706,12 +5616,7 @@
         1024,
         1024,
         1
-      ],
-      "widgets_values_named": {
-        "width": 1024,
-        "height": 1024,
-        "batch_size": 1
-      }
+      ]
     },
     {
       "id": 71,
@@ -5824,21 +5729,12 @@
       "widgets_values": [
         810001,
         "fixed",
-        20,
-        7.0,
-        "dpmpp_2m_sde",
-        "karras",
+        16,
+        1.0,
+        "euler",
+        "simple",
         1.0
-      ],
-      "widgets_values_named": {
-        "seed": 730009,
-        "control_after_generate": "randomize",
-        "steps": 8,
-        "cfg": 3.5,
-        "sampler_name": "euler",
-        "scheduler": "normal",
-        "denoise": 1
-      }
+      ]
     },
     {
       "id": 72,
@@ -5959,11 +5855,7 @@
       "widgets_values": [
         true,
         ""
-      ],
-      "widgets_values_named": {
-        "overwrite": true,
-        "sheet_name": ""
-      }
+      ]
     },
     {
       "id": 74,
@@ -6062,10 +5954,7 @@
       "title": "Cell 11 prompt",
       "widgets_values": [
         10
-      ],
-      "widgets_values_named": {
-        "cell_index": 10
-      }
+      ]
     },
     {
       "id": 75,
@@ -6114,10 +6003,7 @@
       "title": "Cell 11 positive",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 76,
@@ -6166,14 +6052,11 @@
       "title": "Cell 11 negative",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 77,
-      "type": "EmptyLatentImage",
+      "type": "EmptyFlux2LatentImage",
       "pos": [
         2142,
         2358
@@ -6186,7 +6069,7 @@
       "order": 48,
       "mode": 0,
       "properties": {
-        "Node name for S&R": "EmptyLatentImage"
+        "Node name for S&R": "EmptyFlux2LatentImage"
       },
       "inputs": [
         {
@@ -6232,12 +6115,7 @@
         1024,
         1024,
         1
-      ],
-      "widgets_values_named": {
-        "width": 1024,
-        "height": 1024,
-        "batch_size": 1
-      }
+      ]
     },
     {
       "id": 78,
@@ -6350,21 +6228,12 @@
       "widgets_values": [
         810001,
         "fixed",
-        20,
-        7.0,
-        "dpmpp_2m_sde",
-        "karras",
+        16,
+        1.0,
+        "euler",
+        "simple",
         1.0
-      ],
-      "widgets_values_named": {
-        "seed": 730010,
-        "control_after_generate": "randomize",
-        "steps": 8,
-        "cfg": 3.5,
-        "sampler_name": "euler",
-        "scheduler": "normal",
-        "denoise": 1
-      }
+      ]
     },
     {
       "id": 79,
@@ -6485,11 +6354,7 @@
       "widgets_values": [
         true,
         ""
-      ],
-      "widgets_values_named": {
-        "overwrite": true,
-        "sheet_name": ""
-      }
+      ]
     },
     {
       "id": 81,
@@ -6588,10 +6453,7 @@
       "title": "Cell 12 prompt",
       "widgets_values": [
         11
-      ],
-      "widgets_values_named": {
-        "cell_index": 11
-      }
+      ]
     },
     {
       "id": 82,
@@ -6640,10 +6502,7 @@
       "title": "Cell 12 positive",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 83,
@@ -6692,14 +6551,11 @@
       "title": "Cell 12 negative",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 84,
-      "type": "EmptyLatentImage",
+      "type": "EmptyFlux2LatentImage",
       "pos": [
         2952,
         2358
@@ -6712,7 +6568,7 @@
       "order": 51,
       "mode": 0,
       "properties": {
-        "Node name for S&R": "EmptyLatentImage"
+        "Node name for S&R": "EmptyFlux2LatentImage"
       },
       "inputs": [
         {
@@ -6758,12 +6614,7 @@
         1024,
         1024,
         1
-      ],
-      "widgets_values_named": {
-        "width": 1024,
-        "height": 1024,
-        "batch_size": 1
-      }
+      ]
     },
     {
       "id": 85,
@@ -6876,21 +6727,12 @@
       "widgets_values": [
         810001,
         "fixed",
-        20,
-        7.0,
-        "dpmpp_2m_sde",
-        "karras",
+        16,
+        1.0,
+        "euler",
+        "simple",
         1.0
-      ],
-      "widgets_values_named": {
-        "seed": 730011,
-        "control_after_generate": "randomize",
-        "steps": 8,
-        "cfg": 3.5,
-        "sampler_name": "euler",
-        "scheduler": "normal",
-        "denoise": 1
-      }
+      ]
     },
     {
       "id": 86,
@@ -7011,11 +6853,7 @@
       "widgets_values": [
         true,
         ""
-      ],
-      "widgets_values_named": {
-        "overwrite": true,
-        "sheet_name": ""
-      }
+      ]
     },
     {
       "id": 88,
@@ -7114,10 +6952,7 @@
       "title": "Cell 13 prompt",
       "widgets_values": [
         12
-      ],
-      "widgets_values_named": {
-        "cell_index": 12
-      }
+      ]
     },
     {
       "id": 89,
@@ -7166,10 +7001,7 @@
       "title": "Cell 13 positive",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 90,
@@ -7218,14 +7050,11 @@
       "title": "Cell 13 negative",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 91,
-      "type": "EmptyLatentImage",
+      "type": "EmptyFlux2LatentImage",
       "pos": [
         504,
         3186
@@ -7238,7 +7067,7 @@
       "order": 54,
       "mode": 0,
       "properties": {
-        "Node name for S&R": "EmptyLatentImage"
+        "Node name for S&R": "EmptyFlux2LatentImage"
       },
       "inputs": [
         {
@@ -7284,12 +7113,7 @@
         1024,
         1024,
         1
-      ],
-      "widgets_values_named": {
-        "width": 1024,
-        "height": 1024,
-        "batch_size": 1
-      }
+      ]
     },
     {
       "id": 92,
@@ -7402,21 +7226,12 @@
       "widgets_values": [
         810001,
         "fixed",
-        20,
-        7.0,
-        "dpmpp_2m_sde",
-        "karras",
+        16,
+        1.0,
+        "euler",
+        "simple",
         1.0
-      ],
-      "widgets_values_named": {
-        "seed": 730012,
-        "control_after_generate": "randomize",
-        "steps": 8,
-        "cfg": 3.5,
-        "sampler_name": "euler",
-        "scheduler": "normal",
-        "denoise": 1
-      }
+      ]
     },
     {
       "id": 93,
@@ -7537,11 +7352,7 @@
       "widgets_values": [
         true,
         ""
-      ],
-      "widgets_values_named": {
-        "overwrite": true,
-        "sheet_name": ""
-      }
+      ]
     },
     {
       "id": 95,
@@ -7702,17 +7513,7 @@
         "plan",
         false,
         ""
-      ],
-      "widgets_values_named": {
-        "layout": "plan",
-        "columns": 0,
-        "short_edge": 0,
-        "aspect": "plan",
-        "captions": "plan",
-        "fit": "plan",
-        "allow_partial": false,
-        "background_color": ""
-      }
+      ]
     },
     {
       "id": 96,
@@ -7818,12 +7619,7 @@
         "all_uniform_batch",
         0,
         false
-      ],
-      "widgets_values_named": {
-        "mode": "all_uniform_batch",
-        "cell_index": 0,
-        "include_caption_band": false
-      }
+      ]
     },
     {
       "id": 97,
@@ -7897,10 +7693,10 @@
     },
     {
       "id": 99,
-      "type": "Note",
+      "type": "MarkdownNote",
       "pos": [
         36,
-        1116
+        1620
       ],
       "size": [
         140,
@@ -7914,11 +7710,8 @@
       "outputs": [],
       "title": "Workflow notes",
       "widgets_values": [
-        "Validated Pony real-test settings: fixed shared seed 810001, 20 steps, CFG 7, dpmpp_2m_sde/karras, 3072 short edge, square sheet. The fixed shared seed improves cross-cell identity consistency but does not guarantee it. Expected sheet size is 3072x3072; individual cells are saved under output/CharacterDesignerSheets/full13_real."
+        "Flux3 Klein real-backend example: UNET flux3-image-klein-int8-convrot, Qwen3-VL 4B int8 encoder (type flux3), flux2-vae, core ModelSamplingFlux shift 2.7726, EmptyFlux2LatentImage, fixed shared seed 810001, 16 steps, CFG 1, euler/simple. The 3232x2160 sheet uses 5 columns with 624x672 exact 16-pixel-aligned cells; the same seed improves but does not guarantee cross-cell identity. Cells save under output/CharacterDesignerSheets/full13_flux3_klein."
       ],
-      "widgets_values_named": {
-        "text": "Parallel 13-pose workflow. Every branch uses its own prompt, negative prompt, exact panel size, seed, sampler, decode, and disk saver. ComfyUI still schedules execution; \u201cparallel\u201d means independent graph branches, not simultaneous GPU work. Change the checkpoint/settings once at the shared loader and per-cell samplers as needed. Saved cells land in output/CharacterDesignerSheets/pose_sheet_parallel for reuse."
-      },
       "color": "#432",
       "bgcolor": "#653"
     }
@@ -7934,8 +7727,8 @@
     ],
     [
       2,
-      2,
-      1,
+      100,
+      0,
       5,
       1,
       "CLIP"
@@ -7950,8 +7743,8 @@
     ],
     [
       4,
-      2,
-      1,
+      100,
+      0,
       6,
       1,
       "CLIP"
@@ -7982,7 +7775,7 @@
     ],
     [
       8,
-      2,
+      102,
       0,
       8,
       0,
@@ -8022,8 +7815,8 @@
     ],
     [
       13,
-      2,
-      2,
+      101,
+      0,
       9,
       1,
       "VAE"
@@ -8062,8 +7855,8 @@
     ],
     [
       18,
-      2,
-      1,
+      100,
+      0,
       12,
       1,
       "CLIP"
@@ -8078,8 +7871,8 @@
     ],
     [
       20,
-      2,
-      1,
+      100,
+      0,
       13,
       1,
       "CLIP"
@@ -8110,7 +7903,7 @@
     ],
     [
       24,
-      2,
+      102,
       0,
       15,
       0,
@@ -8150,8 +7943,8 @@
     ],
     [
       29,
-      2,
-      2,
+      101,
+      0,
       16,
       1,
       "VAE"
@@ -8190,8 +7983,8 @@
     ],
     [
       34,
-      2,
-      1,
+      100,
+      0,
       19,
       1,
       "CLIP"
@@ -8206,8 +7999,8 @@
     ],
     [
       36,
-      2,
-      1,
+      100,
+      0,
       20,
       1,
       "CLIP"
@@ -8238,7 +8031,7 @@
     ],
     [
       40,
-      2,
+      102,
       0,
       22,
       0,
@@ -8278,8 +8071,8 @@
     ],
     [
       45,
-      2,
-      2,
+      101,
+      0,
       23,
       1,
       "VAE"
@@ -8318,8 +8111,8 @@
     ],
     [
       50,
-      2,
-      1,
+      100,
+      0,
       26,
       1,
       "CLIP"
@@ -8334,8 +8127,8 @@
     ],
     [
       52,
-      2,
-      1,
+      100,
+      0,
       27,
       1,
       "CLIP"
@@ -8366,7 +8159,7 @@
     ],
     [
       56,
-      2,
+      102,
       0,
       29,
       0,
@@ -8406,8 +8199,8 @@
     ],
     [
       61,
-      2,
-      2,
+      101,
+      0,
       30,
       1,
       "VAE"
@@ -8446,8 +8239,8 @@
     ],
     [
       66,
-      2,
-      1,
+      100,
+      0,
       33,
       1,
       "CLIP"
@@ -8462,8 +8255,8 @@
     ],
     [
       68,
-      2,
-      1,
+      100,
+      0,
       34,
       1,
       "CLIP"
@@ -8494,7 +8287,7 @@
     ],
     [
       72,
-      2,
+      102,
       0,
       36,
       0,
@@ -8534,8 +8327,8 @@
     ],
     [
       77,
-      2,
-      2,
+      101,
+      0,
       37,
       1,
       "VAE"
@@ -8574,8 +8367,8 @@
     ],
     [
       82,
-      2,
-      1,
+      100,
+      0,
       40,
       1,
       "CLIP"
@@ -8590,8 +8383,8 @@
     ],
     [
       84,
-      2,
-      1,
+      100,
+      0,
       41,
       1,
       "CLIP"
@@ -8622,7 +8415,7 @@
     ],
     [
       88,
-      2,
+      102,
       0,
       43,
       0,
@@ -8662,8 +8455,8 @@
     ],
     [
       93,
-      2,
-      2,
+      101,
+      0,
       44,
       1,
       "VAE"
@@ -8702,8 +8495,8 @@
     ],
     [
       98,
-      2,
-      1,
+      100,
+      0,
       47,
       1,
       "CLIP"
@@ -8718,8 +8511,8 @@
     ],
     [
       100,
-      2,
-      1,
+      100,
+      0,
       48,
       1,
       "CLIP"
@@ -8750,7 +8543,7 @@
     ],
     [
       104,
-      2,
+      102,
       0,
       50,
       0,
@@ -8790,8 +8583,8 @@
     ],
     [
       109,
-      2,
-      2,
+      101,
+      0,
       51,
       1,
       "VAE"
@@ -8830,8 +8623,8 @@
     ],
     [
       114,
-      2,
-      1,
+      100,
+      0,
       54,
       1,
       "CLIP"
@@ -8846,8 +8639,8 @@
     ],
     [
       116,
-      2,
-      1,
+      100,
+      0,
       55,
       1,
       "CLIP"
@@ -8878,7 +8671,7 @@
     ],
     [
       120,
-      2,
+      102,
       0,
       57,
       0,
@@ -8918,8 +8711,8 @@
     ],
     [
       125,
-      2,
-      2,
+      101,
+      0,
       58,
       1,
       "VAE"
@@ -8958,8 +8751,8 @@
     ],
     [
       130,
-      2,
-      1,
+      100,
+      0,
       61,
       1,
       "CLIP"
@@ -8974,8 +8767,8 @@
     ],
     [
       132,
-      2,
-      1,
+      100,
+      0,
       62,
       1,
       "CLIP"
@@ -9006,7 +8799,7 @@
     ],
     [
       136,
-      2,
+      102,
       0,
       64,
       0,
@@ -9046,8 +8839,8 @@
     ],
     [
       141,
-      2,
-      2,
+      101,
+      0,
       65,
       1,
       "VAE"
@@ -9086,8 +8879,8 @@
     ],
     [
       146,
-      2,
-      1,
+      100,
+      0,
       68,
       1,
       "CLIP"
@@ -9102,8 +8895,8 @@
     ],
     [
       148,
-      2,
-      1,
+      100,
+      0,
       69,
       1,
       "CLIP"
@@ -9134,7 +8927,7 @@
     ],
     [
       152,
-      2,
+      102,
       0,
       71,
       0,
@@ -9174,8 +8967,8 @@
     ],
     [
       157,
-      2,
-      2,
+      101,
+      0,
       72,
       1,
       "VAE"
@@ -9214,8 +9007,8 @@
     ],
     [
       162,
-      2,
-      1,
+      100,
+      0,
       75,
       1,
       "CLIP"
@@ -9230,8 +9023,8 @@
     ],
     [
       164,
-      2,
-      1,
+      100,
+      0,
       76,
       1,
       "CLIP"
@@ -9262,7 +9055,7 @@
     ],
     [
       168,
-      2,
+      102,
       0,
       78,
       0,
@@ -9302,8 +9095,8 @@
     ],
     [
       173,
-      2,
-      2,
+      101,
+      0,
       79,
       1,
       "VAE"
@@ -9342,8 +9135,8 @@
     ],
     [
       178,
-      2,
-      1,
+      100,
+      0,
       82,
       1,
       "CLIP"
@@ -9358,8 +9151,8 @@
     ],
     [
       180,
-      2,
-      1,
+      100,
+      0,
       83,
       1,
       "CLIP"
@@ -9390,7 +9183,7 @@
     ],
     [
       184,
-      2,
+      102,
       0,
       85,
       0,
@@ -9430,8 +9223,8 @@
     ],
     [
       189,
-      2,
-      2,
+      101,
+      0,
       86,
       1,
       "VAE"
@@ -9470,8 +9263,8 @@
     ],
     [
       194,
-      2,
-      1,
+      100,
+      0,
       89,
       1,
       "CLIP"
@@ -9486,8 +9279,8 @@
     ],
     [
       196,
-      2,
-      1,
+      100,
+      0,
       90,
       1,
       "CLIP"
@@ -9518,7 +9311,7 @@
     ],
     [
       200,
-      2,
+      102,
       0,
       92,
       0,
@@ -9558,8 +9351,8 @@
     ],
     [
       205,
-      2,
-      2,
+      101,
+      0,
       93,
       1,
       "VAE"
@@ -9651,25 +9444,38 @@
       98,
       0,
       "IMAGE"
+    ],
+    [
+      217,
+      2,
+      0,
+      102,
+      0,
+      "MODEL"
     ]
   ],
   "groups": [],
   "config": {},
   "extra": {
     "ds": {
-      "scale": 0.9,
+      "scale": 0.8,
       "offset": [
-        416,
-        110
+        360,
+        80
       ]
     },
     "character_designer_real_test": {
-      "checkpoint": "Pony/v6.safetensors",
-      "sheet_size": "3072x3072",
+      "backend": "Flux3 Klein int8 convrot",
+      "unet": "flux3-image-klein-int8-convrot.safetensors",
+      "clip": "qwen3vl_4b_int8_convrot.safetensors (flux3)",
+      "vae": "flux2-vae.safetensors",
+      "sheet_size": "3232x2160",
+      "cell_size": "624x672",
       "seed": 810001,
-      "steps": 20,
-      "cfg": 7.0,
-      "source_prompt_id": "5b531f56-ce2b-45e1-ad5e-6196d71a9fbb"
+      "steps": 16,
+      "cfg": 1.0,
+      "sampler": "euler/simple",
+      "source": "current-generation Flux3 Klein example; graph structure validated, full render not yet run"
     }
   },
   "version": 0.4

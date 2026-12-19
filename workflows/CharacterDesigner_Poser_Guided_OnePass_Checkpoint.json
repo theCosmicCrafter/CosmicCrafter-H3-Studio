@@ -86,11 +86,7 @@
       "widgets_values": [
         false,
         ""
-      ],
-      "widgets_values_named": {
-        "flip_horizontal": false,
-        "CharacterDesignerViewer": ""
-      }
+      ]
     },
     {
       "id": 2,
@@ -615,32 +611,7 @@
         "blurry, extra limbs, bad hands, watermark, text, cropped panels, inconsistent character",
         "",
         "poser_guided_sheet"
-      ],
-      "widgets_values_named": {
-        "character_description": "consistent original character: same face, hair, body proportions, wardrobe, and style in every panel",
-        "sheet_mode": "pose_sheet",
-        "pose_set": "all_13",
-        "view_set": "front_only",
-        "medium": "photo",
-        "reference_style": "plain_roles",
-        "prompt_style": "model_agnostic",
-        "layout": "grid",
-        "columns": 5,
-        "short_edge": 1536,
-        "aspect": "3:2",
-        "gap": 16,
-        "padding": 24,
-        "captions": true,
-        "background": "neutral",
-        "background_color": "#101014",
-        "fit": "contain",
-        "embed_negative_in_prompt": false,
-        "custom_poses": "",
-        "custom_views": "",
-        "negative_prompt": "blurry, extra limbs, bad hands, watermark, text, cropped panels, inconsistent character",
-        "reference_roles": "",
-        "sheet_name": "poser_guided_sheet"
-      }
+      ]
     },
     {
       "id": 7,
@@ -700,10 +671,7 @@
       "title": "Choose your checkpoint",
       "widgets_values": [
         "Chroma\\base model\\chroma_v41LowStepRl.safetensors"
-      ],
-      "widgets_values_named": {
-        "ckpt_name": "Chroma\\base model\\chroma_v41LowStepRl.safetensors"
-      }
+      ]
     },
     {
       "id": 8,
@@ -752,10 +720,7 @@
       "title": "Poser-guided sheet positive",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 9,
@@ -804,10 +769,7 @@
       "title": "Poser-guided sheet negative",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 10,
@@ -870,12 +832,7 @@
         1024,
         1024,
         1
-      ],
-      "widgets_values_named": {
-        "width": 1024,
-        "height": 1024,
-        "batch_size": 1
-      }
+      ]
     },
     {
       "id": 11,
@@ -993,16 +950,7 @@
         "euler",
         "normal",
         1
-      ],
-      "widgets_values_named": {
-        "seed": 970001,
-        "control_after_generate": "randomize",
-        "steps": 8,
-        "cfg": 3.5,
-        "sampler_name": "euler",
-        "scheduler": "normal",
-        "denoise": 1
-      }
+      ]
     },
     {
       "id": 12,
@@ -1187,12 +1135,7 @@
         "all_uniform_batch",
         0,
         false
-      ],
-      "widgets_values_named": {
-        "mode": "all_uniform_batch",
-        "cell_index": 0,
-        "include_caption_band": false
-      }
+      ]
     },
     {
       "id": 15,
@@ -1231,7 +1174,7 @@
     },
     {
       "id": 16,
-      "type": "Note",
+      "type": "MarkdownNote",
       "pos": [
         792,
         1314
@@ -1250,9 +1193,6 @@
       "widgets_values": [
         "Poser-guided one-pass skeleton. Open the 3D Poser editor and click Send to node before queueing. prompt_hint is wired into the planner; OpenPose/depth/normal/mask outputs are exposed for the backend-specific ControlNet or regional chain you choose. This template intentionally does not force one control backend."
       ],
-      "widgets_values_named": {
-        "text": "Poser-guided one-pass skeleton. Open the 3D Poser editor and click Send to node before queueing. prompt_hint is wired into the planner; OpenPose/depth/normal/mask outputs are exposed for the backend-specific ControlNet or regional chain you choose. This template intentionally does not force one control backend."
-      },
       "color": "#432",
       "bgcolor": "#653"
     }

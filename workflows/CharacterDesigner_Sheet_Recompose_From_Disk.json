@@ -329,32 +329,7 @@
         "blurry, extra limbs, bad hands, watermark, text, cropped panels, inconsistent character",
         "",
         "pose_sheet_sequential"
-      ],
-      "widgets_values_named": {
-        "character_description": "consistent original character: same face, hair, body proportions, wardrobe, and style in every panel",
-        "sheet_mode": "pose_sheet",
-        "pose_set": "all_13",
-        "view_set": "front_only",
-        "medium": "photo",
-        "reference_style": "plain_roles",
-        "prompt_style": "model_agnostic",
-        "layout": "grid",
-        "columns": 5,
-        "short_edge": 1536,
-        "aspect": "3:2",
-        "gap": 16,
-        "padding": 24,
-        "captions": true,
-        "background": "neutral",
-        "background_color": "#101014",
-        "fit": "contain",
-        "embed_negative_in_prompt": false,
-        "custom_poses": "",
-        "custom_views": "",
-        "negative_prompt": "blurry, extra limbs, bad hands, watermark, text, cropped panels, inconsistent character",
-        "reference_roles": "",
-        "sheet_name": "pose_sheet_sequential"
-      }
+      ]
     },
     {
       "id": 2,
@@ -434,11 +409,7 @@
       "widgets_values": [
         "error",
         ""
-      ],
-      "widgets_values_named": {
-        "missing_mode": "error",
-        "sheet_name": ""
-      }
+      ]
     },
     {
       "id": 3,
@@ -599,17 +570,7 @@
         "plan",
         false,
         ""
-      ],
-      "widgets_values_named": {
-        "layout": "plan",
-        "columns": 0,
-        "short_edge": 0,
-        "aspect": "plan",
-        "captions": "plan",
-        "fit": "plan",
-        "allow_partial": false,
-        "background_color": ""
-      }
+      ]
     },
     {
       "id": 4,
@@ -715,12 +676,7 @@
         "all_uniform_batch",
         0,
         false
-      ],
-      "widgets_values_named": {
-        "mode": "all_uniform_batch",
-        "cell_index": 0,
-        "include_caption_band": false
-      }
+      ]
     },
     {
       "id": 5,
@@ -826,12 +782,11 @@
         }
       ],
       "title": "Disk manifest report",
-      "widgets_values": [],
-      "widgets_values_named": {}
+      "widgets_values": []
     },
     {
       "id": 8,
-      "type": "Note",
+      "type": "MarkdownNote",
       "pos": [
         36,
         954
@@ -850,9 +805,6 @@
       "widgets_values": [
         "Recompose workflow. Its planner settings, cell count/order, and sheet_name must match the run that saved the cells. The loader fails closed when a cell is missing; black_placeholder is only for intentional in-progress sheets."
       ],
-      "widgets_values_named": {
-        "text": "Recompose workflow. Its planner settings, cell count/order, and sheet_name must match the run that saved the cells. The loader fails closed when a cell is missing; black_placeholder is only for intentional in-progress sheets."
-      },
       "color": "#432",
       "bgcolor": "#653"
     }
