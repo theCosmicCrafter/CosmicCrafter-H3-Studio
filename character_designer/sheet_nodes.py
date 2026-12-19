@@ -35,7 +35,6 @@ from .sheetlib.sheet_spec import (
     SheetSpec,
     build_cell_prompt,
     build_sheet_prompt,
-    cell_closing_lines,
     cell_matrix,
     cell_shot_lines,
 )
@@ -169,7 +168,13 @@ def _make_cells(mode: str, pose_keys: list[str], view_keys: list[str], expressio
 
 
 def _generic_sheet_prompt(spec: SheetSpec, cells: list[SheetCell], canvas: tuple[int, int]) -> str:
-    """Plain natural-language one-pass prompt for non-H3 image models."""
+    """Plain natural-language one-pass prompt for non-H3 image models.
+
+    One-pass prompts need the global layout stated once, prominently. Repeating the
+    complete framing/background closure inside every panel makes the prompt long enough
+    that modern encoders lose the actual sheet structure, and it can contradict the
+    requested caption treatment.
+    """
     lines: list[str] = []
     if spec.global_prompt.strip():
         lines.append(spec.global_prompt.strip())
@@ -178,18 +183,32 @@ def _generic_sheet_prompt(spec: SheetSpec, cells: list[SheetCell], canvas: tuple
         medium = spec.render.image_medium
     if medium:
         lines.append(str(medium))
+
+    columns = max(1, int(spec.layout.columns or 1))
+    rows = (len(cells) + columns - 1) // columns
+    empty_slots = rows * columns - len(cells)
+    caption_instruction = (
+        "Include one small legible caption beneath each populated panel, exactly matching its listed label. "
+        if spec.layout.captions else
+        "Do not include text, letters, or captions. "
+    )
+    empty_instruction = f" Leave the final {empty_slots} grid slot{'s' if empty_slots != 1 else ''} empty and plain." if empty_slots else ""
     lines.append(
-        f"Create one completed static character reference sheet of the same person in exactly {len(cells)} separate panels. "
-        f"The sheet is {int(canvas[0])}x{int(canvas[1])} pixels. Keep identity, hair, body proportions, wardrobe, lighting, backdrop, and figure scale consistent across every panel."
+        f"Create one completed static character reference sheet in a strict uniform grid of {columns} columns by {rows} rows, "
+        f"with exactly {len(cells)} populated panels arranged left-to-right and top-to-bottom.{empty_instruction} "
+        f"The sheet is {int(canvas[0])}x{int(canvas[1])} pixels. Separate panels with thin consistent dark gutters. "
+        "Use the same person in every populated panel: identical identity, hair, face, body proportions, wardrobe, lighting, backdrop, and figure scale. "
+        "Every figure must be fully visible inside its own panel with a plain seamless neutral backdrop. "
+        + caption_instruction
     )
     for index, cell in enumerate(cells, start=1):
-        description = " ".join(cell_shot_lines(spec, cell) + cell_closing_lines(spec, cell))
+        description = " ".join(cell_shot_lines(spec, cell))
         if cell.extra_prompt.strip():
             description += " " + cell.extra_prompt.strip()
         lines.append(f"Panel {index}, {cell.label}: {description}")
     lines.append(
-        "Draw every panel completely and separately. Do not merge, drop, repeat, reorder, or crop panels. "
-        "No text, letters, captions, borders, watermarks, or extra people."
+        "Draw every populated panel completely and separately. Do not merge, drop, repeat, reorder, overlap, or crop panels. "
+        "No watermarks, borders outside the grid gutters, or extra people."
     )
     if spec.negative_prompt.strip():
         lines.append("Avoid: " + spec.negative_prompt.strip())
