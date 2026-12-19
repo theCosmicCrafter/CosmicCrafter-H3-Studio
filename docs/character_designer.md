@@ -99,6 +99,7 @@ The package also includes backend-ready checkpoint workflows. They use ordinary 
 | Workflow | Use |
 | --- | --- |
 | `CharacterDesigner_OnePass_Sheet_Checkpoint.json` | Generate the whole sheet in one sampler pass at the exact planned sheet dimensions, then extract the uniform panels. |
+| `CharacterDesigner_OnePass_Sheet_Flux3Klein_Example.json` | Simple current-generation one-pass Flux3 Klein workflow. This is the easiest path and closest to the original character-sheet workflow: one exact-size latent, one sampler pass, one final sheet. The tradeoff is weaker pose/grid/identity control because the diffusion model must preserve the whole sheet layout itself. Use the parallel workflow only when independent per-cell control, retries, seeds, or control inputs matter. |
 | `CharacterDesigner_PoseSheet_13Cell_Parallel_Checkpoint.json` | Render all 13 pose cells as independent branches with per-cell prompts, dimensions, seeds, disk saving, ordered assembly, composition, and extraction. |
 | `CharacterDesigner_PoseSheet_13Cell_Parallel_Flux3Klein_Example.json` | Current-generation Flux3 Klein example of the same 13-cell parallel graph. It uses componentized UNET/CLIP/VAE loading, the Qwen3-VL Flux3 text encoder, exact 16-pixel-aligned 624×672 cell latents, a fixed shared seed, 16 steps, CFG 1, and euler/simple sampling. It is a starting point, not a promise of exact identity or pose adherence. |
 | `CharacterDesigner_ExpressionSheet_6Cell_Parallel_Checkpoint.json` | Render the basic six expressions as an independent parallel expression sheet. |
