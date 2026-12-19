@@ -72,7 +72,7 @@ Available pose keys:
 
 `neutral`, `a-pose`, `t-pose`, `sitting`, `kneeling`, `crouching`, `lying`, `walking`, `contrapposto`, `hands-on-hips`, `arms-crossed`, `reach-camera`, `hair-touch`
 
-Useful view presets include `front_only`, `core_4_views`, `classic_13_views`, `all_safe_views`, and `custom`. Custom lists accept comma- or newline-separated keys. Detail/body-part keys include `hands`, `eyes`, `legs`, `torso`, `mouth`, `feet`, `breasts`, `groin`, and `butt`, so a batch can contain exactly the selected mix rather than an all-or-nothing preset.
+Useful view presets include `front_only`, `core_4_views`, `classic_13_views`, `all_safe_views`, and `custom`. Custom lists accept comma- or newline-separated keys. Detail/body-part keys include `hands`, `eyes`, `legs`, `torso`, `chest`, `mouth`, `feet`, `breasts`, `groin`, and `butt`, so a batch can contain exactly the selected mix rather than an all-or-nothing preset.
 
 ## Expression sheets
 
@@ -101,6 +101,7 @@ The package also includes backend-ready checkpoint workflows. They use ordinary 
 | --- | --- |
 | `CharacterDesigner_IntegratedBatch_Flux3Klein_13Pose.json` | Recommended concise production path: seven nodes total. Flux3 Klein UNet/CLIP/VAE connect directly into one Pose Sheet Planner; the planner internally renders all 13 selected pose cells in order and outputs the finished sheet plus the individual cell batch. |
 | `CharacterDesigner_IntegratedBatch_Flux3Klein_MixMatch.json` | Concise arbitrary-selection example: one queue run generates only the selected `legs`, `torso`, `hands`, and `face` cells, then composes them. Use the visual cards to mix any supported poses, views, expressions, or matrix subsets instead of running all-or-nothing bundles. |
+| `CharacterDesigner_IntegratedBatch_Flux3Klein_FullCharacter.json` | Concise full-character example: eight nodes total. One queue run shares the same Flux3 model components across a body/detail planner (`face`, `hands`, `chest`, `torso`, `legs`, `feet`, `breasts`, `groin`, `butt`) and an independent basic-six expression planner, saving one detail sheet and one expression sheet. |
 | `CharacterDesigner_OnePass_Sheet_Checkpoint.json` | Generate the whole sheet in one sampler pass at the exact planned sheet dimensions, then extract the uniform panels. |
 | `CharacterDesigner_OnePass_Sheet_Flux3Klein_Example.json` | Simple current-generation one-pass Flux3 Klein workflow. This is the easiest path and closest to the original character-sheet workflow: one exact-size latent, one sampler pass, one final sheet. Captions default off because small diffusion-generated text is usually illegible. The tradeoff is weaker pose/grid/identity control because the diffusion model must preserve the whole sheet layout itself. Use the parallel workflow only when independent per-cell control, retries, seeds, or control inputs matter. |
 | `CharacterDesigner_PoseSheet_13Cell_Parallel_Checkpoint.json` | Render all 13 pose cells as independent branches with per-cell prompts, dimensions, seeds, disk saving, ordered assembly, composition, and extraction. |

@@ -155,7 +155,7 @@ class CharacterDesignerPlannerTest(unittest.TestCase):
                 custom_views="front,breasts,groin,butt,face",
             )
 
-    def test_all_28_explicit_views_are_valid_sheet_cells(self):
+    def test_all_29_explicit_views_are_valid_sheet_cells(self):
         all_views = ",".join(sheet_nodes.VIEW_KEYS)
         result = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(
             character_description="A test character",
@@ -163,16 +163,17 @@ class CharacterDesignerPlannerTest(unittest.TestCase):
             view_set="custom",
             custom_views=all_views,
         )
-        self.assertEqual(result[3], 28)
+        self.assertEqual(result[3], 29)
         cells = json.loads(result[1])["cells"]
-        self.assertEqual(len(cells), 28)
-        self.assertEqual(len({cell["view"] for cell in cells}), 28)
+        self.assertEqual(len(cells), 29)
+        self.assertEqual(len({cell["view"] for cell in cells}), 29)
         self.assertIn("torso", {cell["view"] for cell in cells})
+        self.assertIn("chest", {cell["view"] for cell in cells})
 
-        kwargs = {f"cell_{index:02d}": torch.zeros(1, 8, 8, 3) for index in range(1, 29)}
+        kwargs = {f"cell_{index:02d}": torch.zeros(1, 8, 8, 3) for index in range(1, 30)}
         assembled = sheet_nodes.CharacterDesignerCellImageAssembler.execute(**kwargs)
-        self.assertEqual(assembled[1], 28)
-        self.assertEqual(tuple(assembled[0].shape), (28, 8, 8, 3))
+        self.assertEqual(assembled[1], 29)
+        self.assertEqual(tuple(assembled[0].shape), (29, 8, 8, 3))
 
     def test_lying_pose_prompt_uses_coherent_overhead_surface(self):
         result = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(
