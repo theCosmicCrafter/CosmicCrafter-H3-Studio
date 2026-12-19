@@ -335,32 +335,7 @@
         "blurry, extra limbs, bad hands, watermark, text, cropped panels, inconsistent character",
         "",
         "onepass_pose_sheet"
-      ],
-      "widgets_values_named": {
-        "character_description": "consistent original character: same face, hair, body proportions, wardrobe, and style in every panel",
-        "sheet_mode": "pose_sheet",
-        "pose_set": "all_13",
-        "view_set": "front_only",
-        "medium": "photo",
-        "reference_style": "plain_roles",
-        "prompt_style": "model_agnostic",
-        "layout": "grid",
-        "columns": 5,
-        "short_edge": 1536,
-        "aspect": "3:2",
-        "gap": 16,
-        "padding": 24,
-        "captions": true,
-        "background": "neutral",
-        "background_color": "#101014",
-        "fit": "contain",
-        "embed_negative_in_prompt": false,
-        "custom_poses": "",
-        "custom_views": "",
-        "negative_prompt": "blurry, extra limbs, bad hands, watermark, text, cropped panels, inconsistent character",
-        "reference_roles": "",
-        "sheet_name": "onepass_pose_sheet"
-      }
+      ]
     },
     {
       "id": 2,
@@ -420,10 +395,7 @@
       "title": "Choose your checkpoint",
       "widgets_values": [
         "Chroma\\base model\\chroma_v41LowStepRl.safetensors"
-      ],
-      "widgets_values_named": {
-        "ckpt_name": "Chroma\\base model\\chroma_v41LowStepRl.safetensors"
-      }
+      ]
     },
     {
       "id": 3,
@@ -472,10 +444,7 @@
       "title": "One-pass sheet positive",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 4,
@@ -524,10 +493,7 @@
       "title": "One-pass sheet negative",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 5,
@@ -590,12 +556,7 @@
         1024,
         1024,
         1
-      ],
-      "widgets_values_named": {
-        "width": 1024,
-        "height": 1024,
-        "batch_size": 1
-      }
+      ]
     },
     {
       "id": 6,
@@ -713,16 +674,7 @@
         "euler",
         "normal",
         1
-      ],
-      "widgets_values_named": {
-        "seed": 910001,
-        "control_after_generate": "randomize",
-        "steps": 8,
-        "cfg": 3.5,
-        "sampler_name": "euler",
-        "scheduler": "normal",
-        "denoise": 1
-      }
+      ]
     },
     {
       "id": 7,
@@ -907,12 +859,7 @@
         "all_uniform_batch",
         0,
         false
-      ],
-      "widgets_values_named": {
-        "mode": "all_uniform_batch",
-        "cell_index": 0,
-        "include_caption_band": false
-      }
+      ]
     },
     {
       "id": 10,
@@ -951,7 +898,7 @@
     },
     {
       "id": 11,
-      "type": "Note",
+      "type": "MarkdownNote",
       "pos": [
         36,
         1116
@@ -970,9 +917,6 @@
       "widgets_values": [
         "One-pass path: the planner sizes Empty Latent Image to the exact planned sheet. This is best for backends that reliably preserve grid structure. Use the parallel or sequential workflows when you need per-cell seeds, control inputs, or retries. Change the checkpoint and sampler settings for your model; the default checkpoint is only a locally available low-step starting point."
       ],
-      "widgets_values_named": {
-        "text": "One-pass path: the planner sizes Empty Latent Image to the exact planned sheet. This is best for backends that reliably preserve grid structure. Use the parallel or sequential workflows when you need per-cell seeds, control inputs, or retries. Change the checkpoint and sampler settings for your model; the default checkpoint is only a locally available low-step starting point."
-      },
       "color": "#432",
       "bgcolor": "#653"
     }

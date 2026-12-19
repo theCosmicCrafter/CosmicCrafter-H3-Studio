@@ -308,31 +308,7 @@
         "",
         "blurry, extra limbs, bad hands, watermark, text",
         ""
-      ],
-      "widgets_values_named": {
-        "character_description": "template character: consistent face, hair, body proportions, wardrobe, and style",
-        "sheet_mode": "pose_sheet",
-        "pose_set": "custom",
-        "view_set": "front_only",
-        "medium": "photo",
-        "embed_negative_in_prompt": false,
-        "reference_style": "plain_roles",
-        "prompt_style": "model_agnostic",
-        "layout": "grid",
-        "columns": 2,
-        "short_edge": 512,
-        "aspect": "3:2",
-        "gap": 16,
-        "padding": 24,
-        "captions": false,
-        "background": "neutral",
-        "background_color": "#101014",
-        "fit": "contain",
-        "custom_poses": "neutral,a-pose",
-        "custom_views": "",
-        "negative_prompt": "blurry, extra limbs, bad hands, watermark, text",
-        "reference_roles": ""
-      }
+      ]
     },
     {
       "id": 2,
@@ -423,10 +399,7 @@
       "title": "Cell 1 prompt",
       "widgets_values": [
         0
-      ],
-      "widgets_values_named": {
-        "cell_index": 0
-      }
+      ]
     },
     {
       "id": 3,
@@ -515,10 +488,7 @@
       "title": "Cell 2 prompt",
       "widgets_values": [
         1
-      ],
-      "widgets_values_named": {
-        "cell_index": 1
-      }
+      ]
     },
     {
       "id": 4,
@@ -591,13 +561,7 @@
         464,
         1,
         16711680
-      ],
-      "widgets_values_named": {
-        "width": 352,
-        "height": 464,
-        "batch_size": 1,
-        "color": 16711680
-      }
+      ]
     },
     {
       "id": 5,
@@ -670,13 +634,7 @@
         464,
         1,
         255
-      ],
-      "widgets_values_named": {
-        "width": 352,
-        "height": 464,
-        "batch_size": 1,
-        "color": 255
-      }
+      ]
     },
     {
       "id": 6,
@@ -903,10 +861,7 @@
       "title": "2. Assemble cells in order",
       "widgets_values": [
         true
-      ],
-      "widgets_values_named": {
-        "require_contiguous": true
-      }
+      ]
     },
     {
       "id": 7,
@@ -1069,17 +1024,7 @@
         "plan",
         false,
         ""
-      ],
-      "widgets_values_named": {
-        "layout": "plan",
-        "columns": 0,
-        "short_edge": 0,
-        "aspect": "plan",
-        "captions": "plan",
-        "fit": "plan",
-        "allow_partial": false,
-        "background_color": ""
-      }
+      ]
     },
     {
       "id": 8,
@@ -1185,12 +1130,7 @@
         "all_uniform_batch",
         0,
         false
-      ],
-      "widgets_values_named": {
-        "mode": "all_uniform_batch",
-        "cell_index": 0,
-        "include_caption_band": false
-      }
+      ]
     },
     {
       "id": 9,
@@ -1294,12 +1234,7 @@
         "single_cell",
         1,
         false
-      ],
-      "widgets_values_named": {
-        "mode": "single_cell",
-        "cell_index": 1,
-        "include_caption_band": false
-      }
+      ]
     },
     {
       "id": 10,
@@ -1394,13 +1329,7 @@
         0,
         0,
         0
-      ],
-      "widgets_values_named": {
-        "mode": "last",
-        "frame_index": 0,
-        "skip": 0,
-        "settle": 0
-      }
+      ]
     },
     {
       "id": 11,
@@ -1485,12 +1414,7 @@
         "hair",
         0.25,
         false
-      ],
-      "widgets_values_named": {
-        "scope": "hair",
-        "confidence": 0.25,
-        "strict": false
-      }
+      ]
     },
     {
       "id": 12,
@@ -1526,8 +1450,7 @@
         }
       ],
       "title": "Inspect selected prompt / negative / size",
-      "widgets_values": [],
-      "widgets_values_named": {}
+      "widgets_values": []
     },
     {
       "id": 13,
@@ -1563,8 +1486,7 @@
         }
       ],
       "title": "Assembler report",
-      "widgets_values": [],
-      "widgets_values_named": {}
+      "widgets_values": []
     },
     {
       "id": 14,
@@ -1638,7 +1560,7 @@
     },
     {
       "id": 16,
-      "type": "Note",
+      "type": "MarkdownNote",
       "pos": [
         36,
         792
@@ -1657,9 +1579,6 @@
       "widgets_values": [
         "Replace each Empty Image placeholder with a generation branch. Connect the selector prompt/negative/width/height into that branch, use Frame Picker when the branch returns multiple candidates, then connect exactly one image into the matching numbered assembler slot. Do not resize the final sheet before extraction."
       ],
-      "widgets_values_named": {
-        "text": "Replace each Empty Image placeholder with a generation branch. Connect the selector prompt/negative/width/height into that branch, use Frame Picker when the branch returns multiple candidates, then connect exactly one image into the matching numbered assembler slot. Do not resize the final sheet before extraction."
-      },
       "color": "#432",
       "bgcolor": "#653"
     }

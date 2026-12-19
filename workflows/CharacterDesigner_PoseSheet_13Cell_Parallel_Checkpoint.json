@@ -341,32 +341,7 @@
         "blurry, extra limbs, bad hands, watermark, text, cropped panels, inconsistent character",
         "",
         "pose_sheet_parallel"
-      ],
-      "widgets_values_named": {
-        "character_description": "consistent original character: same face, hair, body proportions, wardrobe, and style in every panel",
-        "sheet_mode": "pose_sheet",
-        "pose_set": "all_13",
-        "view_set": "front_only",
-        "medium": "photo",
-        "reference_style": "plain_roles",
-        "prompt_style": "model_agnostic",
-        "layout": "grid",
-        "columns": 5,
-        "short_edge": 1536,
-        "aspect": "3:2",
-        "gap": 16,
-        "padding": 24,
-        "captions": true,
-        "background": "neutral",
-        "background_color": "#101014",
-        "fit": "contain",
-        "embed_negative_in_prompt": false,
-        "custom_poses": "",
-        "custom_views": "",
-        "negative_prompt": "blurry, extra limbs, bad hands, watermark, text, cropped panels, inconsistent character",
-        "reference_roles": "",
-        "sheet_name": "pose_sheet_parallel"
-      }
+      ]
     },
     {
       "id": 2,
@@ -474,10 +449,7 @@
       "title": "Choose your checkpoint",
       "widgets_values": [
         "Chroma\\base model\\chroma_v41LowStepRl.safetensors"
-      ],
-      "widgets_values_named": {
-        "ckpt_name": "Chroma\\base model\\chroma_v41LowStepRl.safetensors"
-      }
+      ]
     },
     {
       "id": 3,
@@ -700,10 +672,7 @@
       "title": "2. Assemble 13 cells",
       "widgets_values": [
         true
-      ],
-      "widgets_values_named": {
-        "require_contiguous": true
-      }
+      ]
     },
     {
       "id": 4,
@@ -802,10 +771,7 @@
       "title": "Cell 1 prompt",
       "widgets_values": [
         0
-      ],
-      "widgets_values_named": {
-        "cell_index": 0
-      }
+      ]
     },
     {
       "id": 5,
@@ -854,10 +820,7 @@
       "title": "Cell 1 positive",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 6,
@@ -906,10 +869,7 @@
       "title": "Cell 1 negative",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 7,
@@ -972,12 +932,7 @@
         1024,
         1024,
         1
-      ],
-      "widgets_values_named": {
-        "width": 1024,
-        "height": 1024,
-        "batch_size": 1
-      }
+      ]
     },
     {
       "id": 8,
@@ -1095,16 +1050,7 @@
         "euler",
         "normal",
         1
-      ],
-      "widgets_values_named": {
-        "seed": 730000,
-        "control_after_generate": "randomize",
-        "steps": 8,
-        "cfg": 3.5,
-        "sampler_name": "euler",
-        "scheduler": "normal",
-        "denoise": 1
-      }
+      ]
     },
     {
       "id": 9,
@@ -1225,11 +1171,7 @@
       "widgets_values": [
         true,
         ""
-      ],
-      "widgets_values_named": {
-        "overwrite": true,
-        "sheet_name": ""
-      }
+      ]
     },
     {
       "id": 11,
@@ -1328,10 +1270,7 @@
       "title": "Cell 2 prompt",
       "widgets_values": [
         1
-      ],
-      "widgets_values_named": {
-        "cell_index": 1
-      }
+      ]
     },
     {
       "id": 12,
@@ -1380,10 +1319,7 @@
       "title": "Cell 2 positive",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 13,
@@ -1432,10 +1368,7 @@
       "title": "Cell 2 negative",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 14,
@@ -1498,12 +1431,7 @@
         1024,
         1024,
         1
-      ],
-      "widgets_values_named": {
-        "width": 1024,
-        "height": 1024,
-        "batch_size": 1
-      }
+      ]
     },
     {
       "id": 15,
@@ -1621,16 +1549,7 @@
         "euler",
         "normal",
         1
-      ],
-      "widgets_values_named": {
-        "seed": 730001,
-        "control_after_generate": "randomize",
-        "steps": 8,
-        "cfg": 3.5,
-        "sampler_name": "euler",
-        "scheduler": "normal",
-        "denoise": 1
-      }
+      ]
     },
     {
       "id": 16,
@@ -1751,11 +1670,7 @@
       "widgets_values": [
         true,
         ""
-      ],
-      "widgets_values_named": {
-        "overwrite": true,
-        "sheet_name": ""
-      }
+      ]
     },
     {
       "id": 18,
@@ -1854,10 +1769,7 @@
       "title": "Cell 3 prompt",
       "widgets_values": [
         2
-      ],
-      "widgets_values_named": {
-        "cell_index": 2
-      }
+      ]
     },
     {
       "id": 19,
@@ -1906,10 +1818,7 @@
       "title": "Cell 3 positive",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 20,
@@ -1958,10 +1867,7 @@
       "title": "Cell 3 negative",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 21,
@@ -2024,12 +1930,7 @@
         1024,
         1024,
         1
-      ],
-      "widgets_values_named": {
-        "width": 1024,
-        "height": 1024,
-        "batch_size": 1
-      }
+      ]
     },
     {
       "id": 22,
@@ -2147,16 +2048,7 @@
         "euler",
         "normal",
         1
-      ],
-      "widgets_values_named": {
-        "seed": 730002,
-        "control_after_generate": "randomize",
-        "steps": 8,
-        "cfg": 3.5,
-        "sampler_name": "euler",
-        "scheduler": "normal",
-        "denoise": 1
-      }
+      ]
     },
     {
       "id": 23,
@@ -2277,11 +2169,7 @@
       "widgets_values": [
         true,
         ""
-      ],
-      "widgets_values_named": {
-        "overwrite": true,
-        "sheet_name": ""
-      }
+      ]
     },
     {
       "id": 25,
@@ -2380,10 +2268,7 @@
       "title": "Cell 4 prompt",
       "widgets_values": [
         3
-      ],
-      "widgets_values_named": {
-        "cell_index": 3
-      }
+      ]
     },
     {
       "id": 26,
@@ -2432,10 +2317,7 @@
       "title": "Cell 4 positive",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 27,
@@ -2484,10 +2366,7 @@
       "title": "Cell 4 negative",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 28,
@@ -2550,12 +2429,7 @@
         1024,
         1024,
         1
-      ],
-      "widgets_values_named": {
-        "width": 1024,
-        "height": 1024,
-        "batch_size": 1
-      }
+      ]
     },
     {
       "id": 29,
@@ -2673,16 +2547,7 @@
         "euler",
         "normal",
         1
-      ],
-      "widgets_values_named": {
-        "seed": 730003,
-        "control_after_generate": "randomize",
-        "steps": 8,
-        "cfg": 3.5,
-        "sampler_name": "euler",
-        "scheduler": "normal",
-        "denoise": 1
-      }
+      ]
     },
     {
       "id": 30,
@@ -2803,11 +2668,7 @@
       "widgets_values": [
         true,
         ""
-      ],
-      "widgets_values_named": {
-        "overwrite": true,
-        "sheet_name": ""
-      }
+      ]
     },
     {
       "id": 32,
@@ -2906,10 +2767,7 @@
       "title": "Cell 5 prompt",
       "widgets_values": [
         4
-      ],
-      "widgets_values_named": {
-        "cell_index": 4
-      }
+      ]
     },
     {
       "id": 33,
@@ -2958,10 +2816,7 @@
       "title": "Cell 5 positive",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 34,
@@ -3010,10 +2865,7 @@
       "title": "Cell 5 negative",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 35,
@@ -3076,12 +2928,7 @@
         1024,
         1024,
         1
-      ],
-      "widgets_values_named": {
-        "width": 1024,
-        "height": 1024,
-        "batch_size": 1
-      }
+      ]
     },
     {
       "id": 36,
@@ -3199,16 +3046,7 @@
         "euler",
         "normal",
         1
-      ],
-      "widgets_values_named": {
-        "seed": 730004,
-        "control_after_generate": "randomize",
-        "steps": 8,
-        "cfg": 3.5,
-        "sampler_name": "euler",
-        "scheduler": "normal",
-        "denoise": 1
-      }
+      ]
     },
     {
       "id": 37,
@@ -3329,11 +3167,7 @@
       "widgets_values": [
         true,
         ""
-      ],
-      "widgets_values_named": {
-        "overwrite": true,
-        "sheet_name": ""
-      }
+      ]
     },
     {
       "id": 39,
@@ -3432,10 +3266,7 @@
       "title": "Cell 6 prompt",
       "widgets_values": [
         5
-      ],
-      "widgets_values_named": {
-        "cell_index": 5
-      }
+      ]
     },
     {
       "id": 40,
@@ -3484,10 +3315,7 @@
       "title": "Cell 6 positive",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 41,
@@ -3536,10 +3364,7 @@
       "title": "Cell 6 negative",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 42,
@@ -3602,12 +3427,7 @@
         1024,
         1024,
         1
-      ],
-      "widgets_values_named": {
-        "width": 1024,
-        "height": 1024,
-        "batch_size": 1
-      }
+      ]
     },
     {
       "id": 43,
@@ -3725,16 +3545,7 @@
         "euler",
         "normal",
         1
-      ],
-      "widgets_values_named": {
-        "seed": 730005,
-        "control_after_generate": "randomize",
-        "steps": 8,
-        "cfg": 3.5,
-        "sampler_name": "euler",
-        "scheduler": "normal",
-        "denoise": 1
-      }
+      ]
     },
     {
       "id": 44,
@@ -3855,11 +3666,7 @@
       "widgets_values": [
         true,
         ""
-      ],
-      "widgets_values_named": {
-        "overwrite": true,
-        "sheet_name": ""
-      }
+      ]
     },
     {
       "id": 46,
@@ -3958,10 +3765,7 @@
       "title": "Cell 7 prompt",
       "widgets_values": [
         6
-      ],
-      "widgets_values_named": {
-        "cell_index": 6
-      }
+      ]
     },
     {
       "id": 47,
@@ -4010,10 +3814,7 @@
       "title": "Cell 7 positive",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 48,
@@ -4062,10 +3863,7 @@
       "title": "Cell 7 negative",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 49,
@@ -4128,12 +3926,7 @@
         1024,
         1024,
         1
-      ],
-      "widgets_values_named": {
-        "width": 1024,
-        "height": 1024,
-        "batch_size": 1
-      }
+      ]
     },
     {
       "id": 50,
@@ -4251,16 +4044,7 @@
         "euler",
         "normal",
         1
-      ],
-      "widgets_values_named": {
-        "seed": 730006,
-        "control_after_generate": "randomize",
-        "steps": 8,
-        "cfg": 3.5,
-        "sampler_name": "euler",
-        "scheduler": "normal",
-        "denoise": 1
-      }
+      ]
     },
     {
       "id": 51,
@@ -4381,11 +4165,7 @@
       "widgets_values": [
         true,
         ""
-      ],
-      "widgets_values_named": {
-        "overwrite": true,
-        "sheet_name": ""
-      }
+      ]
     },
     {
       "id": 53,
@@ -4484,10 +4264,7 @@
       "title": "Cell 8 prompt",
       "widgets_values": [
         7
-      ],
-      "widgets_values_named": {
-        "cell_index": 7
-      }
+      ]
     },
     {
       "id": 54,
@@ -4536,10 +4313,7 @@
       "title": "Cell 8 positive",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 55,
@@ -4588,10 +4362,7 @@
       "title": "Cell 8 negative",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 56,
@@ -4654,12 +4425,7 @@
         1024,
         1024,
         1
-      ],
-      "widgets_values_named": {
-        "width": 1024,
-        "height": 1024,
-        "batch_size": 1
-      }
+      ]
     },
     {
       "id": 57,
@@ -4777,16 +4543,7 @@
         "euler",
         "normal",
         1
-      ],
-      "widgets_values_named": {
-        "seed": 730007,
-        "control_after_generate": "randomize",
-        "steps": 8,
-        "cfg": 3.5,
-        "sampler_name": "euler",
-        "scheduler": "normal",
-        "denoise": 1
-      }
+      ]
     },
     {
       "id": 58,
@@ -4907,11 +4664,7 @@
       "widgets_values": [
         true,
         ""
-      ],
-      "widgets_values_named": {
-        "overwrite": true,
-        "sheet_name": ""
-      }
+      ]
     },
     {
       "id": 60,
@@ -5010,10 +4763,7 @@
       "title": "Cell 9 prompt",
       "widgets_values": [
         8
-      ],
-      "widgets_values_named": {
-        "cell_index": 8
-      }
+      ]
     },
     {
       "id": 61,
@@ -5062,10 +4812,7 @@
       "title": "Cell 9 positive",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 62,
@@ -5114,10 +4861,7 @@
       "title": "Cell 9 negative",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 63,
@@ -5180,12 +4924,7 @@
         1024,
         1024,
         1
-      ],
-      "widgets_values_named": {
-        "width": 1024,
-        "height": 1024,
-        "batch_size": 1
-      }
+      ]
     },
     {
       "id": 64,
@@ -5303,16 +5042,7 @@
         "euler",
         "normal",
         1
-      ],
-      "widgets_values_named": {
-        "seed": 730008,
-        "control_after_generate": "randomize",
-        "steps": 8,
-        "cfg": 3.5,
-        "sampler_name": "euler",
-        "scheduler": "normal",
-        "denoise": 1
-      }
+      ]
     },
     {
       "id": 65,
@@ -5433,11 +5163,7 @@
       "widgets_values": [
         true,
         ""
-      ],
-      "widgets_values_named": {
-        "overwrite": true,
-        "sheet_name": ""
-      }
+      ]
     },
     {
       "id": 67,
@@ -5536,10 +5262,7 @@
       "title": "Cell 10 prompt",
       "widgets_values": [
         9
-      ],
-      "widgets_values_named": {
-        "cell_index": 9
-      }
+      ]
     },
     {
       "id": 68,
@@ -5588,10 +5311,7 @@
       "title": "Cell 10 positive",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 69,
@@ -5640,10 +5360,7 @@
       "title": "Cell 10 negative",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 70,
@@ -5706,12 +5423,7 @@
         1024,
         1024,
         1
-      ],
-      "widgets_values_named": {
-        "width": 1024,
-        "height": 1024,
-        "batch_size": 1
-      }
+      ]
     },
     {
       "id": 71,
@@ -5829,16 +5541,7 @@
         "euler",
         "normal",
         1
-      ],
-      "widgets_values_named": {
-        "seed": 730009,
-        "control_after_generate": "randomize",
-        "steps": 8,
-        "cfg": 3.5,
-        "sampler_name": "euler",
-        "scheduler": "normal",
-        "denoise": 1
-      }
+      ]
     },
     {
       "id": 72,
@@ -5959,11 +5662,7 @@
       "widgets_values": [
         true,
         ""
-      ],
-      "widgets_values_named": {
-        "overwrite": true,
-        "sheet_name": ""
-      }
+      ]
     },
     {
       "id": 74,
@@ -6062,10 +5761,7 @@
       "title": "Cell 11 prompt",
       "widgets_values": [
         10
-      ],
-      "widgets_values_named": {
-        "cell_index": 10
-      }
+      ]
     },
     {
       "id": 75,
@@ -6114,10 +5810,7 @@
       "title": "Cell 11 positive",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 76,
@@ -6166,10 +5859,7 @@
       "title": "Cell 11 negative",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 77,
@@ -6232,12 +5922,7 @@
         1024,
         1024,
         1
-      ],
-      "widgets_values_named": {
-        "width": 1024,
-        "height": 1024,
-        "batch_size": 1
-      }
+      ]
     },
     {
       "id": 78,
@@ -6355,16 +6040,7 @@
         "euler",
         "normal",
         1
-      ],
-      "widgets_values_named": {
-        "seed": 730010,
-        "control_after_generate": "randomize",
-        "steps": 8,
-        "cfg": 3.5,
-        "sampler_name": "euler",
-        "scheduler": "normal",
-        "denoise": 1
-      }
+      ]
     },
     {
       "id": 79,
@@ -6485,11 +6161,7 @@
       "widgets_values": [
         true,
         ""
-      ],
-      "widgets_values_named": {
-        "overwrite": true,
-        "sheet_name": ""
-      }
+      ]
     },
     {
       "id": 81,
@@ -6588,10 +6260,7 @@
       "title": "Cell 12 prompt",
       "widgets_values": [
         11
-      ],
-      "widgets_values_named": {
-        "cell_index": 11
-      }
+      ]
     },
     {
       "id": 82,
@@ -6640,10 +6309,7 @@
       "title": "Cell 12 positive",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 83,
@@ -6692,10 +6358,7 @@
       "title": "Cell 12 negative",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 84,
@@ -6758,12 +6421,7 @@
         1024,
         1024,
         1
-      ],
-      "widgets_values_named": {
-        "width": 1024,
-        "height": 1024,
-        "batch_size": 1
-      }
+      ]
     },
     {
       "id": 85,
@@ -6881,16 +6539,7 @@
         "euler",
         "normal",
         1
-      ],
-      "widgets_values_named": {
-        "seed": 730011,
-        "control_after_generate": "randomize",
-        "steps": 8,
-        "cfg": 3.5,
-        "sampler_name": "euler",
-        "scheduler": "normal",
-        "denoise": 1
-      }
+      ]
     },
     {
       "id": 86,
@@ -7011,11 +6660,7 @@
       "widgets_values": [
         true,
         ""
-      ],
-      "widgets_values_named": {
-        "overwrite": true,
-        "sheet_name": ""
-      }
+      ]
     },
     {
       "id": 88,
@@ -7114,10 +6759,7 @@
       "title": "Cell 13 prompt",
       "widgets_values": [
         12
-      ],
-      "widgets_values_named": {
-        "cell_index": 12
-      }
+      ]
     },
     {
       "id": 89,
@@ -7166,10 +6808,7 @@
       "title": "Cell 13 positive",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 90,
@@ -7218,10 +6857,7 @@
       "title": "Cell 13 negative",
       "widgets_values": [
         ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
+      ]
     },
     {
       "id": 91,
@@ -7284,12 +6920,7 @@
         1024,
         1024,
         1
-      ],
-      "widgets_values_named": {
-        "width": 1024,
-        "height": 1024,
-        "batch_size": 1
-      }
+      ]
     },
     {
       "id": 92,
@@ -7407,16 +7038,7 @@
         "euler",
         "normal",
         1
-      ],
-      "widgets_values_named": {
-        "seed": 730012,
-        "control_after_generate": "randomize",
-        "steps": 8,
-        "cfg": 3.5,
-        "sampler_name": "euler",
-        "scheduler": "normal",
-        "denoise": 1
-      }
+      ]
     },
     {
       "id": 93,
@@ -7537,11 +7159,7 @@
       "widgets_values": [
         true,
         ""
-      ],
-      "widgets_values_named": {
-        "overwrite": true,
-        "sheet_name": ""
-      }
+      ]
     },
     {
       "id": 95,
@@ -7702,17 +7320,7 @@
         "plan",
         false,
         ""
-      ],
-      "widgets_values_named": {
-        "layout": "plan",
-        "columns": 0,
-        "short_edge": 0,
-        "aspect": "plan",
-        "captions": "plan",
-        "fit": "plan",
-        "allow_partial": false,
-        "background_color": ""
-      }
+      ]
     },
     {
       "id": 96,
@@ -7818,12 +7426,7 @@
         "all_uniform_batch",
         0,
         false
-      ],
-      "widgets_values_named": {
-        "mode": "all_uniform_batch",
-        "cell_index": 0,
-        "include_caption_band": false
-      }
+      ]
     },
     {
       "id": 97,
@@ -7897,7 +7500,7 @@
     },
     {
       "id": 99,
-      "type": "Note",
+      "type": "MarkdownNote",
       "pos": [
         36,
         1116
@@ -7914,11 +7517,8 @@
       "outputs": [],
       "title": "Workflow notes",
       "widgets_values": [
-        "Parallel 13-pose workflow. Every branch uses its own prompt, negative prompt, exact panel size, seed, sampler, decode, and disk saver. ComfyUI still schedules execution; “parallel” means independent graph branches, not simultaneous GPU work. Change the checkpoint/settings once at the shared loader and per-cell samplers as needed. Saved cells land in output/CharacterDesignerSheets/pose_sheet_parallel for reuse."
+        "Parallel 13-pose workflow. Every branch uses its own prompt, negative prompt, exact panel size, seed, sampler, decode, and disk saver. ComfyUI still schedules execution; \u201cparallel\u201d means independent graph branches, not simultaneous GPU work. Change the checkpoint/settings once at the shared loader and per-cell samplers as needed. Saved cells land in output/CharacterDesignerSheets/pose_sheet_parallel for reuse."
       ],
-      "widgets_values_named": {
-        "text": "Parallel 13-pose workflow. Every branch uses its own prompt, negative prompt, exact panel size, seed, sampler, decode, and disk saver. ComfyUI still schedules execution; “parallel” means independent graph branches, not simultaneous GPU work. Change the checkpoint/settings once at the shared loader and per-cell samplers as needed. Saved cells land in output/CharacterDesignerSheets/pose_sheet_parallel for reuse."
-      },
       "color": "#432",
       "bgcolor": "#653"
     }
