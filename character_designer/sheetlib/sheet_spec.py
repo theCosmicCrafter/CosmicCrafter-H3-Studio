@@ -410,6 +410,13 @@ VIEWS: tuple[SheetOption, ...] = (
         "toward the camera. No head and no face in shot.",
     ),
     SheetOption(
+        "torso",
+        "Torso and waist",
+        "Framed from the shoulders to the hips: chest, waist, torso shape, posture and "
+        "clothing fit all inside the frame, straight on and centered. No head, no face "
+        "and no feet in shot.",
+    ),
+    SheetOption(
         "mouth",
         "Mouth (close up)",
         "Close-up of the mouth and chin only: lips, teeth if they show, and the chin "
@@ -643,9 +650,10 @@ POSES: tuple[SheetOption, ...] = (
     SheetOption(
         "lying",
         "Lying on the back",
-        "Lying on the back flat on the floor, the body in one straight line, arms at the "
-        "sides with the palms up, toes pointed, head resting on the floor and the face "
-        "turned upward.",
+        "Lying flat on the back on the studio surface, photographed squarely from directly "
+        "above, the body vertical in the frame with the head toward the top edge and the "
+        "feet toward the bottom edge, the body in one straight line, arms at the sides "
+        "with the palms up, toes pointed, face looking up into the camera.",
     ),
     SheetOption(
         "walking",
@@ -3178,6 +3186,37 @@ def background_clause(spec: SheetSpec) -> str:
     return option.prompt or _BACKGROUND_BY_KEY["neutral"].prompt
 
 
+def lying_surface_clause(spec: SheetSpec) -> str:
+    """Surface wording for the one pose that physically needs a floor.
+
+    The ordinary backdrop deliberately forbids floors because video models otherwise invent
+    rooms. A lying pose cannot satisfy that instruction, so this clause keeps the seamless
+    sheet look while explicitly allowing the surface the body is lying on.
+    """
+    choice = spec.render.background
+    if choice == "custom":
+        base = spec.render.background_custom.strip().rstrip(".") or "neutral grey"
+    elif choice == "tan":
+        base = f"neutral tan ({TAN_HEX})"
+    elif choice == "white":
+        base = "pure white"
+    elif choice == "grey":
+        base = "mid-grey studio neutral"
+    elif choice == "black":
+        base = "black"
+    elif choice == "green":
+        base = "chroma-key green (#00B140)"
+    elif choice == "blue":
+        base = "chroma-key blue (#0000FF)"
+    else:
+        base = "neutral grey"
+    return (
+        f"a continuous flat seamless {base} studio surface beneath and behind the subject, "
+        "evenly lit with no gradient, no vignette, no hot spot, no visible horizon line, "
+        "no walls, no ceiling, no doors, no windows, no furniture, and no props"
+    )
+
+
 def attributes_hidden_by_all(cells: Iterable[SheetCell]) -> tuple[str, ...]:
     """Attributes NO framing in this run can show - the intersection.
 
@@ -3391,10 +3430,16 @@ def cell_closing_lines(
         )
     if spec.negative_prompt.strip():
         lines.append(f"Do not include: {spec.negative_prompt.strip()}.")
-    lines.append(
-        f"Single person against {background_clause(spec)}, no text, no watermark, no extra people. "
-        f"{light_clause()}"
-    )
+    if cell.pose == "lying":
+        lines.append(
+            f"Single person lying on {lying_surface_clause(spec)}, camera directly overhead, "
+            f"no text, no watermark, no extra people. {light_clause()}"
+        )
+    else:
+        lines.append(
+            f"Single person against {background_clause(spec)}, no text, no watermark, no extra people. "
+            f"{light_clause()}"
+        )
     # Last line before the sampler: restate which reference owns the likeness. Cheap
     # to add and the position that carries the most weight.
     reminder = identity_reminder(spec, cell, refs=refs)

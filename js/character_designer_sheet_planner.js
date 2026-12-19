@@ -24,7 +24,7 @@ const VIEWS = [
   ["face-profile", "Head profile"], ["face-profile-left", "Head left"], ["face-profile-right", "Head right"],
   ["face-three-quarter", "Head ¾"], ["head-back", "Back of head"],
   ["high-angle", "High angle"], ["low-angle", "Low angle"], ["over-shoulder", "Over shoulder"],
-  ["hands", "Hands"], ["eyes", "Eyes"], ["legs", "Legs"], ["mouth", "Mouth"], ["feet", "Feet"],
+  ["hands", "Hands"], ["eyes", "Eyes"], ["legs", "Legs"], ["torso", "Torso"], ["mouth", "Mouth"], ["feet", "Feet"],
   ["breasts", "Breasts"], ["groin", "Groin"], ["butt", "Butt"],
 ].map(([key, label]) => ({ key, label }));
 
@@ -63,6 +63,7 @@ const ASPECTS = ["3:4", "9:16", "2:3", "1:1", "4:3", "3:2", "16:9", "21:9"];
 const COMMON_HIDDEN_WIDGETS = [
   "character_description", "negative_prompt", "reference_roles", "reference_style", "prompt_style",
   "embed_negative_in_prompt", "sheet_name",
+  "batch_width", "batch_height", "batch_seed", "batch_steps", "batch_cfg", "batch_sampler", "batch_scheduler", "batch_seed_mode",
 ];
 const HIDDEN_POSE_WIDGETS = [
   ...COMMON_HIDDEN_WIDGETS,
@@ -189,7 +190,7 @@ function viewIcon(key) {
     "face-profile": [1010, 35, 140, 205],
     "high-angle": [495, 20, 350, 625], "low-angle": [495, 20, 350, 625], "over-shoulder": [55, 625, 350, 625],
     hands: [415, 755, 445, 400], feet: [860, 820, 380, 340],
-    legs: [515, 295, 310, 350], eyes: [105, 105, 260, 165], mouth: [135, 220, 205, 165],
+    legs: [515, 295, 310, 350], torso: [520, 85, 300, 320], eyes: [105, 105, 260, 165], mouth: [135, 220, 205, 165],
     breasts: [520, 105, 300, 205], groin: [540, 230, 260, 175], butt: [95, 790, 260, 235],
   };
   const mirror = key.includes("left") || key === "three-quarter-right";
@@ -366,6 +367,11 @@ function makeSelect(options, current, onChange) {
   select.addEventListener("change", () => onChange(select.value));
   return select;
 }
+function widgetOptions(node, name, fallback) {
+  const values = widget(node, name)?.options?.values;
+  if (Array.isArray(values) && values.length) return values.map(value => [String(value), String(value)]);
+  return fallback;
+}
 function control(labelText, input, wide = false) {
   const wrap = el("div", `cdsp-control${wide ? " cdsp-wide2" : ""}`);
   const label = el("label", "", labelText);
@@ -521,7 +527,15 @@ function makeDetailPanel(node, type, layout, cells) {
     controls.append(control("Reference style", makeSelect([["plain_roles", "Plain roles"], ["h3_tags", "H3 picture tags"], ["none", "None"]], widgetValue(node, "reference_style", "plain_roles"), value => setWidget(node, "reference_style", value)), true));
     controls.append(control("Prompt style", makeSelect([["model_agnostic", "Model agnostic"], ["h3_structured", "H3 structured"]], widgetValue(node, "prompt_style", "model_agnostic"), value => setWidget(node, "prompt_style", value)), true));
     controls.append(checkboxControl("Embed negative in positive", widgetValue(node, "embed_negative_in_prompt", false) === true, value => setWidget(node, "embed_negative_in_prompt", value)), true);
-    body.append(controls, el("div", "cdsp-hint", "Advanced prompt serialization controls. Normally leave negative prompts separate for modern backends."));
+    controls.append(control("Batch width", numberInput(Number(widgetValue(node, "batch_width", 768)) || 768, 256, 4096, 16, value => setWidget(node, "batch_width", value))));
+    controls.append(control("Batch height", numberInput(Number(widgetValue(node, "batch_height", 1024)) || 1024, 256, 4096, 16, value => setWidget(node, "batch_height", value))));
+    controls.append(control("Batch seed", numberInput(Number(widgetValue(node, "batch_seed", 0)) || 0, 0, Number.MAX_SAFE_INTEGER, 1, value => setWidget(node, "batch_seed", value))));
+    controls.append(control("Steps", numberInput(Number(widgetValue(node, "batch_steps", 16)) || 16, 1, 10000, 1, value => setWidget(node, "batch_steps", value))));
+    controls.append(control("CFG", numberInput(Number(widgetValue(node, "batch_cfg", 1)) || 1, 0, 100, 0.1, value => setWidget(node, "batch_cfg", value))));
+    controls.append(control("Sampler", makeSelect(widgetOptions(node, "batch_sampler", [["euler", "euler"]]), widgetValue(node, "batch_sampler", "euler"), value => setWidget(node, "batch_sampler", value))));
+    controls.append(control("Scheduler", makeSelect(widgetOptions(node, "batch_scheduler", [["simple", "simple"]]), widgetValue(node, "batch_scheduler", "simple"), value => setWidget(node, "batch_scheduler", value))));
+    controls.append(control("Seed behavior", makeSelect([["fixed", "Fixed noise · identity continuity"], ["per_cell", "Per-cell noise · more variation"]], widgetValue(node, "batch_seed_mode", "fixed"), value => setWidget(node, "batch_seed_mode", value)), true));
+    body.append(controls, el("div", "cdsp-hint", "Connect MODEL, CLIP, and VAE to run every selected cell as one internal batch. Leave them disconnected for lightweight planning only."));
   }
   wrap.append(tabs, body);
   return wrap;
@@ -613,6 +627,9 @@ function installPlannerUI(node, type) {
     viewSet: widgetValue(node, "view_set", ""), views: widgetValue(node, "custom_views", ""), expressionSet: widgetValue(node, "expression_set", ""),
     expressions: widgetValue(node, "custom_expressions", ""), layout: readLayout(node), view: widgetValue(node, "view", ""),
     referenceStyle: widgetValue(node, "reference_style", ""), promptStyle: widgetValue(node, "prompt_style", ""), sheetName: widgetValue(node, "sheet_name", ""),
+    batchWidth: widgetValue(node, "batch_width", ""), batchHeight: widgetValue(node, "batch_height", ""), batchSeed: widgetValue(node, "batch_seed", ""),
+    batchSteps: widgetValue(node, "batch_steps", ""), batchCfg: widgetValue(node, "batch_cfg", ""), batchSampler: widgetValue(node, "batch_sampler", ""),
+    batchScheduler: widgetValue(node, "batch_scheduler", ""), batchSeedMode: widgetValue(node, "batch_seed_mode", ""),
     tab: node._cdspActiveTab || "layout", width: node.size?.[0] || 0,
   });
   const renderIfNeeded = force => {
