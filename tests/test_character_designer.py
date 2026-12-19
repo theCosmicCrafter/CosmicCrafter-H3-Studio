@@ -180,7 +180,7 @@ class CharacterDesignerPlannerTest(unittest.TestCase):
             character_description="A test character",
             sheet_mode="view_sheet",
             view_set="custom",
-            custom_views="face,chest,groin",
+            custom_views="face,chest,groin,feet,butt",
             negative_prompt="bad anatomy",
         )
         cells = {cell["view"]: cell for cell in json.loads(result[1])["cells"]}
@@ -190,6 +190,16 @@ class CharacterDesignerPlannerTest(unittest.TestCase):
         self.assertIn("unclothed groin", cells["groin"]["prompt"])
         self.assertIn("skin tone and anatomy", cells["groin"]["prompt"])
         self.assertNotIn("body proportions and clothing", cells["groin"]["prompt"])
+        for view in ("chest", "groin", "feet", "butt"):
+            self.assertIn("Final crop constraint:", cells[view]["prompt"])
+            self.assertIn("outside the frame", cells[view]["prompt"])
+            self.assertIn("editorial close-up detail photography", cells[view]["prompt"])
+            self.assertNotIn("editorial portrait photography", cells[view]["prompt"])
+            self.assertNotIn("Single person against", cells[view]["prompt"])
+        self.assertIn("continuous flat seamless", cells["feet"]["prompt"])
+        self.assertNotIn("no floor", cells["feet"]["prompt"])
+        self.assertIn("seen directly from behind", cells["butt"]["prompt"])
+        self.assertIn("front torso are outside the frame", cells["butt"]["prompt"])
         self.assertEqual(cells["face"]["negative_prompt"], "bad anatomy")
         self.assertIn("head", cells["chest"]["negative_prompt"])
         self.assertIn("full body", cells["chest"]["negative_prompt"])

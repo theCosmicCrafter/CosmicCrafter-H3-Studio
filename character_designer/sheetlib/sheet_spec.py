@@ -551,6 +551,20 @@ NO_HEAD_DETAIL_VIEWS: tuple[str, ...] = (
 #: Detail crops that explicitly document unclothed adult anatomy when selected.
 ANATOMY_DETAIL_VIEWS: tuple[str, ...] = ("breasts", "groin", "butt")
 
+#: Positive, spatially explicit crop constraints for detail views. These are placed at the
+#: end of the prompt because the initial identity description often mentions the face; the
+#: final instruction must make clear which body parts are inside the frame and which are outside it.
+DETAIL_CROP_CONSTRAINTS: dict[str, str] = {
+    "hands": "The frame contains only both hands and wrists, raised beside the chest with palms toward the camera; the head, torso, legs and feet are outside the frame.",
+    "legs": "The frame contains only the body from the waist down: hips, both legs, legwear if any and footwear; the head, chest and arms are outside the frame.",
+    "torso": "The frame contains only the torso from the shoulders to the hips; the head, face, hands and feet are outside the frame.",
+    "chest": "The frame contains only the chest and upper torso from the collarbone to the waist; the head, face, hips and hands are outside the frame.",
+    "feet": "The frame contains only both feet and ankles, feet together on the seamless studio floor and pointing toward the camera; the legs above the ankle, torso, head and face are outside the frame.",
+    "breasts": "The frame contains only the unclothed chest and breasts; the head, face, waist and hands are outside the frame.",
+    "groin": "The frame contains only the unclothed groin and upper thighs; the waist, head and face are outside the frame.",
+    "butt": "The frame contains only the unclothed buttocks, lower back and upper thighs, seen directly from behind at hip height; the head, face, chest and front torso are outside the frame.",
+}
+
 #: The framings whose own frame text says the subject is NOT looking at the viewer (a
 #: side view, a back view). Read from :data:`VIEWS` so the two can never drift apart: an
 #: expression that asks for eye contact in one of these is a contradiction, and the model
@@ -3234,8 +3248,13 @@ def background_clause(spec: SheetSpec) -> str:
     return option.prompt or _BACKGROUND_BY_KEY["neutral"].prompt
 
 
+def detail_crop_constraint(view: Any) -> str:
+    """Final positive crop constraint for a detail view, or ``""``."""
+    return DETAIL_CROP_CONSTRAINTS.get(str(view or "").strip().lower(), "")
+
+
 def lying_surface_clause(spec: SheetSpec) -> str:
-    """Surface wording for the one pose that physically needs a floor.
+    """Surface wording for poses or close-ups that physically need a floor.
 
     The ordinary backdrop deliberately forbids floors because video models otherwise invent
     rooms. A lying pose cannot satisfy that instruction, so this clause keeps the seamless
@@ -3263,6 +3282,15 @@ def lying_surface_clause(spec: SheetSpec) -> str:
         "evenly lit with no gradient, no vignette, no hot spot, no visible horizon line, "
         "no walls, no ceiling, no doors, no windows, no furniture, and no props"
     )
+
+
+def background_clause_for_view(spec: SheetSpec, view: Any) -> str:
+    """Backdrop wording that does not contradict the physical needs of the selected crop."""
+    key = str(view or "").strip().lower()
+    preset_backgrounds = {"neutral", "tan", "white", "grey", "black", "green", "blue"}
+    if key == "feet" and spec.render.background in preset_backgrounds:
+        return lying_surface_clause(spec)
+    return background_clause(spec)
 
 
 def attributes_hidden_by_all(cells: Iterable[SheetCell]) -> tuple[str, ...]:
@@ -3475,10 +3503,16 @@ def cell_closing_lines(
         lines.append(identity_line_for_view(cell.view))
     if spec.negative_prompt.strip():
         lines.append(f"Do not include: {spec.negative_prompt.strip()}.")
+    detail_view = str(cell.view or "").strip().lower() in NO_HEAD_DETAIL_VIEWS
     if cell.pose == "lying":
         lines.append(
             f"Single person lying on {lying_surface_clause(spec)}, camera directly overhead, "
             f"no text, no watermark, no extra people. {light_clause_for_view(cell.view)}"
+        )
+    elif detail_view:
+        lines.append(
+            f"Tight detail crop against {background_clause_for_view(spec, cell.view)}, no text, no watermark, no extra people. "
+            f"{light_clause_for_view(cell.view)}"
         )
     else:
         lines.append(
@@ -3490,6 +3524,9 @@ def cell_closing_lines(
     reminder = identity_reminder(spec, cell, refs=refs)
     if reminder:
         lines.append(reminder)
+    constraint = detail_crop_constraint(cell.view)
+    if constraint:
+        lines.append(f"Final crop constraint: {constraint}")
     return lines
 
 
@@ -3506,6 +3543,14 @@ def medium_clause(spec: SheetSpec) -> str:
     return str(spec.render.image_medium or "").strip()
 
 
+def medium_clause_for_view(spec: SheetSpec, view: Any) -> str:
+    """Medium wording adjusted so faceless detail crops are not described as portraits."""
+    medium = medium_clause(spec)
+    if str(view or "").strip().lower() in NO_HEAD_DETAIL_VIEWS:
+        medium = medium.replace("editorial portrait photography", "editorial close-up detail photography")
+    return medium
+
+
 def build_cell_prompt(spec: SheetSpec, cell: SheetCell, *, refs: list[SheetRef] | None = None) -> str:
     """Full prompt for one sheet cell.
 
@@ -3516,9 +3561,16 @@ def build_cell_prompt(spec: SheetSpec, cell: SheetCell, *, refs: list[SheetRef] 
     cell receives (see :func:`cell_references`).
     """
     lines: list[str] = []
+    detail_view = str(cell.view or "").strip().lower() in NO_HEAD_DETAIL_VIEWS
     if spec.global_prompt.strip():
-        lines.append(spec.global_prompt.strip())
-    medium = medium_clause(spec)
+        global_prompt = spec.global_prompt.strip()
+        if detail_view:
+            global_prompt = (
+                "Character continuity reference - apply only the traits visible in this detail "
+                f"crop and do not use it to add a head or face: {global_prompt}"
+            )
+        lines.append(global_prompt)
+    medium = medium_clause_for_view(spec, cell.view)
     if medium:
         lines.append(medium)
 
@@ -3748,6 +3800,10 @@ __all__ = [
     "NO_FACE_FRAMINGS",
     "NO_HEAD_DETAIL_VIEWS",
     "ANATOMY_DETAIL_VIEWS",
+    "DETAIL_CROP_CONSTRAINTS",
+    "detail_crop_constraint",
+    "background_clause_for_view",
+    "medium_clause_for_view",
     "light_clause_for_view",
     "identity_line_for_view",
     "VIEW_VARIANTS",

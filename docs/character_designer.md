@@ -131,7 +131,7 @@ Every planner outputs:
 | `cells_json` | Feed one or more **Cell Prompt Selector** nodes for exact per-cell prompts. |
 | `layout_json` | Feed **Sheet Composer** to preserve the planned layout. |
 | `cell_count`, `rows`, `columns` | Graph inspection/control metadata. |
-| `negative_prompt` | Feed the backend's negative-conditioning input. Positive prompts keep negative text out by default; enable `embed_negative_in_prompt` only for backends with no negative-conditioning input. Detail cells carry crop-aware per-cell negatives inside `cells_json`: no-head crops reject face/head/full-body framing, while the explicitly selected anatomy crops also reject clothing so those cards do not contradict themselves. |
+| `negative_prompt` | Feed the backend's negative-conditioning input. Positive prompts keep negative text out by default; enable `embed_negative_in_prompt` only for backends with no negative-conditioning input. Detail cells carry crop-aware per-cell negatives inside `cells_json`: no-head crops reject face/head/full-body framing, while the explicitly selected anatomy crops also reject clothing so those cards do not contradict themselves. Detail prompts also end with positive spatial crop constraints (for example, feet-only or rear-buttocks-only framing) so portrait-oriented identity wording cannot pull a face back into those cells. |
 | `sheet_width`, `sheet_height` | Feed exact one-pass latent dimensions. For per-cell branches, use each selector's own `width` and `height` instead. |
 
 ### One-pass pattern
