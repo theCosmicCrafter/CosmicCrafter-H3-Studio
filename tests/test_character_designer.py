@@ -59,6 +59,9 @@ def install_comfy_stub():
         Combo = type("Combo", (IOType,), {})
         Image = type("Image", (IOType,), {})
         Mask = type("Mask", (IOType,), {})
+        Model = type("Model", (IOType,), {})
+        Clip = type("Clip", (IOType,), {})
+        Vae = type("Vae", (IOType,), {})
 
     IO.NodeOutput = NodeOutput
     IO.Schema = Schema
@@ -99,6 +102,19 @@ sheet_nodes = load_sheet_nodes()
 
 
 class CharacterDesignerPlannerTest(unittest.TestCase):
+    def test_planner_without_model_connections_stays_lightweight(self):
+        result = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(character_description="A test character")
+        self.assertEqual(len(result), 12)
+        self.assertEqual(tuple(result[9].shape), (1, 64, 64, 3))
+        self.assertEqual(tuple(result[10].shape), (1, 64, 64, 3))
+        report = json.loads(result[11])
+        self.assertFalse(report["batch_render"])
+        self.assertEqual(report["reason"], "model_clip_vae_not_connected")
+
+    def test_planner_rejects_partial_batch_model_connections(self):
+        with self.assertRaisesRegex(ValueError, "missing: clip, vae"):
+            sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(character_description="A test character", model=object())
+
     def test_default_pose_sheet_is_the_13_pose_sheet(self):
         result = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(
             character_description="A silver-haired test character"
@@ -139,7 +155,7 @@ class CharacterDesignerPlannerTest(unittest.TestCase):
                 custom_views="front,breasts,groin,butt,face",
             )
 
-    def test_all_27_explicit_views_are_valid_sheet_cells(self):
+    def test_all_28_explicit_views_are_valid_sheet_cells(self):
         all_views = ",".join(sheet_nodes.VIEW_KEYS)
         result = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(
             character_description="A test character",
@@ -147,15 +163,29 @@ class CharacterDesignerPlannerTest(unittest.TestCase):
             view_set="custom",
             custom_views=all_views,
         )
-        self.assertEqual(result[3], 27)
+        self.assertEqual(result[3], 28)
         cells = json.loads(result[1])["cells"]
-        self.assertEqual(len(cells), 27)
-        self.assertEqual(len({cell["view"] for cell in cells}), 27)
+        self.assertEqual(len(cells), 28)
+        self.assertEqual(len({cell["view"] for cell in cells}), 28)
+        self.assertIn("torso", {cell["view"] for cell in cells})
 
-        kwargs = {f"cell_{index:02d}": torch.zeros(1, 8, 8, 3) for index in range(1, 28)}
+        kwargs = {f"cell_{index:02d}": torch.zeros(1, 8, 8, 3) for index in range(1, 29)}
         assembled = sheet_nodes.CharacterDesignerCellImageAssembler.execute(**kwargs)
-        self.assertEqual(assembled[1], 27)
-        self.assertEqual(tuple(assembled[0].shape), (27, 8, 8, 3))
+        self.assertEqual(assembled[1], 28)
+        self.assertEqual(tuple(assembled[0].shape), (28, 8, 8, 3))
+
+    def test_lying_pose_prompt_uses_coherent_overhead_surface(self):
+        result = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(
+            character_description="A test character",
+            sheet_mode="pose_sheet",
+            pose_set="custom",
+            custom_poses="lying",
+        )
+        prompt = json.loads(result[1])["cells"][0]["prompt"]
+        self.assertIn("photographed squarely from directly above", prompt)
+        self.assertIn("continuous flat seamless", prompt)
+        self.assertIn("camera directly overhead", prompt)
+        self.assertNotIn("no floor", prompt)
 
     def test_13_pose_by_4_view_matrix_is_valid(self):
         result = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(

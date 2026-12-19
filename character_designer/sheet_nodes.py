@@ -3,7 +3,8 @@
 The prompt vocabulary and layout engine are vendored from the GPL-3.0
 5tar5ystem MMH3 Character Sheet Builder (see sheetlib/NOTICE-5TAR5YSTEM.txt).
 These nodes expose that vocabulary as small model-agnostic planning utilities:
-nothing here samples H3 or any other diffusion model.
+the planners stay lightweight unless optional MODEL/CLIP/VAE inputs are connected;
+when all three are present they can batch-render the selected cells internally.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ import json
 import math
 import os
 import re
+import time
 from typing import Any
 
 import numpy as np
@@ -387,6 +389,157 @@ def _layout_inputs(default_layout: str, default_columns: int) -> list[Any]:
     ]
 
 
+def _sampler_options(kind: str) -> list[str]:
+    fallback_samplers = ["euler", "euler_ancestral", "heun", "heunpp2", "dpm_2", "dpm_2_ancestral", "lms", "dpm_fast", "dpm_adaptive", "dpmpp_2s_ancestral", "dpmpp_sde", "dpmpp_2m", "dpmpp_2m_sde", "dpmpp_3m_sde", "ddim", "uni_pc", "uni_pc_bh2"]
+    fallback_schedulers = ["simple", "normal", "karras", "exponential", "sgm_uniform", "ddim_uniform", "beta", "linear_quadratic", "kl_optimal"]
+    try:
+        import comfy.samplers  # ComfyUI runtime; unavailable in the pure CPU test stub.
+        values = list(comfy.samplers.KSampler.SAMPLERS if kind == "sampler" else comfy.samplers.KSampler.SCHEDULERS)
+        return values or (fallback_samplers if kind == "sampler" else fallback_schedulers)
+    except Exception:
+        return fallback_samplers if kind == "sampler" else fallback_schedulers
+
+
+def _batch_generation_inputs() -> list[Any]:
+    return [
+        io.Model.Input("model", optional=True, tooltip="Optional diffusion model. When model, clip, and vae are all connected, the planner batch-renders every selected cell internally."),
+        io.Clip.Input("clip", optional=True, tooltip="Optional text encoder used by internal batch rendering."),
+        io.Vae.Input("vae", optional=True, tooltip="Optional VAE used by internal batch rendering."),
+        io.Int.Input("batch_width", default=768, min=256, max=4096, step=16, optional=True, tooltip="Pixel width used for every internally rendered cell. The composer fits it into the planned sheet cell."),
+        io.Int.Input("batch_height", default=1024, min=256, max=4096, step=16, optional=True, tooltip="Pixel height used for every internally rendered cell."),
+        io.Int.Input("batch_seed", default=0, min=0, max=0xffffffffffffffff, optional=True, tooltip="Base seed. Fixed mode reuses it for cross-cell identity consistency; per-cell mode increments it by cell index."),
+        io.Int.Input("batch_steps", default=16, min=1, max=10000, step=1, optional=True),
+        io.Float.Input("batch_cfg", default=1.0, min=0.0, max=100.0, step=0.1, round=0.01, optional=True),
+        io.Combo.Input("batch_sampler", options=_sampler_options("sampler"), default="euler", optional=True),
+        io.Combo.Input("batch_scheduler", options=_sampler_options("scheduler"), default="simple", optional=True),
+        io.Combo.Input("batch_seed_mode", options=["fixed", "per_cell"], default="fixed", optional=True, tooltip="fixed reuses identical noise for identity continuity; per_cell increments the seed for more variation."),
+    ]
+
+
+def _batch_generation_outputs() -> list[Any]:
+    return [
+        io.Image.Output("sheet_image", display_name="sheet_image"),
+        io.Image.Output("cell_images", display_name="cell_images"),
+        io.String.Output("batch_report_json", display_name="batch_report_json"),
+    ]
+
+
+def _encode_clip_text(clip: Any, text: str) -> Any:
+    tokens = clip.tokenize(str(text or ""))
+    return clip.encode_from_tokens_scheduled(tokens)
+
+
+def _latent_compression(model: Any) -> int:
+    try:
+        latent_format = model.get_model_object("latent_format")
+        return max(1, int(getattr(latent_format, "spacial_downscale_ratio", 8) or 8))
+    except Exception:
+        return 8
+
+
+def _decode_sampled_latent(vae: Any, samples: Any) -> torch.Tensor:
+    latent = samples["samples"] if isinstance(samples, dict) else samples
+    if getattr(latent, "is_nested", False):
+        latent = latent.unbind()[0]
+    images = vae.decode(latent)
+    if len(images.shape) == 5:
+        images = images.reshape(-1, images.shape[-3], images.shape[-2], images.shape[-1])
+    return images
+
+
+def _render_cells_internally(model: Any, clip: Any, vae: Any, cells: list[dict[str, Any]], negative_prompt: str, width: int, height: int, seed: int, steps: int, cfg: float, sampler_name: str, scheduler: str, seed_mode: str) -> tuple[torch.Tensor, dict[str, Any]]:
+    if not cells:
+        raise ValueError("The sheet plan contains no cells to batch-render")
+    import comfy.model_management
+    import comfy.sample
+    import comfy.utils
+    import latent_preview
+
+    compression = _latent_compression(model)
+    render_width = max(compression, int(round(int(width) / compression)) * compression)
+    render_height = max(compression, int(round(int(height) / compression)) * compression)
+    negative = _encode_clip_text(clip, negative_prompt)
+    frames: list[torch.Tensor] = []
+    started = time.time()
+    for index, cell in enumerate(cells):
+        comfy.model_management.throw_exception_if_processing_interrupted()
+        prompt = str(cell.get("prompt") or "")
+        positive = _encode_clip_text(clip, prompt)
+        latent_image = torch.zeros((1, 4, render_height // compression, render_width // compression), dtype=torch.float32)
+        latent_image = comfy.sample.fix_empty_latent_channels(model, latent_image)
+        cell_seed = (int(seed) + (index if seed_mode == "per_cell" else 0)) & 0xffffffffffffffff
+        noise = comfy.sample.prepare_noise(latent_image, cell_seed, None)
+        callback = latent_preview.prepare_callback(model, int(steps))
+        disable_pbar = not comfy.utils.PROGRESS_BAR_ENABLED
+        samples = comfy.sample.sample(
+            model,
+            noise,
+            int(steps),
+            float(cfg),
+            str(sampler_name),
+            str(scheduler),
+            positive,
+            negative,
+            latent_image,
+            denoise=1.0,
+            disable_noise=False,
+            start_step=None,
+            last_step=None,
+            force_full_denoise=False,
+            noise_mask=None,
+            callback=callback,
+            disable_pbar=disable_pbar,
+            seed=cell_seed,
+        )
+        image = _decode_sampled_latent(vae, {"samples": samples})[:1].detach().to(device="cpu", dtype=torch.float32).clone()
+        frames.append(image)
+        del positive, latent_image, noise, samples
+    batch = torch.cat(frames, dim=0)
+    report = {
+        "schema": SCHEMA,
+        "batch_render": True,
+        "cell_count": len(frames),
+        "requested_width": int(width),
+        "requested_height": int(height),
+        "render_width": render_width,
+        "render_height": render_height,
+        "latent_compression": compression,
+        "seed": int(seed),
+        "seed_mode": str(seed_mode),
+        "steps": int(steps),
+        "cfg": float(cfg),
+        "sampler": str(sampler_name),
+        "scheduler": str(scheduler),
+        "elapsed_seconds": round(time.time() - started, 3),
+    }
+    return batch, report
+
+
+def _planner_batch_tail(plan_output: io.NodeOutput, model: Any, clip: Any, vae: Any, width: int, height: int, seed: int, steps: int, cfg: float, sampler_name: str, scheduler: str, seed_mode: str) -> tuple[Any, Any, str]:
+    connected = [model is not None, clip is not None, vae is not None]
+    if not any(connected):
+        placeholder = torch.zeros((1, 64, 64, 3), dtype=torch.float32)
+        report = {"schema": SCHEMA, "batch_render": False, "reason": "model_clip_vae_not_connected"}
+        return placeholder, placeholder.clone(), json.dumps(report, sort_keys=True, separators=(",", ":"))
+    if not all(connected):
+        missing = [name for name, present in zip(("model", "clip", "vae"), connected) if not present]
+        raise ValueError(f"Internal batch rendering requires model, clip, and vae together; missing: {', '.join(missing)}")
+    cells_json = str(plan_output[1])
+    layout_json = str(plan_output[2])
+    negative_prompt = str(plan_output[6] or "")
+    cells = _parse_sheet_cells(cells_json)
+    batch, report = _render_cells_internally(model, clip, vae, cells, negative_prompt, width, height, seed, steps, cfg, sampler_name, scheduler, seed_mode)
+    composed = CharacterDesignerSheetComposer.execute(batch, cells_json=cells_json, layout_json=layout_json, allow_partial=False)
+    report["sheet_width"] = int(composed[3])
+    report["sheet_height"] = int(composed[4])
+    return composed[0], batch, json.dumps(report, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+def _finish_planner_output(plan_output: io.NodeOutput, model: Any, clip: Any, vae: Any, width: int, height: int, seed: int, steps: int, cfg: float, sampler_name: str, scheduler: str, seed_mode: str) -> io.NodeOutput:
+    sheet_image, cell_images, report_json = _planner_batch_tail(plan_output, model, clip, vae, width, height, seed, steps, cfg, sampler_name, scheduler, seed_mode)
+    return io.NodeOutput(*plan_output, sheet_image, cell_images, report_json)
+
+
 class CharacterDesignerPoseSheetPlanner(io.ComfyNode):
     @classmethod
     def define_schema(cls):
@@ -394,7 +547,7 @@ class CharacterDesignerPoseSheetPlanner(io.ComfyNode):
             node_id="CharacterDesignerPoseSheetPlanner",
             display_name="Character Designer | Pose Sheet Planner",
             category="Character Designer/Sheets",
-            description="Plan a modular pose/view character sheet. Outputs a one-pass sheet prompt plus per-cell prompts for parallel or sequential rendering; no model is sampled here.",
+            description="Plan a modular pose/view character sheet. With no diffusion inputs it emits prompts and layout only; with MODEL, CLIP, and VAE connected it internally batch-renders exactly the selected cells and returns the composed sheet.",
             search_aliases=["Character Designer", "character sheet", "pose sheet", "13 poses", "turnaround", "model agnostic"],
             inputs=[
                 io.String.Input("character_description", multiline=True, default="", tooltip="Identity, body, wardrobe, style, and continuity description shared by every cell."),
@@ -412,6 +565,7 @@ class CharacterDesignerPoseSheetPlanner(io.ComfyNode):
                 *_layout_inputs("grid", 5),
                 io.Boolean.Input("embed_negative_in_prompt", default=False, label_on="embed in positive", label_off="separate negative", tooltip="Off is the backend-standard path: negative_prompt is emitted separately. On also embeds it in positive prompt text for backends with no negative conditioning input."),
                 io.String.Input("sheet_name", default="pose_sheet", optional=True, tooltip="Stable folder/manifest name used by Cell Image Saver and Saved Cell Batch Loader. Change it when multiple characters or independent sheets coexist."),
+                *_batch_generation_inputs(),
             ],
             outputs=[
                 io.String.Output("sheet_prompt", display_name="sheet_prompt"),
@@ -423,11 +577,12 @@ class CharacterDesignerPoseSheetPlanner(io.ComfyNode):
                 io.String.Output("negative_prompt", display_name="negative_prompt"),
                 io.Int.Output("sheet_width", display_name="sheet_width"),
                 io.Int.Output("sheet_height", display_name="sheet_height"),
+                *_batch_generation_outputs(),
             ],
         )
 
     @classmethod
-    def execute(cls, character_description="", sheet_name="pose_sheet", sheet_mode="pose_sheet", pose_set="all_13", custom_poses="", view_set="front_only", custom_views="", medium="photo", negative_prompt="", embed_negative_in_prompt=False, reference_roles="", reference_style="plain_roles", prompt_style="model_agnostic", pose_guidance=None, layout="grid", columns=5, short_edge=1536, aspect="3:2", gap=16, padding=24, captions=True, background="neutral", background_color="#101014", fit="contain") -> io.NodeOutput:
+    def execute(cls, character_description="", sheet_name="pose_sheet", sheet_mode="pose_sheet", pose_set="all_13", custom_poses="", view_set="front_only", custom_views="", medium="photo", negative_prompt="", embed_negative_in_prompt=False, reference_roles="", reference_style="plain_roles", prompt_style="model_agnostic", pose_guidance=None, layout="grid", columns=5, short_edge=1536, aspect="3:2", gap=16, padding=24, captions=True, background="neutral", background_color="#101014", fit="contain", model=None, clip=None, vae=None, batch_width=768, batch_height=1024, batch_seed=0, batch_steps=16, batch_cfg=1.0, batch_sampler="euler", batch_scheduler="simple", batch_seed_mode="fixed") -> io.NodeOutput:
         pose_keys = _choose_keys(pose_set, POSE_SETS, custom_poses, set(POSE_KEYS), "pose keys")
         view_presets = {
             "front_only": ["front"],
@@ -437,7 +592,7 @@ class CharacterDesignerPoseSheetPlanner(io.ComfyNode):
             "custom": [],
         }
         view_keys = _choose_keys(view_set, view_presets, custom_views, set(VIEW_KEYS), "view keys")
-        return _plan_execute(
+        planned = _plan_execute(
             sheet_type="pose_sheet", mode=sheet_mode, name=str(sheet_name or "pose_sheet"), character_description=character_description,
             negative_prompt=negative_prompt, medium=medium, reference_roles=reference_roles, reference_style=reference_style,
             pose_guidance=pose_guidance or "", pose_keys=pose_keys, view_keys=view_keys, expression_keys=["neutral"],
@@ -445,6 +600,7 @@ class CharacterDesignerPoseSheetPlanner(io.ComfyNode):
             captions=captions, background=background, background_color=background_color, fit=fit,
             prompt_style=prompt_style, embed_negative_in_prompt=embed_negative_in_prompt,
         )
+        return _finish_planner_output(planned, model, clip, vae, batch_width, batch_height, batch_seed, batch_steps, batch_cfg, batch_sampler, batch_scheduler, batch_seed_mode)
 
 
 class CharacterDesignerExpressionSheetPlanner(io.ComfyNode):
@@ -454,7 +610,7 @@ class CharacterDesignerExpressionSheetPlanner(io.ComfyNode):
             node_id="CharacterDesignerExpressionSheetPlanner",
             display_name="Character Designer | Expression Sheet Planner",
             category="Character Designer/Sheets",
-            description="Plan a separate expression/emotion sheet. It can run beside or after the pose sheet because it owns no monolithic generation state.",
+            description="Plan a separate expression/emotion sheet. It stays lightweight without diffusion inputs, or internally batch-renders the selected expressions when MODEL, CLIP, and VAE are connected.",
             search_aliases=["Character Designer", "expression sheet", "emotion shots", "face sheet", "model agnostic"],
             inputs=[
                 io.String.Input("character_description", multiline=True, default=""),
@@ -470,6 +626,7 @@ class CharacterDesignerExpressionSheetPlanner(io.ComfyNode):
                 *_layout_inputs("grid", 3),
                 io.Boolean.Input("embed_negative_in_prompt", default=False, label_on="embed in positive", label_off="separate negative", tooltip="Off is the backend-standard path: negative_prompt is emitted separately. On also embeds it in positive prompt text for backends with no negative conditioning input."),
                 io.String.Input("sheet_name", default="expression_sheet", optional=True, tooltip="Stable folder/manifest name used by Cell Image Saver and Saved Cell Batch Loader. Change it when multiple characters or independent sheets coexist."),
+                *_batch_generation_inputs(),
             ],
             outputs=[
                 io.String.Output("sheet_prompt", display_name="sheet_prompt"),
@@ -481,15 +638,16 @@ class CharacterDesignerExpressionSheetPlanner(io.ComfyNode):
                 io.String.Output("negative_prompt", display_name="negative_prompt"),
                 io.Int.Output("sheet_width", display_name="sheet_width"),
                 io.Int.Output("sheet_height", display_name="sheet_height"),
+                *_batch_generation_outputs(),
             ],
         )
 
     @classmethod
-    def execute(cls, character_description="", sheet_name="expression_sheet", expression_set="basic_6", custom_expressions="", view="face", medium="photo", negative_prompt="", embed_negative_in_prompt=False, reference_roles="", reference_style="plain_roles", prompt_style="model_agnostic", pose_guidance=None, layout="grid", columns=3, short_edge=1536, aspect="3:2", gap=16, padding=24, captions=True, background="neutral", background_color="#101014", fit="contain") -> io.NodeOutput:
+    def execute(cls, character_description="", sheet_name="expression_sheet", expression_set="basic_6", custom_expressions="", view="face", medium="photo", negative_prompt="", embed_negative_in_prompt=False, reference_roles="", reference_style="plain_roles", prompt_style="model_agnostic", pose_guidance=None, layout="grid", columns=3, short_edge=1536, aspect="3:2", gap=16, padding=24, captions=True, background="neutral", background_color="#101014", fit="contain", model=None, clip=None, vae=None, batch_width=768, batch_height=1024, batch_seed=0, batch_steps=16, batch_cfg=1.0, batch_sampler="euler", batch_scheduler="simple", batch_seed_mode="fixed") -> io.NodeOutput:
         expression_keys = _choose_keys(expression_set, EXPRESSION_SETS, custom_expressions, set(EXPRESSION_KEYS), "expression keys")
         if view not in VIEW_KEYS:
             raise ValueError(f"Unknown expression-sheet view: {view}")
-        return _plan_execute(
+        planned = _plan_execute(
             sheet_type="expression_sheet", mode="expression_sheet", name=str(sheet_name or "expression_sheet"), character_description=character_description,
             negative_prompt=negative_prompt, medium=medium, reference_roles=reference_roles, reference_style=reference_style,
             pose_guidance=pose_guidance or "", pose_keys=["neutral"], view_keys=[view], expression_keys=expression_keys,
@@ -497,6 +655,7 @@ class CharacterDesignerExpressionSheetPlanner(io.ComfyNode):
             captions=captions, background=background, background_color=background_color, fit=fit,
             prompt_style=prompt_style, embed_negative_in_prompt=embed_negative_in_prompt,
         )
+        return _finish_planner_output(planned, model, clip, vae, batch_width, batch_height, batch_seed, batch_steps, batch_cfg, batch_sampler, batch_scheduler, batch_seed_mode)
 
 
 def _parse_sheet_document(cells_json: Any) -> dict[str, Any]:

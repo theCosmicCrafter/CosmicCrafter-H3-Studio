@@ -1,8 +1,8 @@
 # Character Designer
 
-Character Designer is the character-focused section of CosmicCrafter H3 Studio. Despite living in the H3 Studio pack, the sheet planner/composer nodes are **model-agnostic**: they do not load or sample MiniMax H3, Flux, SDXL, Krea, Anima, or any other diffusion model. They produce prompts, cell plans, control data, and finished composite images that can be wired into whichever generation backend the user prefers.
+Character Designer is the character-focused section of CosmicCrafter H3 Studio. Despite living in the H3 Studio pack, the sheet planner/composer nodes are **model-agnostic and backend-independent**. With no MODEL/CLIP/VAE connected, the planners are lightweight planning nodes: they produce prompts, cell plans, control data, layout JSON, and finished composite images that can be wired into whichever generation backend the user prefers. When all three optional diffusion inputs are connected, the same planner node can instead render its selected cells internally in one concise batch and output the finished sheet directly.
 
-The suite deliberately avoids the monolithic character-sheet pattern. Pose sheets, expression sheets, frame selection, privacy preprocessing, 3D pose control, and final compositing are separate nodes so they can run in parallel branches or sequential graph sections.
+The suite still avoids forcing a monolithic character-sheet pattern. Integrated batch rendering is optional; pose sheets, expression sheets, frame selection, privacy preprocessing, 3D pose control, disk-backed rendering, and final compositing remain modular nodes so advanced graphs can run parallel branches, sequential passes, retries, custom seeds, or backend-specific controls.
 
 ## Node groups
 
@@ -14,8 +14,8 @@ The suite deliberately avoids the monolithic character-sheet pattern. Pose sheet
 | **Character Designer \| Keypoint Formatter** | Formats exact projected keypoints as JSON or `POSE_KEYPOINT` for pose-control ecosystems. |
 | **Character Designer \| Region Composer** | Builds color-region layout/control images from object masks for regional prompting or region-aware backends. |
 | **Character Designer \| Control Pack Info** | Reports dimensions, pass availability, object order, people count, and recommended control use. |
-| **Character Designer \| Pose Sheet Planner** | Plans pose/view sheets. Default `pose_sheet + all_13 + front_only` produces all 13 supported poses as separate cells. `view_sheet` and `pose_view_matrix` are also available. |
-| **Character Designer \| Expression Sheet Planner** | Plans emotion sheets independently of pose sheets. Presets cover 6 basic, 12 extended, or all 22 expressions. |
+| **Character Designer \| Pose Sheet Planner** | Plans pose/view sheets and can optionally batch-render them internally when MODEL/CLIP/VAE are connected. Default `pose_sheet + all_13 + front_only` produces all 13 supported poses as separate cells. `view_sheet` and `pose_view_matrix` are also available. |
+| **Character Designer \| Expression Sheet Planner** | Plans emotion sheets independently of pose sheets, with the same optional internal batch mode. Presets cover 6 basic, 12 extended, or all 22 expressions. |
 | **Character Designer \| Cell Prompt Selector** | Selects one cell prompt from a planner so multiple generation branches can render cells in parallel or sequence. Also exposes that cell's planned width/height and the sheet negative prompt. |
 | **Character Designer \| Cell Image Assembler** | Collects one-frame outputs from numbered cell slots into one correctly ordered IMAGE batch for the composer. |
 | **Character Designer \| Sheet Composer** | Composites one generated image per cell into a captionable character sheet. |
@@ -33,7 +33,8 @@ The suite deliberately avoids the monolithic character-sheet pattern. Pose sheet
   ├─ prompt_hint ───────────> Pose Sheet Planner pose_guidance (optional)
   └─ control_pack ──────────> Control Pack Expander -> control planes/masks/keypoints
 
-Pose Sheet Planner ─────┐
+Pose Sheet Planner ─────┬─ no model inputs: prompt/layout planning only
+                        ├─ optional MODEL+CLIP+VAE -> internal per-cell batch -> finished sheet_image
                         ├─ sheet_prompt -> one-pass generation -> Sheet Composer
 Expression Planner ─────┘
        └─ cells_json -> Cell Prompt Selector(s) -> independent generation branches
@@ -52,10 +53,10 @@ The interface provides:
 - pose-sheet mode tabs for poses, views, and matrices;
 - preset dropdowns plus manual custom selection;
 - live selected-cell counts, including matrix cross-products;
-- Layout, Style, Prompts, and Settings tabs that expose the canonical text, negative-prompt, reference, sheet-name, layout, dimension, caption, backdrop, composer-color, fit, and prompt-serialization controls without showing duplicate raw widgets;
+- Layout, Style, Prompts, and Settings tabs that expose the canonical text, negative-prompt, reference, sheet-name, layout, dimension, caption, backdrop, composer-color, fit, prompt-serialization, and internal-batch controls without showing duplicate raw widgets;
 - an exact-geometry layout preview derived from the same rows, columns, padding, gaps, captions, and aspect calculations used by the backend compositor, with mannequin artwork as a visual guide.
 
-Selecting a preset stores that preset in the canonical widget. Changing any card stores an ordered comma-separated custom list in the corresponding custom-key widget. Wide nodes use the full-width planner layout; narrow nodes use one scrollable column. A plan larger than the backend's 64-cell cap is called out in the footer rather than silently truncated.
+Selecting a preset stores that preset in the canonical widget. Changing any card stores an ordered comma-separated custom list in the corresponding custom-key widget. Wide nodes use the full-width planner layout; narrow nodes use one scrollable column. A plan larger than the backend's 64-cell cap is called out in the footer rather than silently truncated. Batch width, height, base seed, steps, CFG, sampler, scheduler, and fixed/per-cell seed behavior are exposed in Settings. The batch widgets append after the original planner widgets so old positional serialized workflows remain compatible.
 
 ## Pose-sheet modes
 
@@ -71,7 +72,7 @@ Available pose keys:
 
 `neutral`, `a-pose`, `t-pose`, `sitting`, `kneeling`, `crouching`, `lying`, `walking`, `contrapposto`, `hands-on-hips`, `arms-crossed`, `reach-camera`, `hair-touch`
 
-Useful view presets include `front_only`, `core_4_views`, `classic_13_views`, `all_safe_views`, and `custom`. Custom lists accept comma- or newline-separated keys.
+Useful view presets include `front_only`, `core_4_views`, `classic_13_views`, `all_safe_views`, and `custom`. Custom lists accept comma- or newline-separated keys. Detail/body-part keys include `hands`, `eyes`, `legs`, `torso`, `mouth`, `feet`, `breasts`, `groin`, and `butt`, so a batch can contain exactly the selected mix rather than an all-or-nothing preset.
 
 ## Expression sheets
 
@@ -94,10 +95,12 @@ Reference roles are optional. `plain_roles` writes model-neutral sentences such 
 
 `workflows/CharacterDesigner_Modular_Sheet_Template.json` is a validated modular two-cell skeleton. The red/blue **Empty Image** nodes are placeholders: replace each one with the generation branch for that cell, using the matching selector's prompt, negative prompt, width, and height. The template shows the intended selector → branch → assembler → composer → extractor chain without forcing any diffusion backend.
 
-The package also includes backend-ready checkpoint workflows. They use ordinary ComfyUI checkpoint loading, text encoding, exact-size latents, KSampler, and VAE decode nodes rather than a bundled black-box sampler. Those checkpoint graphs are compatibility/starting-point templates, not the recommended current-generation path. For Flux3, Qwen Image, Ming, MOSS, Krea2, and other componentized backends, keep the model, text encoder, VAE, latent type, sampling shift, steps, and CFG matched to that backend's native component stack. The Flux3 Klein example below is the current concrete reference implementation.
+The package also includes backend-ready checkpoint workflows. They use ordinary ComfyUI checkpoint loading, text encoding, exact-size latents, KSampler, and VAE decode nodes rather than a bundled black-box sampler. Those checkpoint graphs are compatibility/starting-point templates, not the recommended current-generation path. For Flux3, Qwen Image, Ming, MOSS, Krea2, and other componentized backends, keep the model, text encoder, VAE, latent type, sampling shift, steps, and CFG matched to that backend's native component stack. The integrated Flux3 Klein workflows below are the current concrete reference implementations.
 
 | Workflow | Use |
 | --- | --- |
+| `CharacterDesigner_IntegratedBatch_Flux3Klein_13Pose.json` | Recommended concise production path: seven nodes total. Flux3 Klein UNet/CLIP/VAE connect directly into one Pose Sheet Planner; the planner internally renders all 13 selected pose cells in order and outputs the finished sheet plus the individual cell batch. |
+| `CharacterDesigner_IntegratedBatch_Flux3Klein_MixMatch.json` | Concise arbitrary-selection example: one queue run generates only the selected `legs`, `torso`, `hands`, and `face` cells, then composes them. Use the visual cards to mix any supported poses, views, expressions, or matrix subsets instead of running all-or-nothing bundles. |
 | `CharacterDesigner_OnePass_Sheet_Checkpoint.json` | Generate the whole sheet in one sampler pass at the exact planned sheet dimensions, then extract the uniform panels. |
 | `CharacterDesigner_OnePass_Sheet_Flux3Klein_Example.json` | Simple current-generation one-pass Flux3 Klein workflow. This is the easiest path and closest to the original character-sheet workflow: one exact-size latent, one sampler pass, one final sheet. Captions default off because small diffusion-generated text is usually illegible. The tradeoff is weaker pose/grid/identity control because the diffusion model must preserve the whole sheet layout itself. Use the parallel workflow only when independent per-cell control, retries, seeds, or control inputs matter. |
 | `CharacterDesigner_PoseSheet_13Cell_Parallel_Checkpoint.json` | Render all 13 pose cells as independent branches with per-cell prompts, dimensions, seeds, disk saving, ordered assembly, composition, and extraction. |
@@ -111,7 +114,13 @@ The package also includes backend-ready checkpoint workflows. They use ordinary 
 
 “Parallel” means independent graph branches with independent settings. ComfyUI's scheduler still decides how much GPU work can run at once.
 
-## One-pass versus per-cell rendering
+## Integrated batch, one-pass, and external per-cell rendering
+
+### Integrated concise batch
+
+Connect `MODEL`, `CLIP`, and `VAE` to the planner to enable internal batch rendering. The planner loops through exactly the selected cells inside one node execution, samples them in order, decodes them, composes the sheet, and returns `sheet_image`, `cell_images`, and `batch_report_json` in addition to the ordinary planning outputs. Disconnect all three diffusion inputs to return to lightweight planning mode. Connect only some of them and execution fails with a clear missing-input error rather than silently choosing the wrong mode.
+
+Internal batch mode is intentionally simple and backend-agnostic: it uses ComfyUI's core sampler API and does not load models itself. `fixed` seed mode reuses the same noise for identity continuity; `per_cell` increments the base seed when more variation is wanted. For advanced backend controls, LoRAs, reference images, pose control, retries, or mixed samplers, use the modular external-branch workflows instead.
 
 Every planner outputs:
 
@@ -190,8 +199,8 @@ The 3D Poser is adapted from an upstream Apache-2.0 3D pose-editor codebase and 
 
 ## Current boundaries
 
-- The planners do not sample images themselves; connect the prompts to the desired backend.
-- The composer expects one image per planned cell for the classic composite path; **Cell Image Assembler** is the supported in-graph ordering node, while **Cell Image Saver** + **Saved Cell Batch Loader** are the supported sequential/resumable path.
+- Integrated batch rendering is deliberately concise, not a replacement for every advanced graph: it does not expose per-cell LoRAs, ControlNets, IP-Adapters, reference images, retries, or mixed backend settings.
+- The composer expects one image per planned cell for the classic external composite path; **Cell Image Assembler** is the supported in-graph ordering node, while **Cell Image Saver** + **Saved Cell Batch Loader** are the supported sequential/resumable path.
 - Expression sheets are intentionally separate rather than merged into the 13-pose sheet.
 - H3-specific RefMod export and the upstream monolithic web app are not copied into this integration.
 - Face-blur detection is optional and depends on the local YOLO face model being present.
