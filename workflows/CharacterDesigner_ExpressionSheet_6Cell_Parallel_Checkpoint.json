@@ -1,0 +1,4823 @@
+{
+  "id": "98638bc6-f463-4189-9295-731364e54201",
+  "revision": 0,
+  "last_node_id": 50,
+  "last_link_id": 104,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "CharacterDesignerExpressionSheetPlanner",
+      "pos": [
+        36,
+        36
+      ],
+      "size": [
+        409.95078125,
+        818
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CharacterDesignerExpressionSheetPlanner"
+      },
+      "inputs": [
+        {
+          "localized_name": "character_description",
+          "name": "character_description",
+          "type": "STRING",
+          "widget": {
+            "name": "character_description"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "expression_set",
+          "name": "expression_set",
+          "type": "COMBO",
+          "widget": {
+            "name": "expression_set"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "view",
+          "name": "view",
+          "type": "COMBO",
+          "widget": {
+            "name": "view"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "medium",
+          "name": "medium",
+          "type": "COMBO",
+          "widget": {
+            "name": "medium"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "reference_style",
+          "name": "reference_style",
+          "type": "COMBO",
+          "widget": {
+            "name": "reference_style"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "prompt_style",
+          "name": "prompt_style",
+          "type": "COMBO",
+          "widget": {
+            "name": "prompt_style"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "layout",
+          "name": "layout",
+          "type": "COMBO",
+          "widget": {
+            "name": "layout"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "columns",
+          "name": "columns",
+          "type": "INT",
+          "widget": {
+            "name": "columns"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "short_edge",
+          "name": "short_edge",
+          "type": "INT",
+          "widget": {
+            "name": "short_edge"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "aspect",
+          "name": "aspect",
+          "type": "COMBO",
+          "widget": {
+            "name": "aspect"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "gap",
+          "name": "gap",
+          "type": "INT",
+          "widget": {
+            "name": "gap"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "padding",
+          "name": "padding",
+          "type": "INT",
+          "widget": {
+            "name": "padding"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "captions",
+          "name": "captions",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "captions"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "background",
+          "name": "background",
+          "type": "COMBO",
+          "widget": {
+            "name": "background"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "background_color",
+          "name": "background_color",
+          "type": "STRING",
+          "widget": {
+            "name": "background_color"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "fit",
+          "name": "fit",
+          "type": "COMBO",
+          "widget": {
+            "name": "fit"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "embed_negative_in_prompt",
+          "name": "embed_negative_in_prompt",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "embed_negative_in_prompt"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "custom_expressions",
+          "name": "custom_expressions",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "custom_expressions"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "negative_prompt",
+          "name": "negative_prompt",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "negative_prompt"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "reference_roles",
+          "name": "reference_roles",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "reference_roles"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "pose_guidance",
+          "name": "pose_guidance",
+          "shape": 7,
+          "type": "STRING",
+          "link": null
+        },
+        {
+          "localized_name": "sheet_name",
+          "name": "sheet_name",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "sheet_name"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "sheet_prompt",
+          "name": "sheet_prompt",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "cells_json",
+          "name": "cells_json",
+          "type": "STRING",
+          "links": [
+            1,
+            17,
+            33,
+            49,
+            65,
+            81,
+            98,
+            102
+          ]
+        },
+        {
+          "localized_name": "layout_json",
+          "name": "layout_json",
+          "type": "STRING",
+          "links": [
+            99
+          ]
+        },
+        {
+          "localized_name": "cell_count",
+          "name": "cell_count",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "rows",
+          "name": "rows",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "columns",
+          "name": "columns",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "negative_prompt",
+          "name": "negative_prompt",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "sheet_width",
+          "name": "sheet_width",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "sheet_height",
+          "name": "sheet_height",
+          "type": "INT",
+          "links": null
+        }
+      ],
+      "title": "1. Plan expression sheet",
+      "widgets_values": [
+        "consistent original character: same identity, hair, wardrobe, and style in every expression",
+        "basic_6",
+        "face",
+        "photo",
+        "plain_roles",
+        "model_agnostic",
+        "grid",
+        3,
+        1024,
+        "3:2",
+        16,
+        24,
+        true,
+        "neutral",
+        "#101014",
+        "contain",
+        false,
+        "",
+        "blurry, extra limbs, bad teeth, watermark, text, inconsistent identity",
+        "",
+        "expression_sheet_parallel"
+      ]
+    },
+    {
+      "id": 2,
+      "type": "CheckpointLoaderSimple",
+      "pos": [
+        36,
+        972
+      ],
+      "size": [
+        270,
+        98
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CheckpointLoaderSimple"
+      },
+      "inputs": [
+        {
+          "localized_name": "ckpt_name",
+          "name": "ckpt_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "ckpt_name"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "MODEL",
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [
+            8,
+            24,
+            40,
+            56,
+            72,
+            88
+          ]
+        },
+        {
+          "localized_name": "CLIP",
+          "name": "CLIP",
+          "type": "CLIP",
+          "links": [
+            2,
+            4,
+            18,
+            20,
+            34,
+            36,
+            50,
+            52,
+            66,
+            68,
+            82,
+            84
+          ]
+        },
+        {
+          "localized_name": "VAE",
+          "name": "VAE",
+          "type": "VAE",
+          "links": [
+            13,
+            29,
+            45,
+            61,
+            77,
+            93
+          ]
+        }
+      ],
+      "title": "Choose your checkpoint",
+      "widgets_values": [
+        "Chroma\\base model\\chroma_v41LowStepRl.safetensors"
+      ]
+    },
+    {
+      "id": 3,
+      "type": "CharacterDesignerCellImageAssembler",
+      "pos": [
+        3006,
+        36
+      ],
+      "size": [
+        385.01328125,
+        518
+      ],
+      "flags": {},
+      "order": 45,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CharacterDesignerCellImageAssembler"
+      },
+      "inputs": [
+        {
+          "localized_name": "require_contiguous",
+          "name": "require_contiguous",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "require_contiguous"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "cell_01",
+          "name": "cell_01",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 16
+        },
+        {
+          "localized_name": "cell_02",
+          "name": "cell_02",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 32
+        },
+        {
+          "localized_name": "cell_03",
+          "name": "cell_03",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 48
+        },
+        {
+          "localized_name": "cell_04",
+          "name": "cell_04",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 64
+        },
+        {
+          "localized_name": "cell_05",
+          "name": "cell_05",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 80
+        },
+        {
+          "localized_name": "cell_06",
+          "name": "cell_06",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 96
+        },
+        {
+          "localized_name": "cell_07",
+          "name": "cell_07",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "cell_08",
+          "name": "cell_08",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "cell_09",
+          "name": "cell_09",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "cell_10",
+          "name": "cell_10",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "cell_11",
+          "name": "cell_11",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "cell_12",
+          "name": "cell_12",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "cell_13",
+          "name": "cell_13",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "cell_14",
+          "name": "cell_14",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "cell_15",
+          "name": "cell_15",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "cell_16",
+          "name": "cell_16",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "cell_17",
+          "name": "cell_17",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "cell_18",
+          "name": "cell_18",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "cell_19",
+          "name": "cell_19",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "cell_20",
+          "name": "cell_20",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "cell_21",
+          "name": "cell_21",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "cell_22",
+          "name": "cell_22",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "cell_23",
+          "name": "cell_23",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "cell_24",
+          "name": "cell_24",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "links": [
+            97
+          ]
+        },
+        {
+          "localized_name": "cell_count",
+          "name": "cell_count",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "report_json",
+          "name": "report_json",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "title": "2. Assemble 6 expressions",
+      "widgets_values": [
+        true
+      ]
+    },
+    {
+      "id": 4,
+      "type": "CharacterDesignerCellPromptSelector",
+      "pos": [
+        504,
+        36
+      ],
+      "size": [
+        376.714453125,
+        198
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CharacterDesignerCellPromptSelector"
+      },
+      "inputs": [
+        {
+          "localized_name": "cells_json",
+          "name": "cells_json",
+          "type": "STRING",
+          "link": 1
+        },
+        {
+          "localized_name": "cell_index",
+          "name": "cell_index",
+          "type": "INT",
+          "widget": {
+            "name": "cell_index"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "prompt",
+          "name": "prompt",
+          "type": "STRING",
+          "links": [
+            3
+          ]
+        },
+        {
+          "localized_name": "label",
+          "name": "label",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "cell_index",
+          "name": "cell_index",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "cell_count",
+          "name": "cell_count",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "cell_json",
+          "name": "cell_json",
+          "type": "STRING",
+          "links": [
+            15
+          ]
+        },
+        {
+          "localized_name": "negative_prompt",
+          "name": "negative_prompt",
+          "type": "STRING",
+          "links": [
+            5
+          ]
+        },
+        {
+          "localized_name": "width",
+          "name": "width",
+          "type": "INT",
+          "links": [
+            6
+          ]
+        },
+        {
+          "localized_name": "height",
+          "name": "height",
+          "type": "INT",
+          "links": [
+            7
+          ]
+        }
+      ],
+      "title": "Cell 1 prompt",
+      "widgets_values": [
+        0
+      ]
+    },
+    {
+      "id": 5,
+      "type": "CLIPTextEncode",
+      "pos": [
+        504,
+        252
+      ],
+      "size": [
+        400,
+        200
+      ],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "inputs": [
+        {
+          "localized_name": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          },
+          "link": 3
+        },
+        {
+          "localized_name": "clip",
+          "name": "clip",
+          "type": "CLIP",
+          "link": 2
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "CONDITIONING",
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": [
+            9
+          ]
+        }
+      ],
+      "title": "Cell 1 positive",
+      "widgets_values": [
+        ""
+      ]
+    },
+    {
+      "id": 6,
+      "type": "CLIPTextEncode",
+      "pos": [
+        504,
+        486
+      ],
+      "size": [
+        400,
+        200
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "inputs": [
+        {
+          "localized_name": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          },
+          "link": 5
+        },
+        {
+          "localized_name": "clip",
+          "name": "clip",
+          "type": "CLIP",
+          "link": 4
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "CONDITIONING",
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": [
+            10
+          ]
+        }
+      ],
+      "title": "Cell 1 negative",
+      "widgets_values": [
+        ""
+      ]
+    },
+    {
+      "id": 7,
+      "type": "EmptyLatentImage",
+      "pos": [
+        504,
+        702
+      ],
+      "size": [
+        270,
+        106
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "EmptyLatentImage"
+      },
+      "inputs": [
+        {
+          "localized_name": "width",
+          "name": "width",
+          "type": "INT",
+          "widget": {
+            "name": "width"
+          },
+          "link": 6
+        },
+        {
+          "localized_name": "height",
+          "name": "height",
+          "type": "INT",
+          "widget": {
+            "name": "height"
+          },
+          "link": 7
+        },
+        {
+          "localized_name": "batch_size",
+          "name": "batch_size",
+          "type": "INT",
+          "widget": {
+            "name": "batch_size"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "LATENT",
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            11
+          ]
+        }
+      ],
+      "title": "Cell 1 exact panel size",
+      "widgets_values": [
+        1024,
+        1024,
+        1
+      ]
+    },
+    {
+      "id": 8,
+      "type": "KSampler",
+      "pos": [
+        936,
+        252
+      ],
+      "size": [
+        270,
+        262
+      ],
+      "flags": {},
+      "order": 27,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "KSampler"
+      },
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
+          "link": 8
+        },
+        {
+          "localized_name": "seed",
+          "name": "seed",
+          "type": "INT",
+          "widget": {
+            "name": "seed"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "steps",
+          "name": "steps",
+          "type": "INT",
+          "widget": {
+            "name": "steps"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "cfg",
+          "name": "cfg",
+          "type": "FLOAT",
+          "widget": {
+            "name": "cfg"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "sampler_name",
+          "name": "sampler_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "sampler_name"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "scheduler",
+          "name": "scheduler",
+          "type": "COMBO",
+          "widget": {
+            "name": "scheduler"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "positive",
+          "name": "positive",
+          "type": "CONDITIONING",
+          "link": 9
+        },
+        {
+          "localized_name": "negative",
+          "name": "negative",
+          "type": "CONDITIONING",
+          "link": 10
+        },
+        {
+          "localized_name": "latent_image",
+          "name": "latent_image",
+          "type": "LATENT",
+          "link": 11
+        },
+        {
+          "localized_name": "denoise",
+          "name": "denoise",
+          "type": "FLOAT",
+          "widget": {
+            "name": "denoise"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "LATENT",
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            12
+          ]
+        }
+      ],
+      "title": "Cell 1 sampler",
+      "widgets_values": [
+        840000,
+        "randomize",
+        8,
+        3.5,
+        "euler",
+        "normal",
+        1
+      ]
+    },
+    {
+      "id": 9,
+      "type": "VAEDecode",
+      "pos": [
+        936,
+        558
+      ],
+      "size": [
+        140,
+        46
+      ],
+      "flags": {},
+      "order": 33,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "VAEDecode"
+      },
+      "inputs": [
+        {
+          "localized_name": "samples",
+          "name": "samples",
+          "type": "LATENT",
+          "link": 12
+        },
+        {
+          "localized_name": "vae",
+          "name": "vae",
+          "type": "VAE",
+          "link": 13
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            14
+          ]
+        }
+      ],
+      "title": "Cell 1 decode"
+    },
+    {
+      "id": 10,
+      "type": "CharacterDesignerCellImageSaver",
+      "pos": [
+        936,
+        612
+      ],
+      "size": [
+        352.41953125,
+        122
+      ],
+      "flags": {},
+      "order": 39,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CharacterDesignerCellImageSaver"
+      },
+      "inputs": [
+        {
+          "localized_name": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "link": 14
+        },
+        {
+          "localized_name": "cell_json",
+          "name": "cell_json",
+          "type": "STRING",
+          "link": 15
+        },
+        {
+          "localized_name": "overwrite",
+          "name": "overwrite",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "overwrite"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "sheet_name",
+          "name": "sheet_name",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "sheet_name"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "links": [
+            16
+          ]
+        },
+        {
+          "localized_name": "image_path",
+          "name": "image_path",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "manifest_json",
+          "name": "manifest_json",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "title": "Cell 1 save/reuse",
+      "widgets_values": [
+        true,
+        ""
+      ]
+    },
+    {
+      "id": 11,
+      "type": "CharacterDesignerCellPromptSelector",
+      "pos": [
+        1314,
+        36
+      ],
+      "size": [
+        376.714453125,
+        198
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CharacterDesignerCellPromptSelector"
+      },
+      "inputs": [
+        {
+          "localized_name": "cells_json",
+          "name": "cells_json",
+          "type": "STRING",
+          "link": 17
+        },
+        {
+          "localized_name": "cell_index",
+          "name": "cell_index",
+          "type": "INT",
+          "widget": {
+            "name": "cell_index"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "prompt",
+          "name": "prompt",
+          "type": "STRING",
+          "links": [
+            19
+          ]
+        },
+        {
+          "localized_name": "label",
+          "name": "label",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "cell_index",
+          "name": "cell_index",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "cell_count",
+          "name": "cell_count",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "cell_json",
+          "name": "cell_json",
+          "type": "STRING",
+          "links": [
+            31
+          ]
+        },
+        {
+          "localized_name": "negative_prompt",
+          "name": "negative_prompt",
+          "type": "STRING",
+          "links": [
+            21
+          ]
+        },
+        {
+          "localized_name": "width",
+          "name": "width",
+          "type": "INT",
+          "links": [
+            22
+          ]
+        },
+        {
+          "localized_name": "height",
+          "name": "height",
+          "type": "INT",
+          "links": [
+            23
+          ]
+        }
+      ],
+      "title": "Cell 2 prompt",
+      "widgets_values": [
+        1
+      ]
+    },
+    {
+      "id": 12,
+      "type": "CLIPTextEncode",
+      "pos": [
+        1314,
+        252
+      ],
+      "size": [
+        400,
+        200
+      ],
+      "flags": {},
+      "order": 12,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "inputs": [
+        {
+          "localized_name": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          },
+          "link": 19
+        },
+        {
+          "localized_name": "clip",
+          "name": "clip",
+          "type": "CLIP",
+          "link": 18
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "CONDITIONING",
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": [
+            25
+          ]
+        }
+      ],
+      "title": "Cell 2 positive",
+      "widgets_values": [
+        ""
+      ]
+    },
+    {
+      "id": 13,
+      "type": "CLIPTextEncode",
+      "pos": [
+        1314,
+        486
+      ],
+      "size": [
+        400,
+        200
+      ],
+      "flags": {},
+      "order": 13,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "inputs": [
+        {
+          "localized_name": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          },
+          "link": 21
+        },
+        {
+          "localized_name": "clip",
+          "name": "clip",
+          "type": "CLIP",
+          "link": 20
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "CONDITIONING",
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": [
+            26
+          ]
+        }
+      ],
+      "title": "Cell 2 negative",
+      "widgets_values": [
+        ""
+      ]
+    },
+    {
+      "id": 14,
+      "type": "EmptyLatentImage",
+      "pos": [
+        1314,
+        702
+      ],
+      "size": [
+        270,
+        106
+      ],
+      "flags": {},
+      "order": 14,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "EmptyLatentImage"
+      },
+      "inputs": [
+        {
+          "localized_name": "width",
+          "name": "width",
+          "type": "INT",
+          "widget": {
+            "name": "width"
+          },
+          "link": 22
+        },
+        {
+          "localized_name": "height",
+          "name": "height",
+          "type": "INT",
+          "widget": {
+            "name": "height"
+          },
+          "link": 23
+        },
+        {
+          "localized_name": "batch_size",
+          "name": "batch_size",
+          "type": "INT",
+          "widget": {
+            "name": "batch_size"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "LATENT",
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            27
+          ]
+        }
+      ],
+      "title": "Cell 2 exact panel size",
+      "widgets_values": [
+        1024,
+        1024,
+        1
+      ]
+    },
+    {
+      "id": 15,
+      "type": "KSampler",
+      "pos": [
+        1746,
+        252
+      ],
+      "size": [
+        270,
+        262
+      ],
+      "flags": {},
+      "order": 28,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "KSampler"
+      },
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
+          "link": 24
+        },
+        {
+          "localized_name": "seed",
+          "name": "seed",
+          "type": "INT",
+          "widget": {
+            "name": "seed"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "steps",
+          "name": "steps",
+          "type": "INT",
+          "widget": {
+            "name": "steps"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "cfg",
+          "name": "cfg",
+          "type": "FLOAT",
+          "widget": {
+            "name": "cfg"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "sampler_name",
+          "name": "sampler_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "sampler_name"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "scheduler",
+          "name": "scheduler",
+          "type": "COMBO",
+          "widget": {
+            "name": "scheduler"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "positive",
+          "name": "positive",
+          "type": "CONDITIONING",
+          "link": 25
+        },
+        {
+          "localized_name": "negative",
+          "name": "negative",
+          "type": "CONDITIONING",
+          "link": 26
+        },
+        {
+          "localized_name": "latent_image",
+          "name": "latent_image",
+          "type": "LATENT",
+          "link": 27
+        },
+        {
+          "localized_name": "denoise",
+          "name": "denoise",
+          "type": "FLOAT",
+          "widget": {
+            "name": "denoise"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "LATENT",
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            28
+          ]
+        }
+      ],
+      "title": "Cell 2 sampler",
+      "widgets_values": [
+        840001,
+        "randomize",
+        8,
+        3.5,
+        "euler",
+        "normal",
+        1
+      ]
+    },
+    {
+      "id": 16,
+      "type": "VAEDecode",
+      "pos": [
+        1746,
+        558
+      ],
+      "size": [
+        140,
+        46
+      ],
+      "flags": {},
+      "order": 34,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "VAEDecode"
+      },
+      "inputs": [
+        {
+          "localized_name": "samples",
+          "name": "samples",
+          "type": "LATENT",
+          "link": 28
+        },
+        {
+          "localized_name": "vae",
+          "name": "vae",
+          "type": "VAE",
+          "link": 29
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            30
+          ]
+        }
+      ],
+      "title": "Cell 2 decode"
+    },
+    {
+      "id": 17,
+      "type": "CharacterDesignerCellImageSaver",
+      "pos": [
+        1746,
+        612
+      ],
+      "size": [
+        352.41953125,
+        122
+      ],
+      "flags": {},
+      "order": 40,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CharacterDesignerCellImageSaver"
+      },
+      "inputs": [
+        {
+          "localized_name": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "link": 30
+        },
+        {
+          "localized_name": "cell_json",
+          "name": "cell_json",
+          "type": "STRING",
+          "link": 31
+        },
+        {
+          "localized_name": "overwrite",
+          "name": "overwrite",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "overwrite"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "sheet_name",
+          "name": "sheet_name",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "sheet_name"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "links": [
+            32
+          ]
+        },
+        {
+          "localized_name": "image_path",
+          "name": "image_path",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "manifest_json",
+          "name": "manifest_json",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "title": "Cell 2 save/reuse",
+      "widgets_values": [
+        true,
+        ""
+      ]
+    },
+    {
+      "id": 18,
+      "type": "CharacterDesignerCellPromptSelector",
+      "pos": [
+        2142,
+        36
+      ],
+      "size": [
+        376.714453125,
+        198
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CharacterDesignerCellPromptSelector"
+      },
+      "inputs": [
+        {
+          "localized_name": "cells_json",
+          "name": "cells_json",
+          "type": "STRING",
+          "link": 33
+        },
+        {
+          "localized_name": "cell_index",
+          "name": "cell_index",
+          "type": "INT",
+          "widget": {
+            "name": "cell_index"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "prompt",
+          "name": "prompt",
+          "type": "STRING",
+          "links": [
+            35
+          ]
+        },
+        {
+          "localized_name": "label",
+          "name": "label",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "cell_index",
+          "name": "cell_index",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "cell_count",
+          "name": "cell_count",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "cell_json",
+          "name": "cell_json",
+          "type": "STRING",
+          "links": [
+            47
+          ]
+        },
+        {
+          "localized_name": "negative_prompt",
+          "name": "negative_prompt",
+          "type": "STRING",
+          "links": [
+            37
+          ]
+        },
+        {
+          "localized_name": "width",
+          "name": "width",
+          "type": "INT",
+          "links": [
+            38
+          ]
+        },
+        {
+          "localized_name": "height",
+          "name": "height",
+          "type": "INT",
+          "links": [
+            39
+          ]
+        }
+      ],
+      "title": "Cell 3 prompt",
+      "widgets_values": [
+        2
+      ]
+    },
+    {
+      "id": 19,
+      "type": "CLIPTextEncode",
+      "pos": [
+        2142,
+        252
+      ],
+      "size": [
+        400,
+        200
+      ],
+      "flags": {},
+      "order": 15,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "inputs": [
+        {
+          "localized_name": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          },
+          "link": 35
+        },
+        {
+          "localized_name": "clip",
+          "name": "clip",
+          "type": "CLIP",
+          "link": 34
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "CONDITIONING",
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": [
+            41
+          ]
+        }
+      ],
+      "title": "Cell 3 positive",
+      "widgets_values": [
+        ""
+      ]
+    },
+    {
+      "id": 20,
+      "type": "CLIPTextEncode",
+      "pos": [
+        2142,
+        486
+      ],
+      "size": [
+        400,
+        200
+      ],
+      "flags": {},
+      "order": 16,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "inputs": [
+        {
+          "localized_name": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          },
+          "link": 37
+        },
+        {
+          "localized_name": "clip",
+          "name": "clip",
+          "type": "CLIP",
+          "link": 36
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "CONDITIONING",
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": [
+            42
+          ]
+        }
+      ],
+      "title": "Cell 3 negative",
+      "widgets_values": [
+        ""
+      ]
+    },
+    {
+      "id": 21,
+      "type": "EmptyLatentImage",
+      "pos": [
+        2142,
+        702
+      ],
+      "size": [
+        270,
+        106
+      ],
+      "flags": {},
+      "order": 17,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "EmptyLatentImage"
+      },
+      "inputs": [
+        {
+          "localized_name": "width",
+          "name": "width",
+          "type": "INT",
+          "widget": {
+            "name": "width"
+          },
+          "link": 38
+        },
+        {
+          "localized_name": "height",
+          "name": "height",
+          "type": "INT",
+          "widget": {
+            "name": "height"
+          },
+          "link": 39
+        },
+        {
+          "localized_name": "batch_size",
+          "name": "batch_size",
+          "type": "INT",
+          "widget": {
+            "name": "batch_size"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "LATENT",
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            43
+          ]
+        }
+      ],
+      "title": "Cell 3 exact panel size",
+      "widgets_values": [
+        1024,
+        1024,
+        1
+      ]
+    },
+    {
+      "id": 22,
+      "type": "KSampler",
+      "pos": [
+        2574,
+        252
+      ],
+      "size": [
+        270,
+        262
+      ],
+      "flags": {},
+      "order": 29,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "KSampler"
+      },
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
+          "link": 40
+        },
+        {
+          "localized_name": "seed",
+          "name": "seed",
+          "type": "INT",
+          "widget": {
+            "name": "seed"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "steps",
+          "name": "steps",
+          "type": "INT",
+          "widget": {
+            "name": "steps"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "cfg",
+          "name": "cfg",
+          "type": "FLOAT",
+          "widget": {
+            "name": "cfg"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "sampler_name",
+          "name": "sampler_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "sampler_name"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "scheduler",
+          "name": "scheduler",
+          "type": "COMBO",
+          "widget": {
+            "name": "scheduler"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "positive",
+          "name": "positive",
+          "type": "CONDITIONING",
+          "link": 41
+        },
+        {
+          "localized_name": "negative",
+          "name": "negative",
+          "type": "CONDITIONING",
+          "link": 42
+        },
+        {
+          "localized_name": "latent_image",
+          "name": "latent_image",
+          "type": "LATENT",
+          "link": 43
+        },
+        {
+          "localized_name": "denoise",
+          "name": "denoise",
+          "type": "FLOAT",
+          "widget": {
+            "name": "denoise"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "LATENT",
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            44
+          ]
+        }
+      ],
+      "title": "Cell 3 sampler",
+      "widgets_values": [
+        840002,
+        "randomize",
+        8,
+        3.5,
+        "euler",
+        "normal",
+        1
+      ]
+    },
+    {
+      "id": 23,
+      "type": "VAEDecode",
+      "pos": [
+        2574,
+        558
+      ],
+      "size": [
+        140,
+        46
+      ],
+      "flags": {},
+      "order": 35,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "VAEDecode"
+      },
+      "inputs": [
+        {
+          "localized_name": "samples",
+          "name": "samples",
+          "type": "LATENT",
+          "link": 44
+        },
+        {
+          "localized_name": "vae",
+          "name": "vae",
+          "type": "VAE",
+          "link": 45
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            46
+          ]
+        }
+      ],
+      "title": "Cell 3 decode"
+    },
+    {
+      "id": 24,
+      "type": "CharacterDesignerCellImageSaver",
+      "pos": [
+        2574,
+        612
+      ],
+      "size": [
+        352.41953125,
+        122
+      ],
+      "flags": {},
+      "order": 41,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CharacterDesignerCellImageSaver"
+      },
+      "inputs": [
+        {
+          "localized_name": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "link": 46
+        },
+        {
+          "localized_name": "cell_json",
+          "name": "cell_json",
+          "type": "STRING",
+          "link": 47
+        },
+        {
+          "localized_name": "overwrite",
+          "name": "overwrite",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "overwrite"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "sheet_name",
+          "name": "sheet_name",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "sheet_name"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "links": [
+            48
+          ]
+        },
+        {
+          "localized_name": "image_path",
+          "name": "image_path",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "manifest_json",
+          "name": "manifest_json",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "title": "Cell 3 save/reuse",
+      "widgets_values": [
+        true,
+        ""
+      ]
+    },
+    {
+      "id": 25,
+      "type": "CharacterDesignerCellPromptSelector",
+      "pos": [
+        504,
+        864
+      ],
+      "size": [
+        376.714453125,
+        198
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CharacterDesignerCellPromptSelector"
+      },
+      "inputs": [
+        {
+          "localized_name": "cells_json",
+          "name": "cells_json",
+          "type": "STRING",
+          "link": 49
+        },
+        {
+          "localized_name": "cell_index",
+          "name": "cell_index",
+          "type": "INT",
+          "widget": {
+            "name": "cell_index"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "prompt",
+          "name": "prompt",
+          "type": "STRING",
+          "links": [
+            51
+          ]
+        },
+        {
+          "localized_name": "label",
+          "name": "label",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "cell_index",
+          "name": "cell_index",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "cell_count",
+          "name": "cell_count",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "cell_json",
+          "name": "cell_json",
+          "type": "STRING",
+          "links": [
+            63
+          ]
+        },
+        {
+          "localized_name": "negative_prompt",
+          "name": "negative_prompt",
+          "type": "STRING",
+          "links": [
+            53
+          ]
+        },
+        {
+          "localized_name": "width",
+          "name": "width",
+          "type": "INT",
+          "links": [
+            54
+          ]
+        },
+        {
+          "localized_name": "height",
+          "name": "height",
+          "type": "INT",
+          "links": [
+            55
+          ]
+        }
+      ],
+      "title": "Cell 4 prompt",
+      "widgets_values": [
+        3
+      ]
+    },
+    {
+      "id": 26,
+      "type": "CLIPTextEncode",
+      "pos": [
+        504,
+        1098
+      ],
+      "size": [
+        400,
+        200
+      ],
+      "flags": {},
+      "order": 18,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "inputs": [
+        {
+          "localized_name": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          },
+          "link": 51
+        },
+        {
+          "localized_name": "clip",
+          "name": "clip",
+          "type": "CLIP",
+          "link": 50
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "CONDITIONING",
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": [
+            57
+          ]
+        }
+      ],
+      "title": "Cell 4 positive",
+      "widgets_values": [
+        ""
+      ]
+    },
+    {
+      "id": 27,
+      "type": "CLIPTextEncode",
+      "pos": [
+        504,
+        1314
+      ],
+      "size": [
+        400,
+        200
+      ],
+      "flags": {},
+      "order": 19,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "inputs": [
+        {
+          "localized_name": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          },
+          "link": 53
+        },
+        {
+          "localized_name": "clip",
+          "name": "clip",
+          "type": "CLIP",
+          "link": 52
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "CONDITIONING",
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": [
+            58
+          ]
+        }
+      ],
+      "title": "Cell 4 negative",
+      "widgets_values": [
+        ""
+      ]
+    },
+    {
+      "id": 28,
+      "type": "EmptyLatentImage",
+      "pos": [
+        504,
+        1530
+      ],
+      "size": [
+        270,
+        106
+      ],
+      "flags": {},
+      "order": 20,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "EmptyLatentImage"
+      },
+      "inputs": [
+        {
+          "localized_name": "width",
+          "name": "width",
+          "type": "INT",
+          "widget": {
+            "name": "width"
+          },
+          "link": 54
+        },
+        {
+          "localized_name": "height",
+          "name": "height",
+          "type": "INT",
+          "widget": {
+            "name": "height"
+          },
+          "link": 55
+        },
+        {
+          "localized_name": "batch_size",
+          "name": "batch_size",
+          "type": "INT",
+          "widget": {
+            "name": "batch_size"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "LATENT",
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            59
+          ]
+        }
+      ],
+      "title": "Cell 4 exact panel size",
+      "widgets_values": [
+        1024,
+        1024,
+        1
+      ]
+    },
+    {
+      "id": 29,
+      "type": "KSampler",
+      "pos": [
+        936,
+        1098
+      ],
+      "size": [
+        270,
+        262
+      ],
+      "flags": {},
+      "order": 30,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "KSampler"
+      },
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
+          "link": 56
+        },
+        {
+          "localized_name": "seed",
+          "name": "seed",
+          "type": "INT",
+          "widget": {
+            "name": "seed"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "steps",
+          "name": "steps",
+          "type": "INT",
+          "widget": {
+            "name": "steps"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "cfg",
+          "name": "cfg",
+          "type": "FLOAT",
+          "widget": {
+            "name": "cfg"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "sampler_name",
+          "name": "sampler_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "sampler_name"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "scheduler",
+          "name": "scheduler",
+          "type": "COMBO",
+          "widget": {
+            "name": "scheduler"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "positive",
+          "name": "positive",
+          "type": "CONDITIONING",
+          "link": 57
+        },
+        {
+          "localized_name": "negative",
+          "name": "negative",
+          "type": "CONDITIONING",
+          "link": 58
+        },
+        {
+          "localized_name": "latent_image",
+          "name": "latent_image",
+          "type": "LATENT",
+          "link": 59
+        },
+        {
+          "localized_name": "denoise",
+          "name": "denoise",
+          "type": "FLOAT",
+          "widget": {
+            "name": "denoise"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "LATENT",
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            60
+          ]
+        }
+      ],
+      "title": "Cell 4 sampler",
+      "widgets_values": [
+        840003,
+        "randomize",
+        8,
+        3.5,
+        "euler",
+        "normal",
+        1
+      ]
+    },
+    {
+      "id": 30,
+      "type": "VAEDecode",
+      "pos": [
+        936,
+        1386
+      ],
+      "size": [
+        140,
+        46
+      ],
+      "flags": {},
+      "order": 36,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "VAEDecode"
+      },
+      "inputs": [
+        {
+          "localized_name": "samples",
+          "name": "samples",
+          "type": "LATENT",
+          "link": 60
+        },
+        {
+          "localized_name": "vae",
+          "name": "vae",
+          "type": "VAE",
+          "link": 61
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            62
+          ]
+        }
+      ],
+      "title": "Cell 4 decode"
+    },
+    {
+      "id": 31,
+      "type": "CharacterDesignerCellImageSaver",
+      "pos": [
+        936,
+        1458
+      ],
+      "size": [
+        352.41953125,
+        122
+      ],
+      "flags": {},
+      "order": 42,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CharacterDesignerCellImageSaver"
+      },
+      "inputs": [
+        {
+          "localized_name": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "link": 62
+        },
+        {
+          "localized_name": "cell_json",
+          "name": "cell_json",
+          "type": "STRING",
+          "link": 63
+        },
+        {
+          "localized_name": "overwrite",
+          "name": "overwrite",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "overwrite"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "sheet_name",
+          "name": "sheet_name",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "sheet_name"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "links": [
+            64
+          ]
+        },
+        {
+          "localized_name": "image_path",
+          "name": "image_path",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "manifest_json",
+          "name": "manifest_json",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "title": "Cell 4 save/reuse",
+      "widgets_values": [
+        true,
+        ""
+      ]
+    },
+    {
+      "id": 32,
+      "type": "CharacterDesignerCellPromptSelector",
+      "pos": [
+        1314,
+        864
+      ],
+      "size": [
+        376.714453125,
+        198
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CharacterDesignerCellPromptSelector"
+      },
+      "inputs": [
+        {
+          "localized_name": "cells_json",
+          "name": "cells_json",
+          "type": "STRING",
+          "link": 65
+        },
+        {
+          "localized_name": "cell_index",
+          "name": "cell_index",
+          "type": "INT",
+          "widget": {
+            "name": "cell_index"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "prompt",
+          "name": "prompt",
+          "type": "STRING",
+          "links": [
+            67
+          ]
+        },
+        {
+          "localized_name": "label",
+          "name": "label",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "cell_index",
+          "name": "cell_index",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "cell_count",
+          "name": "cell_count",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "cell_json",
+          "name": "cell_json",
+          "type": "STRING",
+          "links": [
+            79
+          ]
+        },
+        {
+          "localized_name": "negative_prompt",
+          "name": "negative_prompt",
+          "type": "STRING",
+          "links": [
+            69
+          ]
+        },
+        {
+          "localized_name": "width",
+          "name": "width",
+          "type": "INT",
+          "links": [
+            70
+          ]
+        },
+        {
+          "localized_name": "height",
+          "name": "height",
+          "type": "INT",
+          "links": [
+            71
+          ]
+        }
+      ],
+      "title": "Cell 5 prompt",
+      "widgets_values": [
+        4
+      ]
+    },
+    {
+      "id": 33,
+      "type": "CLIPTextEncode",
+      "pos": [
+        1314,
+        1098
+      ],
+      "size": [
+        400,
+        200
+      ],
+      "flags": {},
+      "order": 21,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "inputs": [
+        {
+          "localized_name": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          },
+          "link": 67
+        },
+        {
+          "localized_name": "clip",
+          "name": "clip",
+          "type": "CLIP",
+          "link": 66
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "CONDITIONING",
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": [
+            73
+          ]
+        }
+      ],
+      "title": "Cell 5 positive",
+      "widgets_values": [
+        ""
+      ]
+    },
+    {
+      "id": 34,
+      "type": "CLIPTextEncode",
+      "pos": [
+        1314,
+        1314
+      ],
+      "size": [
+        400,
+        200
+      ],
+      "flags": {},
+      "order": 22,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "inputs": [
+        {
+          "localized_name": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          },
+          "link": 69
+        },
+        {
+          "localized_name": "clip",
+          "name": "clip",
+          "type": "CLIP",
+          "link": 68
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "CONDITIONING",
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": [
+            74
+          ]
+        }
+      ],
+      "title": "Cell 5 negative",
+      "widgets_values": [
+        ""
+      ]
+    },
+    {
+      "id": 35,
+      "type": "EmptyLatentImage",
+      "pos": [
+        1314,
+        1530
+      ],
+      "size": [
+        270,
+        106
+      ],
+      "flags": {},
+      "order": 23,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "EmptyLatentImage"
+      },
+      "inputs": [
+        {
+          "localized_name": "width",
+          "name": "width",
+          "type": "INT",
+          "widget": {
+            "name": "width"
+          },
+          "link": 70
+        },
+        {
+          "localized_name": "height",
+          "name": "height",
+          "type": "INT",
+          "widget": {
+            "name": "height"
+          },
+          "link": 71
+        },
+        {
+          "localized_name": "batch_size",
+          "name": "batch_size",
+          "type": "INT",
+          "widget": {
+            "name": "batch_size"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "LATENT",
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            75
+          ]
+        }
+      ],
+      "title": "Cell 5 exact panel size",
+      "widgets_values": [
+        1024,
+        1024,
+        1
+      ]
+    },
+    {
+      "id": 36,
+      "type": "KSampler",
+      "pos": [
+        1746,
+        1098
+      ],
+      "size": [
+        270,
+        262
+      ],
+      "flags": {},
+      "order": 31,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "KSampler"
+      },
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
+          "link": 72
+        },
+        {
+          "localized_name": "seed",
+          "name": "seed",
+          "type": "INT",
+          "widget": {
+            "name": "seed"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "steps",
+          "name": "steps",
+          "type": "INT",
+          "widget": {
+            "name": "steps"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "cfg",
+          "name": "cfg",
+          "type": "FLOAT",
+          "widget": {
+            "name": "cfg"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "sampler_name",
+          "name": "sampler_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "sampler_name"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "scheduler",
+          "name": "scheduler",
+          "type": "COMBO",
+          "widget": {
+            "name": "scheduler"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "positive",
+          "name": "positive",
+          "type": "CONDITIONING",
+          "link": 73
+        },
+        {
+          "localized_name": "negative",
+          "name": "negative",
+          "type": "CONDITIONING",
+          "link": 74
+        },
+        {
+          "localized_name": "latent_image",
+          "name": "latent_image",
+          "type": "LATENT",
+          "link": 75
+        },
+        {
+          "localized_name": "denoise",
+          "name": "denoise",
+          "type": "FLOAT",
+          "widget": {
+            "name": "denoise"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "LATENT",
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            76
+          ]
+        }
+      ],
+      "title": "Cell 5 sampler",
+      "widgets_values": [
+        840004,
+        "randomize",
+        8,
+        3.5,
+        "euler",
+        "normal",
+        1
+      ]
+    },
+    {
+      "id": 37,
+      "type": "VAEDecode",
+      "pos": [
+        1746,
+        1386
+      ],
+      "size": [
+        140,
+        46
+      ],
+      "flags": {},
+      "order": 37,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "VAEDecode"
+      },
+      "inputs": [
+        {
+          "localized_name": "samples",
+          "name": "samples",
+          "type": "LATENT",
+          "link": 76
+        },
+        {
+          "localized_name": "vae",
+          "name": "vae",
+          "type": "VAE",
+          "link": 77
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            78
+          ]
+        }
+      ],
+      "title": "Cell 5 decode"
+    },
+    {
+      "id": 38,
+      "type": "CharacterDesignerCellImageSaver",
+      "pos": [
+        1746,
+        1458
+      ],
+      "size": [
+        352.41953125,
+        122
+      ],
+      "flags": {},
+      "order": 43,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CharacterDesignerCellImageSaver"
+      },
+      "inputs": [
+        {
+          "localized_name": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "link": 78
+        },
+        {
+          "localized_name": "cell_json",
+          "name": "cell_json",
+          "type": "STRING",
+          "link": 79
+        },
+        {
+          "localized_name": "overwrite",
+          "name": "overwrite",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "overwrite"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "sheet_name",
+          "name": "sheet_name",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "sheet_name"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "links": [
+            80
+          ]
+        },
+        {
+          "localized_name": "image_path",
+          "name": "image_path",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "manifest_json",
+          "name": "manifest_json",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "title": "Cell 5 save/reuse",
+      "widgets_values": [
+        true,
+        ""
+      ]
+    },
+    {
+      "id": 39,
+      "type": "CharacterDesignerCellPromptSelector",
+      "pos": [
+        2142,
+        864
+      ],
+      "size": [
+        376.714453125,
+        198
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CharacterDesignerCellPromptSelector"
+      },
+      "inputs": [
+        {
+          "localized_name": "cells_json",
+          "name": "cells_json",
+          "type": "STRING",
+          "link": 81
+        },
+        {
+          "localized_name": "cell_index",
+          "name": "cell_index",
+          "type": "INT",
+          "widget": {
+            "name": "cell_index"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "prompt",
+          "name": "prompt",
+          "type": "STRING",
+          "links": [
+            83
+          ]
+        },
+        {
+          "localized_name": "label",
+          "name": "label",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "cell_index",
+          "name": "cell_index",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "cell_count",
+          "name": "cell_count",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "cell_json",
+          "name": "cell_json",
+          "type": "STRING",
+          "links": [
+            95
+          ]
+        },
+        {
+          "localized_name": "negative_prompt",
+          "name": "negative_prompt",
+          "type": "STRING",
+          "links": [
+            85
+          ]
+        },
+        {
+          "localized_name": "width",
+          "name": "width",
+          "type": "INT",
+          "links": [
+            86
+          ]
+        },
+        {
+          "localized_name": "height",
+          "name": "height",
+          "type": "INT",
+          "links": [
+            87
+          ]
+        }
+      ],
+      "title": "Cell 6 prompt",
+      "widgets_values": [
+        5
+      ]
+    },
+    {
+      "id": 40,
+      "type": "CLIPTextEncode",
+      "pos": [
+        2142,
+        1098
+      ],
+      "size": [
+        400,
+        200
+      ],
+      "flags": {},
+      "order": 24,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "inputs": [
+        {
+          "localized_name": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          },
+          "link": 83
+        },
+        {
+          "localized_name": "clip",
+          "name": "clip",
+          "type": "CLIP",
+          "link": 82
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "CONDITIONING",
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": [
+            89
+          ]
+        }
+      ],
+      "title": "Cell 6 positive",
+      "widgets_values": [
+        ""
+      ]
+    },
+    {
+      "id": 41,
+      "type": "CLIPTextEncode",
+      "pos": [
+        2142,
+        1314
+      ],
+      "size": [
+        400,
+        200
+      ],
+      "flags": {},
+      "order": 25,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "inputs": [
+        {
+          "localized_name": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          },
+          "link": 85
+        },
+        {
+          "localized_name": "clip",
+          "name": "clip",
+          "type": "CLIP",
+          "link": 84
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "CONDITIONING",
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": [
+            90
+          ]
+        }
+      ],
+      "title": "Cell 6 negative",
+      "widgets_values": [
+        ""
+      ]
+    },
+    {
+      "id": 42,
+      "type": "EmptyLatentImage",
+      "pos": [
+        2142,
+        1530
+      ],
+      "size": [
+        270,
+        106
+      ],
+      "flags": {},
+      "order": 26,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "EmptyLatentImage"
+      },
+      "inputs": [
+        {
+          "localized_name": "width",
+          "name": "width",
+          "type": "INT",
+          "widget": {
+            "name": "width"
+          },
+          "link": 86
+        },
+        {
+          "localized_name": "height",
+          "name": "height",
+          "type": "INT",
+          "widget": {
+            "name": "height"
+          },
+          "link": 87
+        },
+        {
+          "localized_name": "batch_size",
+          "name": "batch_size",
+          "type": "INT",
+          "widget": {
+            "name": "batch_size"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "LATENT",
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            91
+          ]
+        }
+      ],
+      "title": "Cell 6 exact panel size",
+      "widgets_values": [
+        1024,
+        1024,
+        1
+      ]
+    },
+    {
+      "id": 43,
+      "type": "KSampler",
+      "pos": [
+        2574,
+        1098
+      ],
+      "size": [
+        270,
+        262
+      ],
+      "flags": {},
+      "order": 32,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "KSampler"
+      },
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
+          "link": 88
+        },
+        {
+          "localized_name": "seed",
+          "name": "seed",
+          "type": "INT",
+          "widget": {
+            "name": "seed"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "steps",
+          "name": "steps",
+          "type": "INT",
+          "widget": {
+            "name": "steps"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "cfg",
+          "name": "cfg",
+          "type": "FLOAT",
+          "widget": {
+            "name": "cfg"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "sampler_name",
+          "name": "sampler_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "sampler_name"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "scheduler",
+          "name": "scheduler",
+          "type": "COMBO",
+          "widget": {
+            "name": "scheduler"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "positive",
+          "name": "positive",
+          "type": "CONDITIONING",
+          "link": 89
+        },
+        {
+          "localized_name": "negative",
+          "name": "negative",
+          "type": "CONDITIONING",
+          "link": 90
+        },
+        {
+          "localized_name": "latent_image",
+          "name": "latent_image",
+          "type": "LATENT",
+          "link": 91
+        },
+        {
+          "localized_name": "denoise",
+          "name": "denoise",
+          "type": "FLOAT",
+          "widget": {
+            "name": "denoise"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "LATENT",
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            92
+          ]
+        }
+      ],
+      "title": "Cell 6 sampler",
+      "widgets_values": [
+        840005,
+        "randomize",
+        8,
+        3.5,
+        "euler",
+        "normal",
+        1
+      ]
+    },
+    {
+      "id": 44,
+      "type": "VAEDecode",
+      "pos": [
+        2574,
+        1386
+      ],
+      "size": [
+        140,
+        46
+      ],
+      "flags": {},
+      "order": 38,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "VAEDecode"
+      },
+      "inputs": [
+        {
+          "localized_name": "samples",
+          "name": "samples",
+          "type": "LATENT",
+          "link": 92
+        },
+        {
+          "localized_name": "vae",
+          "name": "vae",
+          "type": "VAE",
+          "link": 93
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            94
+          ]
+        }
+      ],
+      "title": "Cell 6 decode"
+    },
+    {
+      "id": 45,
+      "type": "CharacterDesignerCellImageSaver",
+      "pos": [
+        2574,
+        1458
+      ],
+      "size": [
+        352.41953125,
+        122
+      ],
+      "flags": {},
+      "order": 44,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CharacterDesignerCellImageSaver"
+      },
+      "inputs": [
+        {
+          "localized_name": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "link": 94
+        },
+        {
+          "localized_name": "cell_json",
+          "name": "cell_json",
+          "type": "STRING",
+          "link": 95
+        },
+        {
+          "localized_name": "overwrite",
+          "name": "overwrite",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "overwrite"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "sheet_name",
+          "name": "sheet_name",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "sheet_name"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "links": [
+            96
+          ]
+        },
+        {
+          "localized_name": "image_path",
+          "name": "image_path",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "manifest_json",
+          "name": "manifest_json",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "title": "Cell 6 save/reuse",
+      "widgets_values": [
+        true,
+        ""
+      ]
+    },
+    {
+      "id": 46,
+      "type": "CharacterDesignerSheetComposer",
+      "pos": [
+        3006,
+        594
+      ],
+      "size": [
+        351.8521484375,
+        306
+      ],
+      "flags": {},
+      "order": 46,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CharacterDesignerSheetComposer"
+      },
+      "inputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 97
+        },
+        {
+          "localized_name": "layout",
+          "name": "layout",
+          "type": "COMBO",
+          "widget": {
+            "name": "layout"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "columns",
+          "name": "columns",
+          "type": "INT",
+          "widget": {
+            "name": "columns"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "short_edge",
+          "name": "short_edge",
+          "type": "INT",
+          "widget": {
+            "name": "short_edge"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "aspect",
+          "name": "aspect",
+          "type": "COMBO",
+          "widget": {
+            "name": "aspect"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "captions",
+          "name": "captions",
+          "type": "COMBO",
+          "widget": {
+            "name": "captions"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "fit",
+          "name": "fit",
+          "type": "COMBO",
+          "widget": {
+            "name": "fit"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "allow_partial",
+          "name": "allow_partial",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "allow_partial"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "cells_json",
+          "name": "cells_json",
+          "shape": 7,
+          "type": "STRING",
+          "link": 98
+        },
+        {
+          "localized_name": "layout_json",
+          "name": "layout_json",
+          "shape": 7,
+          "type": "STRING",
+          "link": 99
+        },
+        {
+          "localized_name": "background_color",
+          "name": "background_color",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "background_color"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "sheet_image",
+          "name": "sheet_image",
+          "type": "IMAGE",
+          "links": [
+            100,
+            103
+          ]
+        },
+        {
+          "localized_name": "layout_json",
+          "name": "layout_json",
+          "type": "STRING",
+          "links": [
+            101
+          ]
+        },
+        {
+          "localized_name": "cell_count",
+          "name": "cell_count",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "width",
+          "name": "width",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "height",
+          "name": "height",
+          "type": "INT",
+          "links": null
+        }
+      ],
+      "title": "3. Compose expression sheet",
+      "widgets_values": [
+        "plan",
+        0,
+        0,
+        "plan",
+        "plan",
+        "plan",
+        false,
+        ""
+      ]
+    },
+    {
+      "id": 47,
+      "type": "CharacterDesignerSheetCellExtractor",
+      "pos": [
+        3006,
+        954
+      ],
+      "size": [
+        372.43515625,
+        186
+      ],
+      "flags": {},
+      "order": 48,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CharacterDesignerSheetCellExtractor"
+      },
+      "inputs": [
+        {
+          "localized_name": "sheet_image",
+          "name": "sheet_image",
+          "type": "IMAGE",
+          "link": 100
+        },
+        {
+          "localized_name": "layout_json",
+          "name": "layout_json",
+          "type": "STRING",
+          "link": 101
+        },
+        {
+          "localized_name": "mode",
+          "name": "mode",
+          "type": "COMBO",
+          "widget": {
+            "name": "mode"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "cell_index",
+          "name": "cell_index",
+          "type": "INT",
+          "widget": {
+            "name": "cell_index"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "include_caption_band",
+          "name": "include_caption_band",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "include_caption_band"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "cells_json",
+          "name": "cells_json",
+          "shape": 7,
+          "type": "STRING",
+          "link": 102
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "links": [
+            104
+          ]
+        },
+        {
+          "localized_name": "cell_count",
+          "name": "cell_count",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "width",
+          "name": "width",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "height",
+          "name": "height",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "manifest_json",
+          "name": "manifest_json",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "title": "4. Extract expressions",
+      "widgets_values": [
+        "all_uniform_batch",
+        0,
+        false
+      ]
+    },
+    {
+      "id": 48,
+      "type": "PreviewImage",
+      "pos": [
+        3402,
+        594
+      ],
+      "size": [
+        140,
+        26
+      ],
+      "flags": {},
+      "order": 47,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      },
+      "inputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 103
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "links": null
+        }
+      ],
+      "title": "Composed expression sheet"
+    },
+    {
+      "id": 49,
+      "type": "PreviewImage",
+      "pos": [
+        3402,
+        954
+      ],
+      "size": [
+        140,
+        26
+      ],
+      "flags": {},
+      "order": 49,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      },
+      "inputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 104
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "links": null
+        }
+      ],
+      "title": "Reusable expression panels"
+    },
+    {
+      "id": 50,
+      "type": "MarkdownNote",
+      "pos": [
+        36,
+        1116
+      ],
+      "size": [
+        140,
+        60
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "properties": {},
+      "inputs": [],
+      "outputs": [],
+      "title": "Workflow notes",
+      "widgets_values": [
+        "Parallel basic-six expression workflow, independent from the pose sheet. Run it beside or after the pose workflow. Saved cells land in output/CharacterDesignerSheets/expression_sheet_parallel."
+      ],
+      "color": "#432",
+      "bgcolor": "#653"
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      1,
+      4,
+      0,
+      "STRING"
+    ],
+    [
+      2,
+      2,
+      1,
+      5,
+      1,
+      "CLIP"
+    ],
+    [
+      3,
+      4,
+      0,
+      5,
+      0,
+      "STRING"
+    ],
+    [
+      4,
+      2,
+      1,
+      6,
+      1,
+      "CLIP"
+    ],
+    [
+      5,
+      4,
+      5,
+      6,
+      0,
+      "STRING"
+    ],
+    [
+      6,
+      4,
+      6,
+      7,
+      0,
+      "INT"
+    ],
+    [
+      7,
+      4,
+      7,
+      7,
+      1,
+      "INT"
+    ],
+    [
+      8,
+      2,
+      0,
+      8,
+      0,
+      "MODEL"
+    ],
+    [
+      9,
+      5,
+      0,
+      8,
+      6,
+      "CONDITIONING"
+    ],
+    [
+      10,
+      6,
+      0,
+      8,
+      7,
+      "CONDITIONING"
+    ],
+    [
+      11,
+      7,
+      0,
+      8,
+      8,
+      "LATENT"
+    ],
+    [
+      12,
+      8,
+      0,
+      9,
+      0,
+      "LATENT"
+    ],
+    [
+      13,
+      2,
+      2,
+      9,
+      1,
+      "VAE"
+    ],
+    [
+      14,
+      9,
+      0,
+      10,
+      0,
+      "IMAGE"
+    ],
+    [
+      15,
+      4,
+      4,
+      10,
+      1,
+      "STRING"
+    ],
+    [
+      16,
+      10,
+      0,
+      3,
+      1,
+      "IMAGE"
+    ],
+    [
+      17,
+      1,
+      1,
+      11,
+      0,
+      "STRING"
+    ],
+    [
+      18,
+      2,
+      1,
+      12,
+      1,
+      "CLIP"
+    ],
+    [
+      19,
+      11,
+      0,
+      12,
+      0,
+      "STRING"
+    ],
+    [
+      20,
+      2,
+      1,
+      13,
+      1,
+      "CLIP"
+    ],
+    [
+      21,
+      11,
+      5,
+      13,
+      0,
+      "STRING"
+    ],
+    [
+      22,
+      11,
+      6,
+      14,
+      0,
+      "INT"
+    ],
+    [
+      23,
+      11,
+      7,
+      14,
+      1,
+      "INT"
+    ],
+    [
+      24,
+      2,
+      0,
+      15,
+      0,
+      "MODEL"
+    ],
+    [
+      25,
+      12,
+      0,
+      15,
+      6,
+      "CONDITIONING"
+    ],
+    [
+      26,
+      13,
+      0,
+      15,
+      7,
+      "CONDITIONING"
+    ],
+    [
+      27,
+      14,
+      0,
+      15,
+      8,
+      "LATENT"
+    ],
+    [
+      28,
+      15,
+      0,
+      16,
+      0,
+      "LATENT"
+    ],
+    [
+      29,
+      2,
+      2,
+      16,
+      1,
+      "VAE"
+    ],
+    [
+      30,
+      16,
+      0,
+      17,
+      0,
+      "IMAGE"
+    ],
+    [
+      31,
+      11,
+      4,
+      17,
+      1,
+      "STRING"
+    ],
+    [
+      32,
+      17,
+      0,
+      3,
+      2,
+      "IMAGE"
+    ],
+    [
+      33,
+      1,
+      1,
+      18,
+      0,
+      "STRING"
+    ],
+    [
+      34,
+      2,
+      1,
+      19,
+      1,
+      "CLIP"
+    ],
+    [
+      35,
+      18,
+      0,
+      19,
+      0,
+      "STRING"
+    ],
+    [
+      36,
+      2,
+      1,
+      20,
+      1,
+      "CLIP"
+    ],
+    [
+      37,
+      18,
+      5,
+      20,
+      0,
+      "STRING"
+    ],
+    [
+      38,
+      18,
+      6,
+      21,
+      0,
+      "INT"
+    ],
+    [
+      39,
+      18,
+      7,
+      21,
+      1,
+      "INT"
+    ],
+    [
+      40,
+      2,
+      0,
+      22,
+      0,
+      "MODEL"
+    ],
+    [
+      41,
+      19,
+      0,
+      22,
+      6,
+      "CONDITIONING"
+    ],
+    [
+      42,
+      20,
+      0,
+      22,
+      7,
+      "CONDITIONING"
+    ],
+    [
+      43,
+      21,
+      0,
+      22,
+      8,
+      "LATENT"
+    ],
+    [
+      44,
+      22,
+      0,
+      23,
+      0,
+      "LATENT"
+    ],
+    [
+      45,
+      2,
+      2,
+      23,
+      1,
+      "VAE"
+    ],
+    [
+      46,
+      23,
+      0,
+      24,
+      0,
+      "IMAGE"
+    ],
+    [
+      47,
+      18,
+      4,
+      24,
+      1,
+      "STRING"
+    ],
+    [
+      48,
+      24,
+      0,
+      3,
+      3,
+      "IMAGE"
+    ],
+    [
+      49,
+      1,
+      1,
+      25,
+      0,
+      "STRING"
+    ],
+    [
+      50,
+      2,
+      1,
+      26,
+      1,
+      "CLIP"
+    ],
+    [
+      51,
+      25,
+      0,
+      26,
+      0,
+      "STRING"
+    ],
+    [
+      52,
+      2,
+      1,
+      27,
+      1,
+      "CLIP"
+    ],
+    [
+      53,
+      25,
+      5,
+      27,
+      0,
+      "STRING"
+    ],
+    [
+      54,
+      25,
+      6,
+      28,
+      0,
+      "INT"
+    ],
+    [
+      55,
+      25,
+      7,
+      28,
+      1,
+      "INT"
+    ],
+    [
+      56,
+      2,
+      0,
+      29,
+      0,
+      "MODEL"
+    ],
+    [
+      57,
+      26,
+      0,
+      29,
+      6,
+      "CONDITIONING"
+    ],
+    [
+      58,
+      27,
+      0,
+      29,
+      7,
+      "CONDITIONING"
+    ],
+    [
+      59,
+      28,
+      0,
+      29,
+      8,
+      "LATENT"
+    ],
+    [
+      60,
+      29,
+      0,
+      30,
+      0,
+      "LATENT"
+    ],
+    [
+      61,
+      2,
+      2,
+      30,
+      1,
+      "VAE"
+    ],
+    [
+      62,
+      30,
+      0,
+      31,
+      0,
+      "IMAGE"
+    ],
+    [
+      63,
+      25,
+      4,
+      31,
+      1,
+      "STRING"
+    ],
+    [
+      64,
+      31,
+      0,
+      3,
+      4,
+      "IMAGE"
+    ],
+    [
+      65,
+      1,
+      1,
+      32,
+      0,
+      "STRING"
+    ],
+    [
+      66,
+      2,
+      1,
+      33,
+      1,
+      "CLIP"
+    ],
+    [
+      67,
+      32,
+      0,
+      33,
+      0,
+      "STRING"
+    ],
+    [
+      68,
+      2,
+      1,
+      34,
+      1,
+      "CLIP"
+    ],
+    [
+      69,
+      32,
+      5,
+      34,
+      0,
+      "STRING"
+    ],
+    [
+      70,
+      32,
+      6,
+      35,
+      0,
+      "INT"
+    ],
+    [
+      71,
+      32,
+      7,
+      35,
+      1,
+      "INT"
+    ],
+    [
+      72,
+      2,
+      0,
+      36,
+      0,
+      "MODEL"
+    ],
+    [
+      73,
+      33,
+      0,
+      36,
+      6,
+      "CONDITIONING"
+    ],
+    [
+      74,
+      34,
+      0,
+      36,
+      7,
+      "CONDITIONING"
+    ],
+    [
+      75,
+      35,
+      0,
+      36,
+      8,
+      "LATENT"
+    ],
+    [
+      76,
+      36,
+      0,
+      37,
+      0,
+      "LATENT"
+    ],
+    [
+      77,
+      2,
+      2,
+      37,
+      1,
+      "VAE"
+    ],
+    [
+      78,
+      37,
+      0,
+      38,
+      0,
+      "IMAGE"
+    ],
+    [
+      79,
+      32,
+      4,
+      38,
+      1,
+      "STRING"
+    ],
+    [
+      80,
+      38,
+      0,
+      3,
+      5,
+      "IMAGE"
+    ],
+    [
+      81,
+      1,
+      1,
+      39,
+      0,
+      "STRING"
+    ],
+    [
+      82,
+      2,
+      1,
+      40,
+      1,
+      "CLIP"
+    ],
+    [
+      83,
+      39,
+      0,
+      40,
+      0,
+      "STRING"
+    ],
+    [
+      84,
+      2,
+      1,
+      41,
+      1,
+      "CLIP"
+    ],
+    [
+      85,
+      39,
+      5,
+      41,
+      0,
+      "STRING"
+    ],
+    [
+      86,
+      39,
+      6,
+      42,
+      0,
+      "INT"
+    ],
+    [
+      87,
+      39,
+      7,
+      42,
+      1,
+      "INT"
+    ],
+    [
+      88,
+      2,
+      0,
+      43,
+      0,
+      "MODEL"
+    ],
+    [
+      89,
+      40,
+      0,
+      43,
+      6,
+      "CONDITIONING"
+    ],
+    [
+      90,
+      41,
+      0,
+      43,
+      7,
+      "CONDITIONING"
+    ],
+    [
+      91,
+      42,
+      0,
+      43,
+      8,
+      "LATENT"
+    ],
+    [
+      92,
+      43,
+      0,
+      44,
+      0,
+      "LATENT"
+    ],
+    [
+      93,
+      2,
+      2,
+      44,
+      1,
+      "VAE"
+    ],
+    [
+      94,
+      44,
+      0,
+      45,
+      0,
+      "IMAGE"
+    ],
+    [
+      95,
+      39,
+      4,
+      45,
+      1,
+      "STRING"
+    ],
+    [
+      96,
+      45,
+      0,
+      3,
+      6,
+      "IMAGE"
+    ],
+    [
+      97,
+      3,
+      0,
+      46,
+      0,
+      "IMAGE"
+    ],
+    [
+      98,
+      1,
+      1,
+      46,
+      8,
+      "STRING"
+    ],
+    [
+      99,
+      1,
+      2,
+      46,
+      9,
+      "STRING"
+    ],
+    [
+      100,
+      46,
+      0,
+      47,
+      0,
+      "IMAGE"
+    ],
+    [
+      101,
+      46,
+      1,
+      47,
+      1,
+      "STRING"
+    ],
+    [
+      102,
+      1,
+      1,
+      47,
+      5,
+      "STRING"
+    ],
+    [
+      103,
+      46,
+      0,
+      48,
+      0,
+      "IMAGE"
+    ],
+    [
+      104,
+      47,
+      0,
+      49,
+      0,
+      "IMAGE"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.9,
+      "offset": [
+        416,
+        110
+      ]
+    }
+  },
+  "version": 0.4
+}

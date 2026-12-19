@@ -32,7 +32,7 @@ CosmicCrafter-H3-Studio runtime code is GPL-3.0-only (see LICENSE).
 
 ## Character Designer
 
-`character_designer/` combines two separately attributed upstream bodies of
+`character_designer/` combines separately attributed upstream bodies of
 work inside this GPL-3.0-only package:
 
 - The interactive 3D Poser editor, browser control-pass renderer, mannequin
@@ -51,6 +51,15 @@ work inside this GPL-3.0-only package:
   wrappers in `character_designer/sheet_nodes.py` are modular adaptations for
   this GPL package and intentionally do not reproduce the upstream monolithic
   node or web application.
+- The expression-transfer engine in `character_designer/expression_engine/`
+  is adapted from H3MD Expression Studio, AGPL-3.0, with license/notice files
+  retained in that directory. It includes MIT-licensed LivePortrait network
+  code and the MIT-licensed OpenCV YuNet detector. LivePortrait model weights
+  are not vendored; a pinned upstream revision is downloaded on first use into
+  ComfyUI's `models/liveportrait` folder and verified by SHA-256.
+- The visual planner's pose, view, and expression icons are original inline
+  SVG/interface geometry created for this package. No upstream planner bitmap
+  artwork is vendored.
 
 ## Absorbed nodes
 

@@ -48,7 +48,7 @@ from typing import Any, Iterable, Sequence
 MAX_PICTURES = 9
 MAX_VIDEOS = 3
 MAX_AUDIOS = 3
-MAX_CELLS = 24
+MAX_CELLS = 64
 MIN_CELL_FRAMES = 5
 MAX_CELL_FRAMES = 425
 DEFAULT_CELL_FRAMES = 22
@@ -255,13 +255,13 @@ VIEWS: tuple[SheetOption, ...] = (
     SheetOption(
         "front",
         "Full body (facing forward)",
-        "Full body straight on, standing, weight even, arms clear of the body. "
-        + _FULL_BODY_SHOT + " Both feet are on the ground and visible.",
+        "Full body straight on, facing the camera. "
+        + _FULL_BODY_SHOT,
     ),
     SheetOption(
         "profile",
         "Full body (90 degrees, side)",
-        "Full body at exactly 90 degrees, viewed from the side, standing profile. "
+        "Full body at exactly 90 degrees, viewed from the side in profile. "
         + _FULL_BODY_SHOT + " Head and body face the same direction, so only the "
         "side of the face is visible: looking straight ahead, gaze away from the "
         "camera, no eye contact with the viewer.",
@@ -293,8 +293,8 @@ VIEWS: tuple[SheetOption, ...] = (
     SheetOption(
         "back",
         "Full body (from behind)",
-        "Full body seen from directly behind, back and the back of the head visible, "
-        "standing. " + _FULL_BODY_SHOT + " Face turned away from the camera: no eye "
+        "Full body seen from directly behind, with the back and the back of the head "
+        "visible. " + _FULL_BODY_SHOT + " Face turned away from the camera: no eye "
         "contact, the subject is not looking at the viewer.",
     ),
     # --- the angles a turnaround is missing without ------------------------------
@@ -306,8 +306,7 @@ VIEWS: tuple[SheetOption, ...] = (
         "Three-quarter (45 degrees)",
         "Full body turned 45 degrees toward the viewer's left, three-quarter view: the near "
         "shoulder is closer to the lens, the far shoulder sits behind it, and both eyes "
-        "are still visible. " + _FULL_BODY_SHOT + " Both feet are on the ground and "
-        "visible.",
+        "are still visible. " + _FULL_BODY_SHOT,
     ),
     SheetOption(
         "three-quarter-right",
@@ -315,7 +314,7 @@ VIEWS: tuple[SheetOption, ...] = (
         "Full body turned 45 degrees toward the viewer's right, three-quarter view: the "
         "subject's left shoulder is nearer the lens and the right one sits behind it, both "
         "eyes are still visible, and the toes point toward the right edge of the frame. "
-        + _FULL_BODY_SHOT + " Both feet are on the ground and visible.",
+        + _FULL_BODY_SHOT,
     ),
     SheetOption(
         "three-quarter-back",
@@ -372,16 +371,14 @@ VIEWS: tuple[SheetOption, ...] = (
         "high-angle",
         "Full body (from above, high angle)",
         "Full body from a high angle: the camera looks down at about 30 degrees, so the "
-        "head is nearest the lens and the feet are furthest away. " + _FULL_BODY_SHOT
-        + " Both feet are on the ground and visible.",
+        "head is nearest the lens and the feet are furthest away. " + _FULL_BODY_SHOT,
     ),
     SheetOption(
         "low-angle",
         "Full body (from below, low angle)",
         "Full body from a low angle: the camera sits low and looks up at about 30 "
         "degrees, so the legs and hips are nearest the lens and the head is furthest "
-        "away - an upward view of the whole figure, not a close-up. " + _FULL_BODY_SHOT
-        + " Both feet are on the ground and visible.",
+        "away - an upward view of the whole figure, not a close-up. " + _FULL_BODY_SHOT,
     ),
     SheetOption(
         "over-shoulder",
@@ -413,6 +410,20 @@ VIEWS: tuple[SheetOption, ...] = (
         "toward the camera. No head and no face in shot.",
     ),
     SheetOption(
+        "torso",
+        "Torso and waist",
+        "Framed from the shoulders to the hips: chest, waist, torso shape, posture and "
+        "clothing fit all inside the frame, straight on and centered. No head, no face "
+        "and no feet in shot.",
+    ),
+    SheetOption(
+        "chest",
+        "Chest and upper torso",
+        "Framed from the collarbone line to the waist, with everything above the "
+        "collarbone line outside the frame: chest, shoulders, upper torso shape, posture "
+        "and clothing fit all inside the frame, straight on and centered. No hips in shot.",
+    ),
+    SheetOption(
         "mouth",
         "Mouth (close up)",
         "Close-up of the mouth and chin only: lips, teeth if they show, and the chin "
@@ -433,20 +444,20 @@ VIEWS: tuple[SheetOption, ...] = (
     SheetOption(
         "breasts",
         "Breasts (close up)",
-        "Framed on the chest: both breasts inside the frame, straight on and fully "
+        "Framed on the unclothed chest: both breasts inside the frame, straight on and fully "
         "visible, nipples in shot, the collarbone above the frame. No face in shot.",
     ),
     SheetOption(
         "groin",
         "Groin (close up)",
-        "Framed on the groin and the top of the thighs: the genital area inside the "
+        "Framed on the unclothed groin and the top of the thighs: the genital area inside the "
         "frame, straight on with the legs slightly apart, the waist above the frame. "
         "No face in shot.",
     ),
     SheetOption(
         "butt",
         "Butt (close up, from behind)",
-        "Framed on the buttocks seen from directly behind at hip height: both cheeks "
+        "Framed on the unclothed buttocks seen from directly behind at hip height: both cheeks "
         "inside the frame, the lower back above the frame and the thighs below it. No "
         "face in shot.",
     ),
@@ -475,6 +486,8 @@ FRAMING_DISTANCES: dict[str, str] = {
     "eyes": "close",
     "hands": "close",
     "legs": "close",
+    "torso": "close",
+    "chest": "close",
     # The detail crops added for the closeup boards: all close, and none of them is the
     # distance of the framing they were cut from (see the note above).
     "mouth": "close",
@@ -525,9 +538,32 @@ PROFILE_FRAMINGS: tuple[str, ...] = (
 #: groin close-up, so an expression option must not add a line about one. The mouth crop is
 #: deliberately NOT here - it is the framing an expression is READ from.
 NO_FACE_FRAMINGS: tuple[str, ...] = (
-    "back", "three-quarter-back", "head-back", "hands", "legs",
+    "back", "three-quarter-back", "head-back", "hands", "legs", "torso", "chest",
     "feet", "breasts", "groin", "butt",
 )
+
+#: Detail crops where the head itself must stay out of frame. These need a different
+#: lighting/negative contract from back views, where the head is visible but the face is not.
+NO_HEAD_DETAIL_VIEWS: tuple[str, ...] = (
+    "hands", "legs", "torso", "chest", "feet", "breasts", "groin", "butt",
+)
+
+#: Detail crops that explicitly document unclothed adult anatomy when selected.
+ANATOMY_DETAIL_VIEWS: tuple[str, ...] = ("breasts", "groin", "butt")
+
+#: Positive, spatially explicit crop constraints for detail views. These are placed at the
+#: end of the prompt because the initial identity description often mentions the face; the
+#: final instruction must make clear which body parts are inside the frame and which are outside it.
+DETAIL_CROP_CONSTRAINTS: dict[str, str] = {
+    "hands": "The frame contains only both hands and wrists, raised beside the chest with palms toward the camera; the head, torso, legs and feet are outside the frame.",
+    "legs": "The frame contains only the body from the waist down: hips, both legs, legwear if any and footwear; the head, chest and arms are outside the frame.",
+    "torso": "The frame contains only the torso from the shoulders to the hips; the head, face, hands and feet are outside the frame.",
+    "chest": "The frame contains only the chest and upper torso from the collarbone line down to the waist; everything above the collarbone line is outside the frame, and the hips and hands are outside the frame.",
+    "feet": "The frame contains only both feet and ankles, feet together on the seamless studio floor and pointing toward the camera; the legs above the ankle, torso, head and face are outside the frame.",
+    "breasts": "The frame contains only the unclothed chest and breasts; the head, face, waist and hands are outside the frame.",
+    "groin": "The frame contains only the unclothed groin and upper thighs; the waist, head and face are outside the frame.",
+    "butt": "The frame contains only the unclothed buttocks, lower back and upper thighs, seen directly from behind at hip height; the head, face, chest and front torso are outside the frame.",
+}
 
 #: The framings whose own frame text says the subject is NOT looking at the viewer (a
 #: side view, a back view). Read from :data:`VIEWS` so the two can never drift apart: an
@@ -579,6 +615,8 @@ VIEW_VARIANTS: dict[str, str] = {
     "head-back": "single",
     "hands": "single",
     "legs": "single",
+    "torso": "single",
+    "chest": "single",
     # The mouth crop carries an expression (that is what a mouth board is for); the feet and
     # the body crops look the same whatever the face is doing, so multiplying them by an
     # expression would only spend renders.
@@ -646,9 +684,10 @@ POSES: tuple[SheetOption, ...] = (
     SheetOption(
         "lying",
         "Lying on the back",
-        "Lying on the back flat on the floor, the body in one straight line, arms at the "
-        "sides with the palms up, toes pointed, head resting on the floor and the face "
-        "turned upward.",
+        "Lying flat on the back on the studio surface, photographed squarely from directly "
+        "above, the body vertical in the frame with the head toward the top edge and the "
+        "feet toward the bottom edge, the body in one straight line, arms at the sides "
+        "with the palms up, toes pointed, face looking up into the camera.",
     ),
     SheetOption(
         "walking",
@@ -697,14 +736,14 @@ POSES: tuple[SheetOption, ...] = (
 
 EXPRESSIONS: tuple[SheetOption, ...] = (
     SheetOption("neutral", "Neutral", "Neutral expression, mouth closed, relaxed brow."),
-    SheetOption("smile", "Smile", "Warm smile, eyes engaged.", aside="Warm smile."),
+    SheetOption("smile", "Smile", "Warm smile, lifted mouth corners, raised cheeks, eyes engaged.", aside="Warm smile, lifted mouth corners, raised cheeks."),
     SheetOption("smirk", "Smirk", "Small one-sided smirk."),
     SheetOption("frown", "Frown", "Frowning, brows drawn down."),
-    SheetOption("anger", "Anger", "Angry expression, hard stare, jaw set."),
+    SheetOption("anger", "Anger", "Angry expression, knitted brows, hard fixed stare, mouth corners pulled down, jaw set."),
     SheetOption("fear", "Fear", "Fearful expression, wide eyes, tense mouth."),
     SheetOption("surprised", "Surprised", "Surprised expression, eyebrows raised, mouth open."),
     SheetOption("embarrassed", "Embarrassed", "Embarrassed expression, flushed cheeks, averted eyes."),
-    SheetOption("crying", "Crying", "Crying, wet eyes, distressed expression."),
+    SheetOption("crying", "Crying", "Crying, wet eyes with visible tears, pinched raised brows, mouth corners pulled down, distressed expression."),
     # --- the in-betweens every blink and every breath needs ------------------------
     # A sheet with only big emotions teaches big emotions: closed eyes, a parted mouth
     # and a laugh are the states a video spends most of its frames in.
@@ -1122,6 +1161,12 @@ class SheetCell:
         return _EXPRESSION_BY_KEY.get(self.expression, _EXPRESSION_BY_KEY["neutral"])
 
     @property
+    def expression_label(self) -> str:
+        if self.expression in _EXPRESSION_BY_KEY:
+            return self.expression_option.label
+        return self.expression.replace("-", " ").strip().title() or "Neutral"
+
+    @property
     def label(self) -> str:
         """Default on-sheet caption when the cell has no explicit one."""
         if self.caption.strip():
@@ -1130,7 +1175,7 @@ class SheetCell:
         if self.view in ("front", "profile", "back"):
             parts.append(self.pose_option.label)
         if self.view in ("face", "portrait", "portrait-three-quarter"):
-            parts.append(self.expression_option.label)
+            parts.append(self.expression_label)
         return " · ".join(parts)
 
 
@@ -3157,6 +3202,39 @@ def light_clause() -> str:
     return LIGHT_CLAUSE
 
 
+#: Same key direction and shadow-free backdrop, without invoking facial features in crops
+#: where the head must not appear. Naming jaws/catchlights there pulls a face back into
+#: exactly the panels whose framing forbids one.
+LIGHT_CLAUSE_NO_HEAD = (
+    "One soft key light from the upper front-left of the frame, the same direction in every "
+    "panel: gentle directional shading across the visible body detail, with detail still "
+    "visible in the shadow, no hard-edged or second light, and no cast shadow on the backdrop."
+)
+
+
+def light_clause_for_view(view: Any) -> str:
+    """The light sentence a framing can truthfully satisfy."""
+    if str(view or "").strip().lower() in NO_HEAD_DETAIL_VIEWS:
+        return LIGHT_CLAUSE_NO_HEAD
+    return light_clause()
+
+
+def identity_line_for_view(view: Any) -> str:
+    """Identity continuity that does not contradict the selected detail crop."""
+    key = str(view or "").strip().lower()
+    if key in ANATOMY_DETAIL_VIEWS:
+        return (
+            "Keep the same person across every image: identity, body proportions, skin tone "
+            "and anatomy."
+        )
+    if key in NO_HEAD_DETAIL_VIEWS:
+        return (
+            "Keep the same person across every image: identity, body proportions, skin tone, "
+            "and any visible clothing."
+        )
+    return "Keep the same person across every image: identity, hair, body proportions and clothing."
+
+
 def background_clause(spec: SheetSpec) -> str:
     """What the model is told to put behind the figure, as a noun phrase.
 
@@ -3179,6 +3257,51 @@ def background_clause(spec: SheetSpec) -> str:
             return reference_background_clause(spec, reference)
     option = _BACKGROUND_BY_KEY.get(choice) or _BACKGROUND_BY_KEY["neutral"]
     return option.prompt or _BACKGROUND_BY_KEY["neutral"].prompt
+
+
+def detail_crop_constraint(view: Any) -> str:
+    """Final positive crop constraint for a detail view, or ``""``."""
+    return DETAIL_CROP_CONSTRAINTS.get(str(view or "").strip().lower(), "")
+
+
+def lying_surface_clause(spec: SheetSpec) -> str:
+    """Surface wording for poses or close-ups that physically need a floor.
+
+    The ordinary backdrop deliberately forbids floors because video models otherwise invent
+    rooms. A lying pose cannot satisfy that instruction, so this clause keeps the seamless
+    sheet look while explicitly allowing the surface the body is lying on.
+    """
+    choice = spec.render.background
+    if choice == "custom":
+        base = spec.render.background_custom.strip().rstrip(".") or "neutral grey"
+    elif choice == "tan":
+        base = f"neutral tan ({TAN_HEX})"
+    elif choice == "white":
+        base = "pure white"
+    elif choice == "grey":
+        base = "mid-grey studio neutral"
+    elif choice == "black":
+        base = "black"
+    elif choice == "green":
+        base = "chroma-key green (#00B140)"
+    elif choice == "blue":
+        base = "chroma-key blue (#0000FF)"
+    else:
+        base = "neutral grey"
+    return (
+        f"a continuous flat seamless {base} studio surface beneath and behind the subject, "
+        "evenly lit with no gradient, no vignette, no hot spot, no visible horizon line, "
+        "no walls, no ceiling, no doors, no windows, no furniture, and no props"
+    )
+
+
+def background_clause_for_view(spec: SheetSpec, view: Any) -> str:
+    """Backdrop wording that does not contradict the physical needs of the selected crop."""
+    key = str(view or "").strip().lower()
+    preset_backgrounds = {"neutral", "tan", "white", "grey", "black", "green", "blue"}
+    if key == "feet" and spec.render.background in preset_backgrounds:
+        return lying_surface_clause(spec)
+    return background_clause(spec)
 
 
 def attributes_hidden_by_all(cells: Iterable[SheetCell]) -> tuple[str, ...]:
@@ -3363,7 +3486,12 @@ def cell_shot_lines(
             option.aside if (option.aside and cell.view in NO_EYE_CONTACT_VIEWS) else option.prompt
         )
     if cell.view in FACE_FRAMINGS:
-        lines.append(cell.expression_option.prompt)
+        if cell.expression not in _EXPRESSION_BY_KEY and cell.expression != "neutral":
+            lines.append(
+                f"The facial expression is the connected captured expression preset ({cell.expression_label}); reproduce its exact eye, brow, cheek, mouth, and lip configuration."
+            )
+        else:
+            lines.append(cell.expression_option.prompt)
     elif cell.view not in NO_FACE_FRAMINGS and cell.expression != "neutral":
         # A whole-body framing still takes an expression - it steers the face - and a
         # profile only reads one from the side. A framing with no face in it gets
@@ -3388,21 +3516,33 @@ def cell_closing_lines(
     if not wired:
         # No picture/video reference, so nothing to attribute: say who the person is
         # outright instead of naming references that are not wired in.
-        lines.append(
-            "Keep the same person across every image: identity, hair, body proportions "
-            "and clothing."
-        )
+        lines.append(identity_line_for_view(cell.view))
     if spec.negative_prompt.strip():
         lines.append(f"Do not include: {spec.negative_prompt.strip()}.")
-    lines.append(
-        f"Single person against {background_clause(spec)}, no text, no watermark, no extra people. "
-        f"{light_clause()}"
-    )
+    detail_view = str(cell.view or "").strip().lower() in NO_HEAD_DETAIL_VIEWS
+    if cell.pose == "lying":
+        lines.append(
+            f"Single person lying on {lying_surface_clause(spec)}, camera directly overhead, "
+            f"no text, no watermark, no extra people. {light_clause_for_view(cell.view)}"
+        )
+    elif detail_view:
+        lines.append(
+            f"Tight detail crop against {background_clause_for_view(spec, cell.view)}, no text, no watermark, no extra people. "
+            f"{light_clause_for_view(cell.view)}"
+        )
+    else:
+        lines.append(
+            f"Single person against {background_clause(spec)}, no text, no watermark, no extra people. "
+            f"{light_clause_for_view(cell.view)}"
+        )
     # Last line before the sampler: restate which reference owns the likeness. Cheap
     # to add and the position that carries the most weight.
     reminder = identity_reminder(spec, cell, refs=refs)
     if reminder:
         lines.append(reminder)
+    constraint = detail_crop_constraint(cell.view)
+    if constraint:
+        lines.append(f"Final crop constraint: {constraint}")
     return lines
 
 
@@ -3419,19 +3559,82 @@ def medium_clause(spec: SheetSpec) -> str:
     return str(spec.render.image_medium or "").strip()
 
 
+def medium_clause_for_view(spec: SheetSpec, view: Any) -> str:
+    """Medium wording adjusted so faceless detail crops are not described as portraits."""
+    medium = medium_clause(spec)
+    if str(view or "").strip().lower() in NO_HEAD_DETAIL_VIEWS:
+        medium = medium.replace("editorial portrait photography", "editorial close-up detail photography")
+        medium = medium.replace("natural skin with visible pore-level texture and fine hair detail", "natural skin with visible pore-level texture")
+    return medium
+
+
+_DETAIL_HEAD_FEATURE_RE = re.compile(
+    r"\b(?:face|facial|head|eyes?|eyed|eyebrows?|eyelashes?|nose|mouth|lips?|jaw|chin|"
+    r"cheeks?|gaze|expression|makeup|beard|moustache|mustache|portrait)\b",
+    re.IGNORECASE,
+)
+_DETAIL_HEAD_HAIR_RE = re.compile(r"\b(?:hair|hairstyle|wig|bald)\b", re.IGNORECASE)
+_DETAIL_BODY_HAIR_RE = re.compile(
+    r"\b(?:body|chest|torso|arm|arms|leg|legs|pubic|back)\s+hair\b",
+    re.IGNORECASE,
+)
+
+
+def detail_safe_global_prompt(prompt: Any) -> str:
+    """Remove head-only identity clauses from faceless detail crops without dropping body identity.
+
+    Users naturally write one shared character description containing hair, eyes and face
+    continuity. Those clauses are useful for portraits but actively contradict hands/feet/torso
+    crops, so detail cells keep body, skin, clothing and body-hair clauses while omitting
+    head-only clauses. The fallback still gives the model continuity when the user's description
+    was entirely facial.
+    """
+    text = str(prompt or "").strip()
+    if not text:
+        return ""
+    kept: list[str] = []
+    for clause in re.split(r"[,;.\n]+", text):
+        item = clause.strip()
+        if not item:
+            continue
+        body_hair = bool(_DETAIL_BODY_HAIR_RE.search(item))
+        head_feature = bool(_DETAIL_HEAD_FEATURE_RE.search(item))
+        head_hair = bool(_DETAIL_HEAD_HAIR_RE.search(item)) and not body_hair
+        if head_feature or head_hair:
+            continue
+        kept.append(item)
+    if not kept:
+        return "consistent body proportions, skin tone and visible clothing"
+    return ", ".join(kept)
+
+
 def build_cell_prompt(spec: SheetSpec, cell: SheetCell, *, refs: list[SheetRef] | None = None) -> str:
     """Full prompt for one sheet cell.
 
-    Order matters for H3: the user's global description first (identity), then the
-    reference legend, then the framing/pose/expression instructions for THIS cell,
-    then any extra text the user typed on the cell. Reference tags are always
+    Order matters. Ordinary cells lead with the user's global description (identity);
+    faceless detail crops lead with their exact framing first because identity text often
+    mentions the face. Then come the reference legend, the remaining framing/pose/expression
+    instructions for THIS cell, and any extra text the user typed on the cell. Reference tags are always
     spelled out so the official tag parser matches them. ``refs`` is the subset this
     cell receives (see :func:`cell_references`).
     """
     lines: list[str] = []
+    detail_view = str(cell.view or "").strip().lower() in NO_HEAD_DETAIL_VIEWS
+    body = cell_shot_lines(spec, cell, refs=refs) + cell_closing_lines(spec, cell, refs=refs)
+    if detail_view and body:
+        # Detail crops are crop-generation tasks first and identity tasks second. Leading
+        # with the exact framing prevents face-oriented identity wording from turning the
+        # cell back into a portrait.
+        lines.append(body[0])
     if spec.global_prompt.strip():
-        lines.append(spec.global_prompt.strip())
-    medium = medium_clause(spec)
+        global_prompt = spec.global_prompt.strip()
+        if detail_view:
+            global_prompt = (
+                "Character continuity reference - apply only the traits visible in this detail "
+                f"crop: {detail_safe_global_prompt(global_prompt)}"
+            )
+        lines.append(global_prompt)
+    medium = medium_clause_for_view(spec, cell.view)
     if medium:
         lines.append(medium)
 
@@ -3439,8 +3642,9 @@ def build_cell_prompt(spec: SheetSpec, cell: SheetCell, *, refs: list[SheetRef] 
     if legend:
         lines.append(legend)
 
-    body = cell_shot_lines(spec, cell, refs=refs) + cell_closing_lines(spec, cell, refs=refs)
-    lines.append(" ".join(body))
+    remaining_body = body[1:] if detail_view else body
+    if remaining_body:
+        lines.append(" ".join(remaining_body))
 
     if cell.extra_prompt.strip():
         lines.append(cell.extra_prompt.strip())
@@ -3594,6 +3798,7 @@ def cell_matrix(
     poses: Iterable[str] = (),
     expressions: Iterable[str] = (),
     frames: int = DEFAULT_CELL_FRAMES,
+    allow_custom_expressions: bool = False,
 ) -> list[dict[str, Any]]:
     """Build the cell list for "generate the matrix" (panel convenience + tests).
 
@@ -3616,7 +3821,7 @@ def cell_matrix(
             variants = [(p, "neutral") for p in pose_keys if p in POSE_KEYS]
         elif axis == "expression":
             expression_keys = [str(e).strip().lower() for e in expressions] or ["neutral"]
-            variants = [("neutral", e) for e in expression_keys if e in EXPRESSION_KEYS]
+            variants = [("neutral", e) for e in expression_keys if e in EXPRESSION_KEYS or allow_custom_expressions]
         if not variants:
             variants = [("neutral", "neutral")]
         for pose, expression in variants:
@@ -3659,6 +3864,15 @@ __all__ = [
     "FACE_FRAMINGS",
     "PROFILE_FRAMINGS",
     "NO_FACE_FRAMINGS",
+    "NO_HEAD_DETAIL_VIEWS",
+    "ANATOMY_DETAIL_VIEWS",
+    "DETAIL_CROP_CONSTRAINTS",
+    "detail_crop_constraint",
+    "background_clause_for_view",
+    "medium_clause_for_view",
+    "detail_safe_global_prompt",
+    "light_clause_for_view",
+    "identity_line_for_view",
     "VIEW_VARIANTS",
     "BLUR_KINDS",
     "BLUR_MODES",

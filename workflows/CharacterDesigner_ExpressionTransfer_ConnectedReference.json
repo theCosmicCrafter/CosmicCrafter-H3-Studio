@@ -1,0 +1,658 @@
+{
+  "id": "character-designer-expression-transfer-example",
+  "revision": 1,
+  "last_node_id": 3,
+  "last_link_id": 2,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "LoadImage",
+      "pos": [
+        40,
+        100
+      ],
+      "size": [
+        400,
+        330
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "localized_name": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            1
+          ]
+        },
+        {
+          "localized_name": "MASK",
+          "name": "MASK",
+          "type": "MASK",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "LoadImage"
+      },
+      "widgets_values": [
+        "face_ref.jpeg",
+        "image"
+      ],
+      "title": "Reference portrait (replace with your image)"
+    },
+    {
+      "id": 2,
+      "type": "CharacterDesignerExpressionSheetPlanner",
+      "pos": [
+        500,
+        40
+      ],
+      "size": [
+        760,
+        940
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CharacterDesignerExpressionSheetPlanner"
+      },
+      "inputs": [
+        {
+          "localized_name": "character_description",
+          "name": "character_description",
+          "type": "STRING",
+          "widget": {
+            "name": "character_description"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "expression_set",
+          "name": "expression_set",
+          "type": "COMBO",
+          "widget": {
+            "name": "expression_set"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "view",
+          "name": "view",
+          "type": "COMBO",
+          "widget": {
+            "name": "view"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "medium",
+          "name": "medium",
+          "type": "COMBO",
+          "widget": {
+            "name": "medium"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "reference_style",
+          "name": "reference_style",
+          "type": "COMBO",
+          "widget": {
+            "name": "reference_style"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "prompt_style",
+          "name": "prompt_style",
+          "type": "COMBO",
+          "widget": {
+            "name": "prompt_style"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "layout",
+          "name": "layout",
+          "type": "COMBO",
+          "widget": {
+            "name": "layout"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "columns",
+          "name": "columns",
+          "type": "INT",
+          "widget": {
+            "name": "columns"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "short_edge",
+          "name": "short_edge",
+          "type": "INT",
+          "widget": {
+            "name": "short_edge"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "aspect",
+          "name": "aspect",
+          "type": "COMBO",
+          "widget": {
+            "name": "aspect"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "gap",
+          "name": "gap",
+          "type": "INT",
+          "widget": {
+            "name": "gap"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "padding",
+          "name": "padding",
+          "type": "INT",
+          "widget": {
+            "name": "padding"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "captions",
+          "name": "captions",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "captions"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "background",
+          "name": "background",
+          "type": "COMBO",
+          "widget": {
+            "name": "background"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "background_color",
+          "name": "background_color",
+          "type": "STRING",
+          "widget": {
+            "name": "background_color"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "fit",
+          "name": "fit",
+          "type": "COMBO",
+          "widget": {
+            "name": "fit"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "embed_negative_in_prompt",
+          "name": "embed_negative_in_prompt",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "embed_negative_in_prompt"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "custom_expressions",
+          "name": "custom_expressions",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "custom_expressions"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "negative_prompt",
+          "name": "negative_prompt",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "negative_prompt"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "reference_roles",
+          "name": "reference_roles",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "reference_roles"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "pose_guidance",
+          "name": "pose_guidance",
+          "shape": 7,
+          "type": "STRING",
+          "link": null
+        },
+        {
+          "localized_name": "sheet_name",
+          "name": "sheet_name",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "sheet_name"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "model",
+          "name": "model",
+          "shape": 7,
+          "type": "MODEL",
+          "link": null
+        },
+        {
+          "localized_name": "clip",
+          "name": "clip",
+          "shape": 7,
+          "type": "CLIP",
+          "link": null
+        },
+        {
+          "localized_name": "vae",
+          "name": "vae",
+          "shape": 7,
+          "type": "VAE",
+          "link": null
+        },
+        {
+          "localized_name": "batch_width",
+          "name": "batch_width",
+          "shape": 7,
+          "type": "INT",
+          "widget": {
+            "name": "batch_width"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "batch_height",
+          "name": "batch_height",
+          "shape": 7,
+          "type": "INT",
+          "widget": {
+            "name": "batch_height"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "batch_seed",
+          "name": "batch_seed",
+          "shape": 7,
+          "type": "INT",
+          "widget": {
+            "name": "batch_seed"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "batch_steps",
+          "name": "batch_steps",
+          "shape": 7,
+          "type": "INT",
+          "widget": {
+            "name": "batch_steps"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "batch_cfg",
+          "name": "batch_cfg",
+          "shape": 7,
+          "type": "FLOAT",
+          "widget": {
+            "name": "batch_cfg"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "batch_sampler",
+          "name": "batch_sampler",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "batch_sampler"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "batch_scheduler",
+          "name": "batch_scheduler",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "batch_scheduler"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "batch_seed_mode",
+          "name": "batch_seed_mode",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "batch_seed_mode"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "reference_images",
+          "name": "reference_images",
+          "type": "IMAGE",
+          "link": 1,
+          "shape": 7
+        },
+        {
+          "localized_name": "batch_reference_mode",
+          "name": "batch_reference_mode",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "batch_reference_mode"
+          },
+          "shape": 7
+        },
+        {
+          "localized_name": "batch_reference_end_percent",
+          "name": "batch_reference_end_percent",
+          "type": "FLOAT",
+          "link": null,
+          "widget": {
+            "name": "batch_reference_end_percent"
+          },
+          "shape": 7
+        },
+        {
+          "localized_name": "batch_expression_mode",
+          "name": "batch_expression_mode",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "batch_expression_mode"
+          },
+          "shape": 7
+        },
+        {
+          "localized_name": "transfer_source",
+          "name": "transfer_source",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "transfer_source"
+          },
+          "shape": 7
+        },
+        {
+          "localized_name": "transfer_strength",
+          "name": "transfer_strength",
+          "type": "FLOAT",
+          "link": null,
+          "widget": {
+            "name": "transfer_strength"
+          },
+          "shape": 7
+        },
+        {
+          "localized_name": "transfer_crop_factor",
+          "name": "transfer_crop_factor",
+          "type": "FLOAT",
+          "link": null,
+          "widget": {
+            "name": "transfer_crop_factor"
+          },
+          "shape": 7
+        },
+        {
+          "localized_name": "transfer_style",
+          "name": "transfer_style",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "transfer_style"
+          },
+          "shape": 7
+        },
+        {
+          "localized_name": "transfer_refine_mode",
+          "name": "transfer_refine_mode",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "transfer_refine_mode"
+          },
+          "shape": 7
+        },
+        {
+          "localized_name": "transfer_refine_denoise",
+          "name": "transfer_refine_denoise",
+          "type": "FLOAT",
+          "link": null,
+          "widget": {
+            "name": "transfer_refine_denoise"
+          },
+          "shape": 7
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "sheet_prompt",
+          "name": "sheet_prompt",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "cells_json",
+          "name": "cells_json",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "layout_json",
+          "name": "layout_json",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "cell_count",
+          "name": "cell_count",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "rows",
+          "name": "rows",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "columns",
+          "name": "columns",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "negative_prompt",
+          "name": "negative_prompt",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "sheet_width",
+          "name": "sheet_width",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "sheet_height",
+          "name": "sheet_height",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "sheet_image",
+          "name": "sheet_image",
+          "type": "IMAGE",
+          "links": [
+            2
+          ]
+        },
+        {
+          "localized_name": "cell_images",
+          "name": "cell_images",
+          "type": "IMAGE",
+          "links": null
+        },
+        {
+          "localized_name": "batch_report_json",
+          "name": "batch_report_json",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "title": "Expression transfer from connected reference portrait",
+      "widgets_values": [
+        "A consistent original adult woman character, copper red hair, green eyes, freckles, photorealistic portrait, same identity in every panel",
+        "custom",
+        "face",
+        "photo",
+        "plain_roles",
+        "model_agnostic",
+        "grid",
+        2,
+        700,
+        "2:3",
+        8,
+        12,
+        true,
+        "neutral",
+        "#101014",
+        "cover",
+        false,
+        "neutral,smile,anger,crying",
+        "blurry, extra limbs, distorted face, duplicate face, watermark, text, logo",
+        "",
+        "expression_transfer_connected_reference",
+        512,
+        640,
+        42,
+        16,
+        1.0,
+        "euler",
+        "simple",
+        "fixed",
+        "off",
+        1.0,
+        "transfer",
+        "connected_reference",
+        1.0,
+        1.7,
+        "A",
+        "off",
+        0.35
+      ]
+    },
+    {
+      "id": 3,
+      "type": "SaveImage",
+      "pos": [
+        1360,
+        80
+      ],
+      "size": [
+        270,
+        58
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "properties": {},
+      "inputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 2
+        },
+        {
+          "localized_name": "filename_prefix",
+          "name": "filename_prefix",
+          "type": "STRING",
+          "widget": {
+            "name": "filename_prefix"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "links": null
+        }
+      ],
+      "title": "Finished expression sheet",
+      "widgets_values": [
+        "CharacterDesignerProofs/expression_transfer_connected_reference"
+      ]
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      0,
+      2,
+      33,
+      "IMAGE"
+    ],
+    [
+      2,
+      2,
+      9,
+      3,
+      0,
+      "IMAGE"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.9,
+      "offset": [
+        260,
+        90
+      ]
+    }
+  },
+  "version": 0.4
+}
