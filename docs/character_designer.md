@@ -42,6 +42,21 @@ Expression Planner ─────┘
 
 The pose sheet and expression sheet do not share execution state. They can be queued together, arranged in parallel branches, or chained one after another.
 
+## Visual planner interface
+
+Both sheet planners open with an embedded visual planner rather than a long list of mode/set controls. The original widgets remain the canonical workflow values; the interface only writes them. Hidden duplicates such as `pose_set`, `custom_poses`, `view_set`, `custom_views`, layout, dimensions, captions, fit, and medium are therefore still serialized into the workflow and passed unchanged to backend execution. There is no second planner state file or separate execution path.
+
+The interface provides:
+
+- pose/view/expression cards with original lightweight vector icons;
+- pose-sheet mode tabs for poses, views, and matrices;
+- preset dropdowns plus manual custom selection;
+- live selected-cell counts, including matrix cross-products;
+- style, layout, column, dimension, gap, padding, caption, backdrop, composer-color, and fit controls;
+- an exact-geometry layout preview derived from the same rows, columns, padding, gaps, captions, and aspect calculations used by the backend compositor.
+
+Selecting a preset stores that preset in the canonical widget. Changing any card stores an ordered comma-separated custom list in the corresponding custom-key widget. Widen a node for the responsive two-pane layout; narrow nodes use one scrollable column. A matrix plan larger than the backend's 24-cell cap is called out in the footer rather than silently truncated.
+
 ## Pose-sheet modes
 
 **Pose Sheet Planner** has three modes:
@@ -50,7 +65,7 @@ The pose sheet and expression sheet do not share execution state. They can be qu
 | --- | --- |
 | `pose_sheet` | Selected poses in the first selected view. Default: all 13 poses in the front view. |
 | `view_sheet` | Selected views in a neutral pose, suitable for turnaround/reference sheets. |
-| `pose_view_matrix` | Cross-product of selected views/poses/expressions, capped at 24 cells. |
+| `pose_view_matrix` | Cross-product of selected views/poses, capped at 24 cells. |
 
 Available pose keys:
 
@@ -85,6 +100,7 @@ The package also includes backend-ready checkpoint workflows. They use ordinary 
 | --- | --- |
 | `CharacterDesigner_OnePass_Sheet_Checkpoint.json` | Generate the whole sheet in one sampler pass at the exact planned sheet dimensions, then extract the uniform panels. |
 | `CharacterDesigner_PoseSheet_13Cell_Parallel_Checkpoint.json` | Render all 13 pose cells as independent branches with per-cell prompts, dimensions, seeds, disk saving, ordered assembly, composition, and extraction. |
+| `CharacterDesigner_PoseSheet_13Cell_Parallel_Pony_Example.json` | Concrete Pony/SDXL example of the same 13-cell parallel graph, tuned with a fixed seed, 20 steps, Pony quality tags, and 3072×3072 sheet settings. It is a starting point, not a promise of exact identity or pose adherence. |
 | `CharacterDesigner_ExpressionSheet_6Cell_Parallel_Checkpoint.json` | Render the basic six expressions as an independent parallel expression sheet. |
 | `CharacterDesigner_Sequential_Cell_Render_Checkpoint.json` | Render one selected `cell_index` per queue run and save it to the sheet's disk store; increment the index between runs. |
 | `CharacterDesigner_Sheet_Recompose_From_Disk.json` | Reload a completed sequential disk store, compose the sheet, and extract panels without re-rendering. |
