@@ -125,7 +125,7 @@ Character Designer adds a composable character toolchain rather than a monolithi
 * **Reusable panels**: `Sheet Cell Extractor` crops one panel or a uniform panel batch back out of composed or correctly sized one-pass sheets for use as downstream references.
 * **Reference hygiene**: `Reference Privacy Blur` can obscure faces in clothing/body/backdrop references so they do not import a second identity.
 
-See `docs/character_designer.md` for wiring patterns, node details, pose/view/expression vocabularies, provenance, and limitations. `workflows/CharacterDesigner_Modular_Sheet_Template.json` is a validated modular sheet skeleton with replaceable generation-branch placeholders.
+See `docs/character_designer.md` for wiring patterns, node details, pose/view/expression vocabularies, provenance, and limitations. `workflows/` includes the validated modular placeholder skeleton plus backend-ready checkpoint workflows for one-pass sheets, 13-cell pose sheets, six-cell expression sheets, sequential disk-backed rendering, disk recomposition, and Poser-guided sheet generation.
 
 ---
 

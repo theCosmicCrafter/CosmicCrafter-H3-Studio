@@ -350,7 +350,7 @@ def _plan_execute(
         rows = max(1, math.ceil(max(0, len(cells) - 1) / max(1, int(layout_spec.columns))))
     else:
         rows = math.ceil(len(cells) / max(1, int(layout_spec.columns)))
-    return io.NodeOutput(sheet_prompt, cells_json, layout_json, len(cells), rows, int(layout_spec.columns), str(negative_prompt or ""))
+    return io.NodeOutput(sheet_prompt, cells_json, layout_json, len(cells), rows, int(layout_spec.columns), str(negative_prompt or ""), int(layout_payload["width"]), int(layout_payload["height"]))
 
 
 def _layout_inputs(default_layout: str, default_columns: int) -> list[Any]:
@@ -402,6 +402,8 @@ class CharacterDesignerPoseSheetPlanner(io.ComfyNode):
                 io.Int.Output("rows", display_name="rows"),
                 io.Int.Output("columns", display_name="columns"),
                 io.String.Output("negative_prompt", display_name="negative_prompt"),
+                io.Int.Output("sheet_width", display_name="sheet_width"),
+                io.Int.Output("sheet_height", display_name="sheet_height"),
             ],
         )
 
@@ -458,6 +460,8 @@ class CharacterDesignerExpressionSheetPlanner(io.ComfyNode):
                 io.Int.Output("rows", display_name="rows"),
                 io.Int.Output("columns", display_name="columns"),
                 io.String.Output("negative_prompt", display_name="negative_prompt"),
+                io.Int.Output("sheet_width", display_name="sheet_width"),
+                io.Int.Output("sheet_height", display_name="sheet_height"),
             ],
         )
 
