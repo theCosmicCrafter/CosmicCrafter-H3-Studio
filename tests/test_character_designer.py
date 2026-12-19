@@ -557,6 +557,43 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertGreaterEqual(float(resized.min()), 0.0)
         self.assertLessEqual(float(resized.max()), 1.0)
 
+    def test_expression_refinement_negative_constraints_reduce_cross_expression_bleed(self):
+        anger_negative = sheet_nodes._expression_refinement_negative_constraints("anger")
+        self.assertIn("tears", anger_negative)
+        self.assertIn("watery eyes", anger_negative)
+        self.assertIn("smiling", anger_negative)
+        self.assertNotIn("angry scowl", anger_negative)
+
+        crying_negative = sheet_nodes._expression_refinement_negative_constraints("crying")
+        self.assertNotIn("tears", crying_negative)
+        self.assertIn("smiling", crying_negative)
+        self.assertIn("angry scowl", crying_negative)
+
+        smile_negative = sheet_nodes._expression_refinement_negative_constraints("smile")
+        self.assertIn("tears", smile_negative)
+        self.assertNotIn("smiling", smile_negative)
+
+        anger_positive = sheet_nodes._expression_refinement_positive_constraints("anger")
+        self.assertIn("dry eyes and dry cheeks", anger_positive)
+        self.assertIn("unmistakably angry", anger_positive)
+        crying_positive = sheet_nodes._expression_refinement_positive_constraints("crying")
+        self.assertIn("wet eyes and visible tears", crying_positive)
+        smile_positive = sheet_nodes._expression_refinement_positive_constraints("smile")
+        self.assertIn("dry eyes and dry cheeks", smile_positive)
+
+    def test_expression_refinement_region_mask_preserves_non_crying_eyes(self):
+        image = torch.zeros((1, 64, 64, 3))
+        mask, mode = sheet_nodes._expression_refinement_region_mask(image, "anger")
+        self.assertEqual(tuple(mask.shape), (1, 64, 64))
+        self.assertEqual(mode, "lower_face_preserve_eyes")
+        self.assertEqual(float(mask[0, 0, 0]), 0.0)
+        self.assertEqual(float(mask[0, -1, 0]), 1.0)
+
+        crying_mask, crying_mode = sheet_nodes._expression_refinement_region_mask(image, "crying")
+        self.assertEqual(crying_mode, "full_face_crying")
+        self.assertEqual(float(crying_mask.min()), 1.0)
+        self.assertEqual(float(crying_mask.max()), 1.0)
+
     def test_expression_transfer_rejects_non_face_views_before_model_work(self):
         cells = [{"view": "eyes", "expression": "smile"}]
         with self.assertRaisesRegex(ValueError, "requires a view containing the whole face"):

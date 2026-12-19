@@ -231,15 +231,36 @@ class Engine:
             self._det = cv2.FaceDetectorYN.create(YUNET, "", (320, 320), 0.7, 0.3, 50)
         return self._det
 
-    def face_box(self, rgb):
-        """Biggest face in the picture -> (cx, cy, side) in pixels, or None."""
+    def face_detection(self, rgb):
+        """Biggest YuNet face row, including landmarks, or None."""
         h, w = rgb.shape[:2]
         det = self._detector()
         det.setInputSize((w, h))
         _, faces = det.detect(cv2.cvtColor(np.ascontiguousarray(rgb), cv2.COLOR_RGB2BGR))
         if faces is None or not len(faces):
             return None
-        x, y, fw, fh = max(faces, key=lambda f: f[2] * f[3])[:4]
+        return max(faces, key=lambda f: f[2] * f[3])
+
+    def face_landmarks(self, rgb):
+        """YuNet landmarks for the biggest face, with coordinates in source-image pixels."""
+        face = self.face_detection(rgb)
+        if face is None:
+            return None
+        return {
+            "right_eye": (float(face[4]), float(face[5])),
+            "left_eye": (float(face[6]), float(face[7])),
+            "nose": (float(face[8]), float(face[9])),
+            "right_mouth": (float(face[10]), float(face[11])),
+            "left_mouth": (float(face[12]), float(face[13])),
+            "box": (float(face[0]), float(face[1]), float(face[2]), float(face[3])),
+        }
+
+    def face_box(self, rgb):
+        """Biggest face in the picture -> (cx, cy, side) in pixels, or None."""
+        face = self.face_detection(rgb)
+        if face is None:
+            return None
+        x, y, fw, fh = face[:4]
         side = max(fw, fh)
         return x + fw / 2 + BOX_DX * side, y + fh / 2 + BOX_DY * side, side * BOX_SCALE
 
