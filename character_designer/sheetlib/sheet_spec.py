@@ -48,7 +48,7 @@ from typing import Any, Iterable, Sequence
 MAX_PICTURES = 9
 MAX_VIDEOS = 3
 MAX_AUDIOS = 3
-MAX_CELLS = 24
+MAX_CELLS = 64
 MIN_CELL_FRAMES = 5
 MAX_CELL_FRAMES = 425
 DEFAULT_CELL_FRAMES = 22
@@ -255,13 +255,13 @@ VIEWS: tuple[SheetOption, ...] = (
     SheetOption(
         "front",
         "Full body (facing forward)",
-        "Full body straight on, standing, weight even, arms clear of the body. "
-        + _FULL_BODY_SHOT + " Both feet are on the ground and visible.",
+        "Full body straight on, facing the camera. "
+        + _FULL_BODY_SHOT,
     ),
     SheetOption(
         "profile",
         "Full body (90 degrees, side)",
-        "Full body at exactly 90 degrees, viewed from the side, standing profile. "
+        "Full body at exactly 90 degrees, viewed from the side in profile. "
         + _FULL_BODY_SHOT + " Head and body face the same direction, so only the "
         "side of the face is visible: looking straight ahead, gaze away from the "
         "camera, no eye contact with the viewer.",
@@ -293,8 +293,8 @@ VIEWS: tuple[SheetOption, ...] = (
     SheetOption(
         "back",
         "Full body (from behind)",
-        "Full body seen from directly behind, back and the back of the head visible, "
-        "standing. " + _FULL_BODY_SHOT + " Face turned away from the camera: no eye "
+        "Full body seen from directly behind, with the back and the back of the head "
+        "visible. " + _FULL_BODY_SHOT + " Face turned away from the camera: no eye "
         "contact, the subject is not looking at the viewer.",
     ),
     # --- the angles a turnaround is missing without ------------------------------
@@ -306,8 +306,7 @@ VIEWS: tuple[SheetOption, ...] = (
         "Three-quarter (45 degrees)",
         "Full body turned 45 degrees toward the viewer's left, three-quarter view: the near "
         "shoulder is closer to the lens, the far shoulder sits behind it, and both eyes "
-        "are still visible. " + _FULL_BODY_SHOT + " Both feet are on the ground and "
-        "visible.",
+        "are still visible. " + _FULL_BODY_SHOT,
     ),
     SheetOption(
         "three-quarter-right",
@@ -315,7 +314,7 @@ VIEWS: tuple[SheetOption, ...] = (
         "Full body turned 45 degrees toward the viewer's right, three-quarter view: the "
         "subject's left shoulder is nearer the lens and the right one sits behind it, both "
         "eyes are still visible, and the toes point toward the right edge of the frame. "
-        + _FULL_BODY_SHOT + " Both feet are on the ground and visible.",
+        + _FULL_BODY_SHOT,
     ),
     SheetOption(
         "three-quarter-back",
@@ -372,16 +371,14 @@ VIEWS: tuple[SheetOption, ...] = (
         "high-angle",
         "Full body (from above, high angle)",
         "Full body from a high angle: the camera looks down at about 30 degrees, so the "
-        "head is nearest the lens and the feet are furthest away. " + _FULL_BODY_SHOT
-        + " Both feet are on the ground and visible.",
+        "head is nearest the lens and the feet are furthest away. " + _FULL_BODY_SHOT,
     ),
     SheetOption(
         "low-angle",
         "Full body (from below, low angle)",
         "Full body from a low angle: the camera sits low and looks up at about 30 "
         "degrees, so the legs and hips are nearest the lens and the head is furthest "
-        "away - an upward view of the whole figure, not a close-up. " + _FULL_BODY_SHOT
-        + " Both feet are on the ground and visible.",
+        "away - an upward view of the whole figure, not a close-up. " + _FULL_BODY_SHOT,
     ),
     SheetOption(
         "over-shoulder",
@@ -411,6 +408,20 @@ VIEWS: tuple[SheetOption, ...] = (
         "Framed from the waist down: hips, both legs, legwear if any, and the footwear "
         "all inside the frame, standing straight with the feet together and pointing "
         "toward the camera. No head and no face in shot.",
+    ),
+    SheetOption(
+        "torso",
+        "Torso and waist",
+        "Framed from the shoulders to the hips: chest, waist, torso shape, posture and "
+        "clothing fit all inside the frame, straight on and centered. No head, no face "
+        "and no feet in shot.",
+    ),
+    SheetOption(
+        "chest",
+        "Chest and upper torso",
+        "Framed from the collarbone to the waist: chest, shoulders, upper torso shape, "
+        "posture and clothing fit all inside the frame, straight on and centered. No "
+        "head, no face and no hips in shot.",
     ),
     SheetOption(
         "mouth",
@@ -475,6 +486,8 @@ FRAMING_DISTANCES: dict[str, str] = {
     "eyes": "close",
     "hands": "close",
     "legs": "close",
+    "torso": "close",
+    "chest": "close",
     # The detail crops added for the closeup boards: all close, and none of them is the
     # distance of the framing they were cut from (see the note above).
     "mouth": "close",
@@ -525,7 +538,7 @@ PROFILE_FRAMINGS: tuple[str, ...] = (
 #: groin close-up, so an expression option must not add a line about one. The mouth crop is
 #: deliberately NOT here - it is the framing an expression is READ from.
 NO_FACE_FRAMINGS: tuple[str, ...] = (
-    "back", "three-quarter-back", "head-back", "hands", "legs",
+    "back", "three-quarter-back", "head-back", "hands", "legs", "torso", "chest",
     "feet", "breasts", "groin", "butt",
 )
 
@@ -579,6 +592,8 @@ VIEW_VARIANTS: dict[str, str] = {
     "head-back": "single",
     "hands": "single",
     "legs": "single",
+    "torso": "single",
+    "chest": "single",
     # The mouth crop carries an expression (that is what a mouth board is for); the feet and
     # the body crops look the same whatever the face is doing, so multiplying them by an
     # expression would only spend renders.
@@ -646,9 +661,10 @@ POSES: tuple[SheetOption, ...] = (
     SheetOption(
         "lying",
         "Lying on the back",
-        "Lying on the back flat on the floor, the body in one straight line, arms at the "
-        "sides with the palms up, toes pointed, head resting on the floor and the face "
-        "turned upward.",
+        "Lying flat on the back on the studio surface, photographed squarely from directly "
+        "above, the body vertical in the frame with the head toward the top edge and the "
+        "feet toward the bottom edge, the body in one straight line, arms at the sides "
+        "with the palms up, toes pointed, face looking up into the camera.",
     ),
     SheetOption(
         "walking",
@@ -3181,6 +3197,37 @@ def background_clause(spec: SheetSpec) -> str:
     return option.prompt or _BACKGROUND_BY_KEY["neutral"].prompt
 
 
+def lying_surface_clause(spec: SheetSpec) -> str:
+    """Surface wording for the one pose that physically needs a floor.
+
+    The ordinary backdrop deliberately forbids floors because video models otherwise invent
+    rooms. A lying pose cannot satisfy that instruction, so this clause keeps the seamless
+    sheet look while explicitly allowing the surface the body is lying on.
+    """
+    choice = spec.render.background
+    if choice == "custom":
+        base = spec.render.background_custom.strip().rstrip(".") or "neutral grey"
+    elif choice == "tan":
+        base = f"neutral tan ({TAN_HEX})"
+    elif choice == "white":
+        base = "pure white"
+    elif choice == "grey":
+        base = "mid-grey studio neutral"
+    elif choice == "black":
+        base = "black"
+    elif choice == "green":
+        base = "chroma-key green (#00B140)"
+    elif choice == "blue":
+        base = "chroma-key blue (#0000FF)"
+    else:
+        base = "neutral grey"
+    return (
+        f"a continuous flat seamless {base} studio surface beneath and behind the subject, "
+        "evenly lit with no gradient, no vignette, no hot spot, no visible horizon line, "
+        "no walls, no ceiling, no doors, no windows, no furniture, and no props"
+    )
+
+
 def attributes_hidden_by_all(cells: Iterable[SheetCell]) -> tuple[str, ...]:
     """Attributes NO framing in this run can show - the intersection.
 
@@ -3394,10 +3441,16 @@ def cell_closing_lines(
         )
     if spec.negative_prompt.strip():
         lines.append(f"Do not include: {spec.negative_prompt.strip()}.")
-    lines.append(
-        f"Single person against {background_clause(spec)}, no text, no watermark, no extra people. "
-        f"{light_clause()}"
-    )
+    if cell.pose == "lying":
+        lines.append(
+            f"Single person lying on {lying_surface_clause(spec)}, camera directly overhead, "
+            f"no text, no watermark, no extra people. {light_clause()}"
+        )
+    else:
+        lines.append(
+            f"Single person against {background_clause(spec)}, no text, no watermark, no extra people. "
+            f"{light_clause()}"
+        )
     # Last line before the sampler: restate which reference owns the likeness. Cheap
     # to add and the position that carries the most weight.
     reminder = identity_reminder(spec, cell, refs=refs)

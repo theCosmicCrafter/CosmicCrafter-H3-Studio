@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import sys
+import tempfile
 import types
 import unittest
 from pathlib import Path
@@ -57,6 +59,9 @@ def install_comfy_stub():
         Combo = type("Combo", (IOType,), {})
         Image = type("Image", (IOType,), {})
         Mask = type("Mask", (IOType,), {})
+        Model = type("Model", (IOType,), {})
+        Clip = type("Clip", (IOType,), {})
+        Vae = type("Vae", (IOType,), {})
 
     IO.NodeOutput = NodeOutput
     IO.Schema = Schema
@@ -97,6 +102,19 @@ sheet_nodes = load_sheet_nodes()
 
 
 class CharacterDesignerPlannerTest(unittest.TestCase):
+    def test_planner_without_model_connections_stays_lightweight(self):
+        result = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(character_description="A test character")
+        self.assertEqual(len(result), 12)
+        self.assertEqual(tuple(result[9].shape), (1, 64, 64, 3))
+        self.assertEqual(tuple(result[10].shape), (1, 64, 64, 3))
+        report = json.loads(result[11])
+        self.assertFalse(report["batch_render"])
+        self.assertEqual(report["reason"], "model_clip_vae_not_connected")
+
+    def test_planner_rejects_partial_batch_model_connections(self):
+        with self.assertRaisesRegex(ValueError, "missing: clip, vae"):
+            sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(character_description="A test character", model=object())
+
     def test_default_pose_sheet_is_the_13_pose_sheet(self):
         result = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(
             character_description="A silver-haired test character"
@@ -133,8 +151,61 @@ class CharacterDesignerPlannerTest(unittest.TestCase):
                 character_description="A test character",
                 sheet_mode="pose_view_matrix",
                 pose_set="all_13",
-                view_set="core_4_views",
+                view_set="custom",
+                custom_views="front,breasts,groin,butt,face",
             )
+
+    def test_all_29_explicit_views_are_valid_sheet_cells(self):
+        all_views = ",".join(sheet_nodes.VIEW_KEYS)
+        result = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(
+            character_description="A test character",
+            sheet_mode="view_sheet",
+            view_set="custom",
+            custom_views=all_views,
+        )
+        self.assertEqual(result[3], 29)
+        cells = json.loads(result[1])["cells"]
+        self.assertEqual(len(cells), 29)
+        self.assertEqual(len({cell["view"] for cell in cells}), 29)
+        self.assertIn("torso", {cell["view"] for cell in cells})
+        self.assertIn("chest", {cell["view"] for cell in cells})
+
+        kwargs = {f"cell_{index:02d}": torch.zeros(1, 8, 8, 3) for index in range(1, 30)}
+        assembled = sheet_nodes.CharacterDesignerCellImageAssembler.execute(**kwargs)
+        self.assertEqual(assembled[1], 29)
+        self.assertEqual(tuple(assembled[0].shape), (29, 8, 8, 3))
+
+    def test_lying_pose_prompt_uses_coherent_overhead_surface(self):
+        result = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(
+            character_description="A test character",
+            sheet_mode="pose_sheet",
+            pose_set="custom",
+            custom_poses="lying",
+        )
+        prompt = json.loads(result[1])["cells"][0]["prompt"]
+        self.assertIn("photographed squarely from directly above", prompt)
+        self.assertIn("continuous flat seamless", prompt)
+        self.assertIn("camera directly overhead", prompt)
+        self.assertNotIn("no floor", prompt)
+
+    def test_13_pose_by_4_view_matrix_is_valid(self):
+        result = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(
+            character_description="A test character",
+            sheet_mode="pose_view_matrix",
+            pose_set="all_13",
+            view_set="custom",
+            custom_views="front,breasts,groin,butt",
+        )
+        self.assertEqual(result[3], 52)
+        cells = json.loads(result[1])["cells"]
+        self.assertEqual(len(cells), 52)
+        self.assertEqual(len({cell["view"] for cell in cells}), 4)
+        self.assertEqual(len({cell["pose"] for cell in cells}), 13)
+
+        kwargs = {f"cell_{index:02d}": torch.zeros(1, 8, 8, 3) for index in range(1, 53)}
+        assembled = sheet_nodes.CharacterDesignerCellImageAssembler.execute(**kwargs)
+        self.assertEqual(assembled[1], 52)
+        self.assertEqual(tuple(assembled[0].shape), (52, 8, 8, 3))
 
 
 class CharacterDesignerUtilityNodeTest(unittest.TestCase):
@@ -147,7 +218,7 @@ class CharacterDesignerUtilityNodeTest(unittest.TestCase):
 
     def test_sheet_composer_composites_exact_cells(self):
         plan = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(
-            character_description="A test character", pose_set="custom", custom_poses="neutral,a-pose", columns=2, short_edge=256
+            character_description="A test character", pose_set="custom", custom_poses="neutral,a-pose", columns=2, short_edge=512
         )
         cells = json.loads(plan[1])
         images = torch.rand(2, 32, 40, 3)
@@ -157,9 +228,9 @@ class CharacterDesignerUtilityNodeTest(unittest.TestCase):
             layout_json=plan[2],
             captions="hide",
         )
-        self.assertEqual(tuple(result[0].shape), (1, 256, 384, 3))
+        self.assertEqual(tuple(result[0].shape), (1, 512, 768, 3))
         self.assertEqual(result[2], 2)
-        self.assertEqual((result[3], result[4]), (384, 256))
+        self.assertEqual((result[3], result[4]), (768, 512))
         self.assertEqual(len(cells["cells"]), 2)
 
     def test_sheet_composer_rejects_accidental_partial_batches(self):
@@ -187,6 +258,163 @@ class CharacterDesignerUtilityNodeTest(unittest.TestCase):
         report = json.loads(result[1])
         self.assertIn("items", report)
 
+
+
+    def test_pose_prompt_no_longer_contradicts_floor_poses(self):
+        result = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(
+            character_description="A test character", pose_set="custom", custom_poses="sitting"
+        )
+        cell_prompt = json.loads(result[1])["cells"][0]["prompt"]
+        self.assertIn("Seated on the floor", cell_prompt)
+        self.assertNotIn("standing, weight even", cell_prompt.lower())
+        self.assertNotIn("arms clear of the body", cell_prompt.lower())
+
+    def test_turnaround_rows_metadata_is_one_row(self):
+        result = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(
+            character_description="A test character", sheet_mode="view_sheet", pose_set="basic_5", view_set="core_4_views", layout="turnaround"
+        )
+        self.assertEqual(result[4], 1)
+
+
+class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
+    def small_plan(self):
+        return sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(
+            character_description="A test character",
+            negative_prompt="blurry, extra limbs",
+            pose_set="custom",
+            custom_poses="neutral,a-pose",
+            columns=2,
+            short_edge=512,
+        )
+
+    def test_negative_prompt_and_cell_dimensions_are_exposed(self):
+        plan = self.small_plan()
+        self.assertEqual(plan[6], "blurry, extra limbs")
+        document = json.loads(plan[1])
+        layout = json.loads(plan[2])
+        self.assertEqual(document["negative_prompt"], "blurry, extra limbs")
+        self.assertEqual(plan[7], layout["width"])
+        self.assertEqual(plan[8], layout["height"])
+        self.assertGreater(plan[7], 0)
+        self.assertGreater(plan[8], 0)
+        selected = sheet_nodes.CharacterDesignerCellPromptSelector.execute(plan[1], 1)
+        self.assertEqual(selected[5], "blurry, extra limbs")
+        self.assertGreater(selected[6], 0)
+        self.assertGreater(selected[7], 0)
+        self.assertNotIn("Do not include: blurry, extra limbs", selected[0])
+        embedded = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(
+            character_description="A test character",
+            negative_prompt="blurry, extra limbs",
+            embed_negative_in_prompt=True,
+            pose_set="custom",
+            custom_poses="neutral,a-pose",
+        )
+        embedded_selected = sheet_nodes.CharacterDesignerCellPromptSelector.execute(embedded[1], 0)
+        self.assertIn("Do not include: blurry, extra limbs", embedded_selected[0])
+
+    def test_cell_image_assembler_orders_contiguous_slots(self):
+        first = torch.zeros(1, 8, 8, 3)
+        second = torch.ones(1, 8, 8, 3)
+        result = sheet_nodes.CharacterDesignerCellImageAssembler.execute(cell_01=first, cell_02=second)
+        self.assertEqual(tuple(result[0].shape), (2, 8, 8, 3))
+        self.assertEqual(result[1], 2)
+        self.assertAlmostEqual(float(result[0][0].mean()), 0.0)
+        self.assertAlmostEqual(float(result[0][1].mean()), 1.0)
+
+    def test_cell_image_assembler_rejects_gaps_and_multi_frame_cells(self):
+        image = torch.rand(1, 8, 8, 3)
+        with self.assertRaisesRegex(ValueError, "missing slots"):
+            sheet_nodes.CharacterDesignerCellImageAssembler.execute(cell_01=image, cell_03=image)
+        with self.assertRaisesRegex(ValueError, "Use Frame Picker"):
+            sheet_nodes.CharacterDesignerCellImageAssembler.execute(cell_01=torch.rand(2, 8, 8, 3))
+
+    def test_sheet_cell_extractor_recovers_composited_panels(self):
+        plan = self.small_plan()
+        first = torch.zeros(1, 32, 40, 3)
+        second = torch.ones(1, 32, 40, 3)
+        composed = sheet_nodes.CharacterDesignerSheetComposer.execute(
+            torch.cat([first, second], dim=0), cells_json=plan[1], layout_json=plan[2], captions="hide"
+        )
+        extracted = sheet_nodes.CharacterDesignerSheetCellExtractor.execute(
+            composed[0], layout_json=composed[1], cells_json=plan[1], mode="all_uniform_batch"
+        )
+        self.assertEqual(extracted[1], 2)
+        self.assertEqual(tuple(extracted[0].shape)[0], 2)
+        layout = json.loads(composed[1])
+        x, y, w, h = layout["rects"][1]
+        center = extracted[0][1, h // 2, w // 2]
+        self.assertGreater(float(center.mean()), 0.9)
+
+    def test_cell_saver_and_saved_batch_loader_recompose_in_order(self):
+        plan = self.small_plan()
+        first = torch.zeros(1, 8, 8, 3)
+        second = torch.ones(1, 8, 8, 3)
+        original_output_directory = sheet_nodes._output_directory
+        with tempfile.TemporaryDirectory() as tmp:
+            sheet_nodes._output_directory = lambda: tmp
+            try:
+                cell0 = sheet_nodes.CharacterDesignerCellPromptSelector.execute(plan[1], 0)[4]
+                cell1 = sheet_nodes.CharacterDesignerCellPromptSelector.execute(plan[1], 1)[4]
+                saved0 = sheet_nodes.CharacterDesignerCellImageSaver.execute(first, cell_json=cell0)
+                self.assertTrue(os.path.exists(saved0[1]))
+                with self.assertRaisesRegex(ValueError, "Saved cells are missing"):
+                    sheet_nodes.CharacterDesignerSavedCellBatchLoader.execute(plan[1])
+                partial = sheet_nodes.CharacterDesignerSavedCellBatchLoader.execute(plan[1], missing_mode="black_placeholder")
+                self.assertEqual(partial[2], 1)
+                sheet_nodes.CharacterDesignerCellImageSaver.execute(second, cell_json=cell1)
+                loaded = sheet_nodes.CharacterDesignerSavedCellBatchLoader.execute(plan[1])
+                self.assertEqual(loaded[1], 2)
+                self.assertEqual(loaded[2], 0)
+                self.assertEqual(tuple(loaded[0].shape), (2, 8, 8, 3))
+                self.assertAlmostEqual(float(loaded[0][0].mean()), 0.0, places=4)
+                self.assertAlmostEqual(float(loaded[0][1].mean()), 1.0, places=4)
+            finally:
+                sheet_nodes._output_directory = original_output_directory
+
+    def test_saved_cells_match_identity_across_multi_pass_matrix_runs(self):
+        first = torch.full((1, 8, 8, 3), 0.25)
+        second = torch.ones(1, 8, 8, 3)
+        original_output_directory = sheet_nodes._output_directory
+        with tempfile.TemporaryDirectory() as tmp:
+            sheet_nodes._output_directory = lambda: tmp
+            try:
+                front_plan = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(
+                    character_description="A test character",
+                    sheet_name="matrix_test",
+                    pose_set="custom",
+                    custom_poses="neutral,a-pose",
+                    view_set="custom",
+                    custom_views="front",
+                )
+                breasts_plan = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(
+                    character_description="A test character",
+                    sheet_name="matrix_test",
+                    pose_set="custom",
+                    custom_poses="neutral,a-pose",
+                    view_set="custom",
+                    custom_views="breasts",
+                )
+                matrix_plan = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(
+                    character_description="A test character",
+                    sheet_name="matrix_test",
+                    sheet_mode="pose_view_matrix",
+                    pose_set="custom",
+                    custom_poses="neutral,a-pose",
+                    view_set="custom",
+                    custom_views="front,breasts",
+                )
+                front_cell = sheet_nodes.CharacterDesignerCellPromptSelector.execute(front_plan[1], 0)[4]
+                breasts_cell = sheet_nodes.CharacterDesignerCellPromptSelector.execute(breasts_plan[1], 0)[4]
+                sheet_nodes.CharacterDesignerCellImageSaver.execute(first, cell_json=front_cell)
+                sheet_nodes.CharacterDesignerCellImageSaver.execute(second, cell_json=breasts_cell)
+
+                loaded = sheet_nodes.CharacterDesignerSavedCellBatchLoader.execute(matrix_plan[1], missing_mode="black_placeholder")
+                self.assertEqual(loaded[1], 4)
+                self.assertEqual(loaded[2], 2)
+                self.assertAlmostEqual(float(loaded[0][0].mean()), 0.25, places=2)
+                self.assertAlmostEqual(float(loaded[0][2].mean()), 1.0, places=4)
+            finally:
+                sheet_nodes._output_directory = original_output_directory
 
 if __name__ == "__main__":
     unittest.main()
