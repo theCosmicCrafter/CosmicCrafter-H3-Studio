@@ -40,7 +40,7 @@ from .sheetlib.sheet_spec import (
 )
 
 SCHEMA = "character-designer-sheet/v1"
-MAX_SHEET_CELLS = 32
+MAX_SHEET_CELLS = 64
 
 POSE_SETS = {
     "all_13": list(POSE_KEYS),
@@ -243,7 +243,7 @@ def _sheet_payload(
     embed_negative_in_prompt: bool,
 ) -> tuple[SheetSpec, list[SheetCell], list[dict[str, Any]], dict[str, Any], str]:
     if len(raw_cells) > MAX_SHEET_CELLS:
-        raise ValueError(f"The sheet plan has {len(raw_cells)} cells; the maximum is {MAX_SHEET_CELLS}. Narrow the pose/view/expression selection.")
+        raise ValueError(f"The sheet plan has {len(raw_cells)} cells; the maximum is {MAX_SHEET_CELLS}. Narrow the pose/view/expression selection or split the matrix into smaller sequential sheets.")
     cells = [SheetCell(**cell) for cell in raw_cells]
     if not cells:
         raise ValueError("The sheet plan contains no enabled cells")
@@ -375,7 +375,7 @@ def _plan_execute(
 def _layout_inputs(default_layout: str, default_columns: int) -> list[Any]:
     return [
         io.Combo.Input("layout", options=["grid", "hero-left", "turnaround"], default=default_layout, tooltip="Sheet layout. hero-left makes cell 1 a tall hero panel."),
-        io.Int.Input("columns", default=default_columns, min=1, max=8, step=1, tooltip="Cell-grid columns. For hero-left this is the grid beside the hero."),
+        io.Int.Input("columns", default=default_columns, min=1, max=16, step=1, tooltip="Cell-grid columns. For hero-left this is the grid beside the hero."),
         io.Int.Input("short_edge", default=1536, min=512, max=4096, step=16, tooltip="Sheet short edge in pixels."),
         io.Combo.Input("aspect", options=list(CELL_ASPECTS), default="3:2", tooltip="Whole-sheet aspect ratio."),
         io.Int.Input("gap", default=16, min=0, max=128, step=1),
@@ -713,8 +713,8 @@ class CharacterDesignerCellImageAssembler(io.ComfyNode):
         )
 
     @classmethod
-    def execute(cls, require_contiguous=True, cell_01=None, cell_02=None, cell_03=None, cell_04=None, cell_05=None, cell_06=None, cell_07=None, cell_08=None, cell_09=None, cell_10=None, cell_11=None, cell_12=None, cell_13=None, cell_14=None, cell_15=None, cell_16=None, cell_17=None, cell_18=None, cell_19=None, cell_20=None, cell_21=None, cell_22=None, cell_23=None, cell_24=None, cell_25=None, cell_26=None, cell_27=None, cell_28=None, cell_29=None, cell_30=None, cell_31=None, cell_32=None) -> io.NodeOutput:
-        slots = [cell_01, cell_02, cell_03, cell_04, cell_05, cell_06, cell_07, cell_08, cell_09, cell_10, cell_11, cell_12, cell_13, cell_14, cell_15, cell_16, cell_17, cell_18, cell_19, cell_20, cell_21, cell_22, cell_23, cell_24, cell_25, cell_26, cell_27, cell_28, cell_29, cell_30, cell_31, cell_32]
+    def execute(cls, require_contiguous=True, **cell_inputs) -> io.NodeOutput:
+        slots = [cell_inputs.get(f"cell_{index:02d}") for index in range(1, MAX_SHEET_CELLS + 1)]
         connected = [index for index, image in enumerate(slots) if isinstance(image, torch.Tensor)]
         if not connected:
             raise ValueError("Connect at least one one-frame cell image")
@@ -843,7 +843,17 @@ def _cell_store_dir(sheet_name: str) -> str:
     return path
 
 
-def _cell_store_manifest_path(store_dir: str, cell_index: int) -> str:
+def _cell_manifest_identity(cell: dict[str, Any] | None, cell_index: int) -> str:
+    if cell:
+        return _safe_path_component(cell.get("id") or cell.get("label") or f"cell-{cell_index + 1}", f"cell-{cell_index + 1}")
+    return f"cell-{int(cell_index) + 1}"
+
+
+def _cell_store_manifest_path(store_dir: str, cell_index: int, cell: dict[str, Any] | None = None) -> str:
+    return os.path.join(store_dir, f"cell_{_cell_manifest_identity(cell, cell_index)}.json")
+
+
+def _cell_store_legacy_manifest_path(store_dir: str, cell_index: int) -> str:
     return os.path.join(store_dir, f"cell_{int(cell_index) + 1:02d}.json")
 
 
@@ -925,7 +935,7 @@ class CharacterDesignerCellImageSaver(io.ComfyNode):
             "pose": str(cell.get("pose") or ""),
             "expression": str(cell.get("expression") or ""),
         }
-        manifest_path = _cell_store_manifest_path(store_dir, cell_index)
+        manifest_path = _cell_store_manifest_path(store_dir, cell_index, cell)
         with open(manifest_path, "w", encoding="utf-8") as handle:
             json.dump(manifest, handle, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         return io.NodeOutput(image, path, json.dumps(manifest, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
@@ -969,16 +979,19 @@ class CharacterDesignerSavedCellBatchLoader(io.ComfyNode):
         shape: tuple[int, int] | None = None
         for position, cell in enumerate(cells):
             cell_index = int(cell.get("index") if cell.get("index") is not None else position)
-            manifest_path = _cell_store_manifest_path(store_dir, cell_index)
+            identity_path = _cell_store_manifest_path(store_dir, cell_index, cell)
+            legacy_path = _cell_store_legacy_manifest_path(store_dir, cell_index)
+            manifest_path = identity_path if os.path.exists(identity_path) else legacy_path
             entry = {"cell_index": cell_index, "id": str(cell.get("id") or f"cell-{cell_index + 1}"), "label": str(cell.get("label") or f"cell {cell_index + 1}"), "missing": False}
             arr = None
             if os.path.exists(manifest_path):
                 try:
                     with open(manifest_path, "r", encoding="utf-8") as handle:
                         saved_manifest = json.load(handle)
+                    saved_id = str(saved_manifest.get("id") or entry["id"])
                     filename = os.path.basename(str(saved_manifest.get("filename") or ""))
                     image_path = os.path.join(store_dir, filename)
-                    if filename and os.path.exists(image_path):
+                    if saved_id == entry["id"] and filename and os.path.exists(image_path):
                         with Image.open(image_path) as pil:
                             arr = np.asarray(pil.convert("RGB"), dtype=np.float32) / 255.0
                         entry.update({"filename": filename, "width": int(arr.shape[1]), "height": int(arr.shape[0])})

@@ -135,7 +135,8 @@ class CharacterDesignerPlannerTest(unittest.TestCase):
                 character_description="A test character",
                 sheet_mode="pose_view_matrix",
                 pose_set="all_13",
-                view_set="core_4_views",
+                view_set="custom",
+                custom_views="front,breasts,groin,butt,face",
             )
 
     def test_all_27_explicit_views_are_valid_sheet_cells(self):
@@ -155,6 +156,25 @@ class CharacterDesignerPlannerTest(unittest.TestCase):
         assembled = sheet_nodes.CharacterDesignerCellImageAssembler.execute(**kwargs)
         self.assertEqual(assembled[1], 27)
         self.assertEqual(tuple(assembled[0].shape), (27, 8, 8, 3))
+
+    def test_13_pose_by_4_view_matrix_is_valid(self):
+        result = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(
+            character_description="A test character",
+            sheet_mode="pose_view_matrix",
+            pose_set="all_13",
+            view_set="custom",
+            custom_views="front,breasts,groin,butt",
+        )
+        self.assertEqual(result[3], 52)
+        cells = json.loads(result[1])["cells"]
+        self.assertEqual(len(cells), 52)
+        self.assertEqual(len({cell["view"] for cell in cells}), 4)
+        self.assertEqual(len({cell["pose"] for cell in cells}), 13)
+
+        kwargs = {f"cell_{index:02d}": torch.zeros(1, 8, 8, 3) for index in range(1, 53)}
+        assembled = sheet_nodes.CharacterDesignerCellImageAssembler.execute(**kwargs)
+        self.assertEqual(assembled[1], 52)
+        self.assertEqual(tuple(assembled[0].shape), (52, 8, 8, 3))
 
 
 class CharacterDesignerUtilityNodeTest(unittest.TestCase):
@@ -317,6 +337,51 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
                 self.assertEqual(tuple(loaded[0].shape), (2, 8, 8, 3))
                 self.assertAlmostEqual(float(loaded[0][0].mean()), 0.0, places=4)
                 self.assertAlmostEqual(float(loaded[0][1].mean()), 1.0, places=4)
+            finally:
+                sheet_nodes._output_directory = original_output_directory
+
+    def test_saved_cells_match_identity_across_multi_pass_matrix_runs(self):
+        first = torch.full((1, 8, 8, 3), 0.25)
+        second = torch.ones(1, 8, 8, 3)
+        original_output_directory = sheet_nodes._output_directory
+        with tempfile.TemporaryDirectory() as tmp:
+            sheet_nodes._output_directory = lambda: tmp
+            try:
+                front_plan = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(
+                    character_description="A test character",
+                    sheet_name="matrix_test",
+                    pose_set="custom",
+                    custom_poses="neutral,a-pose",
+                    view_set="custom",
+                    custom_views="front",
+                )
+                breasts_plan = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(
+                    character_description="A test character",
+                    sheet_name="matrix_test",
+                    pose_set="custom",
+                    custom_poses="neutral,a-pose",
+                    view_set="custom",
+                    custom_views="breasts",
+                )
+                matrix_plan = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(
+                    character_description="A test character",
+                    sheet_name="matrix_test",
+                    sheet_mode="pose_view_matrix",
+                    pose_set="custom",
+                    custom_poses="neutral,a-pose",
+                    view_set="custom",
+                    custom_views="front,breasts",
+                )
+                front_cell = sheet_nodes.CharacterDesignerCellPromptSelector.execute(front_plan[1], 0)[4]
+                breasts_cell = sheet_nodes.CharacterDesignerCellPromptSelector.execute(breasts_plan[1], 0)[4]
+                sheet_nodes.CharacterDesignerCellImageSaver.execute(first, cell_json=front_cell)
+                sheet_nodes.CharacterDesignerCellImageSaver.execute(second, cell_json=breasts_cell)
+
+                loaded = sheet_nodes.CharacterDesignerSavedCellBatchLoader.execute(matrix_plan[1], missing_mode="black_placeholder")
+                self.assertEqual(loaded[1], 4)
+                self.assertEqual(loaded[2], 2)
+                self.assertAlmostEqual(float(loaded[0][0].mean()), 0.25, places=2)
+                self.assertAlmostEqual(float(loaded[0][2].mean()), 1.0, places=4)
             finally:
                 sheet_nodes._output_directory = original_output_directory
 

@@ -55,7 +55,7 @@ The interface provides:
 - style, layout, column, dimension, gap, padding, caption, backdrop, composer-color, and fit controls;
 - an exact-geometry layout preview derived from the same rows, columns, padding, gaps, captions, and aspect calculations used by the backend compositor.
 
-Selecting a preset stores that preset in the canonical widget. Changing any card stores an ordered comma-separated custom list in the corresponding custom-key widget. Widen a node for the responsive two-pane layout; narrow nodes use one scrollable column. A plan larger than the backend's 32-cell cap is called out in the footer rather than silently truncated.
+Selecting a preset stores that preset in the canonical widget. Changing any card stores an ordered comma-separated custom list in the corresponding custom-key widget. Widen a node for the responsive two-pane layout; narrow nodes use one scrollable column. A plan larger than the backend's 64-cell cap is called out in the footer rather than silently truncated.
 
 ## Pose-sheet modes
 
@@ -65,7 +65,7 @@ Selecting a preset stores that preset in the canonical widget. Changing any card
 | --- | --- |
 | `pose_sheet` | Selected poses in the first selected view. Default: all 13 poses in the front view. |
 | `view_sheet` | Selected views in a neutral pose, suitable for turnaround/reference sheets. |
-| `pose_view_matrix` | Cross-product of selected views/poses, capped at 32 cells. |
+| `pose_view_matrix` | Cross-product of selected views/poses, capped at 64 cells. |
 
 Available pose keys:
 
@@ -102,6 +102,8 @@ The package also includes backend-ready checkpoint workflows. They use ordinary 
 | `CharacterDesigner_OnePass_Sheet_Flux3Klein_Example.json` | Simple current-generation one-pass Flux3 Klein workflow. This is the easiest path and closest to the original character-sheet workflow: one exact-size latent, one sampler pass, one final sheet. Captions default off because small diffusion-generated text is usually illegible. The tradeoff is weaker pose/grid/identity control because the diffusion model must preserve the whole sheet layout itself. Use the parallel workflow only when independent per-cell control, retries, seeds, or control inputs matter. |
 | `CharacterDesigner_PoseSheet_13Cell_Parallel_Checkpoint.json` | Render all 13 pose cells as independent branches with per-cell prompts, dimensions, seeds, disk saving, ordered assembly, composition, and extraction. |
 | `CharacterDesigner_PoseSheet_13Cell_Parallel_Flux3Klein_Example.json` | Current-generation Flux3 Klein example of the same 13-cell parallel graph. It uses componentized UNET/CLIP/VAE loading, the Qwen3-VL Flux3 text encoder, exact 16-pixel-aligned 624×672 cell latents, a fixed shared seed, 16 steps, CFG 1, and euler/simple sampling. It is a starting point, not a promise of exact identity or pose adherence. |
+| `CharacterDesigner_Matrix52_Flux3Klein_Pass1_Front.json` through `Pass4_Butt.json` | Advanced exact-control 52-cell pose/view matrix generation. Run all four 13-cell passes in any order. They share one `sheet_name`, use fixed 624×960 portrait cells, and save collision-free cell images to disk. |
+| `CharacterDesigner_Matrix52_Flux3Klein_Recompose.json` | After all four matrix passes finish, load the 52 saved cells in matrix order and compose one 13-column by 4-row sheet, one row per view, without re-rendering. |
 | `CharacterDesigner_ExpressionSheet_6Cell_Parallel_Checkpoint.json` | Render the basic six expressions as an independent parallel expression sheet. |
 | `CharacterDesigner_Sequential_Cell_Render_Checkpoint.json` | Render one selected `cell_index` per queue run and save it to the sheet's disk store; increment the index between runs. |
 | `CharacterDesigner_Sheet_Recompose_From_Disk.json` | Reload a completed sequential disk store, compose the sheet, and extract panels without re-rendering. |
@@ -143,7 +145,9 @@ Cell Image Assembler.images -> Sheet Composer.images
 
 ComfyUI does not dynamically loop ordinary nodes, so parallel branches are created explicitly. This is intentional: seeds, models, LoRAs, control inputs, and sampling settings can differ per cell. **Cell Image Assembler** keeps the graph explicit while preventing accidental batch-order mistakes: numbered slots map to planned cell numbers, multi-frame cell outputs are rejected until **Frame Picker** chooses one frame, and contiguous-slot checking catches skipped branches. Disable `require_contiguous` only when intentionally omitting cells.
 
-For sequential or resumable operation, insert **Cell Image Saver** after each generation branch. It writes one image plus a small manifest to `output/CharacterDesignerSheets/<sheet-name>/cells`. After the independent branches or queue runs finish, use **Saved Cell Batch Loader** with the original `cells_json`; it reloads every cell in planned order and feeds **Sheet Composer** without re-rendering. Set the planner's `sheet_name` when multiple characters or independent sheets coexist so their stores cannot collide. The loader fails closed when cells are missing; `black_placeholder` is available only for intentional partial/in-progress sheets.
+For sequential or resumable operation, insert **Cell Image Saver** after each generation branch. It writes one image plus a small manifest to `output/CharacterDesignerSheets/<sheet-name>/cells`. Manifest identity comes from the planned cell ID, not only its pass-local index, so separate pose/view passes can contribute to one larger matrix without overwriting each other. After the independent branches or queue runs finish, use **Saved Cell Batch Loader** with the final matrix `cells_json`; it reloads every cell in planned order and feeds **Sheet Composer** without re-rendering. Set the planner's `sheet_name` when multiple characters or independent sheets coexist so their stores cannot collide. The loader fails closed when cells are missing; `black_placeholder` is available only for intentional partial/in-progress sheets.
+
+A 13×4 pose/view matrix is 52 cells. Do not connect it directly to the ordinary 13-branch parallel example: that graph can only generate 13 cells in one queue run. Use the four Matrix52 pass workflows and then the Matrix52 recompose workflow, or split the matrix into smaller sheets.
 
 Use the selector's `width` and `height` outputs where the backend accepts dynamic sizing. Each output is the exact planned panel rectangle, not the whole sheet size.
 

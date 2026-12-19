@@ -45,7 +45,7 @@ const EXPRESSION_PRESETS = {
   extended_12: ["neutral", "smile", "smirk", "frown", "anger", "fear", "surprised", "embarrassed", "crying", "laugh", "pout", "determined"],
   all_22: EXPRESSIONS.map(x => x.key),
 };
-const MAX_SHEET_CELLS = 32;
+const MAX_SHEET_CELLS = 64;
 const MEDIUM_OPTIONS = [
   ["match", "Match reference"], ["photo", "Photographic"], ["cinematic", "Cinematic"], ["cgi", "CGI"],
   ["render3d", "3D render"], ["cartoon", "Cartoon"], ["anime", "Anime"], ["comic", "Comic"],
