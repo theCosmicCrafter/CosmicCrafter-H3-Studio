@@ -417,6 +417,13 @@ VIEWS: tuple[SheetOption, ...] = (
         "and no feet in shot.",
     ),
     SheetOption(
+        "chest",
+        "Chest and upper torso",
+        "Framed from the collarbone to the waist: chest, shoulders, upper torso shape, "
+        "posture and clothing fit all inside the frame, straight on and centered. No "
+        "head, no face and no hips in shot.",
+    ),
+    SheetOption(
         "mouth",
         "Mouth (close up)",
         "Close-up of the mouth and chin only: lips, teeth if they show, and the chin "
@@ -479,6 +486,8 @@ FRAMING_DISTANCES: dict[str, str] = {
     "eyes": "close",
     "hands": "close",
     "legs": "close",
+    "torso": "close",
+    "chest": "close",
     # The detail crops added for the closeup boards: all close, and none of them is the
     # distance of the framing they were cut from (see the note above).
     "mouth": "close",
@@ -529,7 +538,7 @@ PROFILE_FRAMINGS: tuple[str, ...] = (
 #: groin close-up, so an expression option must not add a line about one. The mouth crop is
 #: deliberately NOT here - it is the framing an expression is READ from.
 NO_FACE_FRAMINGS: tuple[str, ...] = (
-    "back", "three-quarter-back", "head-back", "hands", "legs",
+    "back", "three-quarter-back", "head-back", "hands", "legs", "torso", "chest",
     "feet", "breasts", "groin", "butt",
 )
 
@@ -583,6 +592,8 @@ VIEW_VARIANTS: dict[str, str] = {
     "head-back": "single",
     "hands": "single",
     "legs": "single",
+    "torso": "single",
+    "chest": "single",
     # The mouth crop carries an expression (that is what a mouth board is for); the feet and
     # the body crops look the same whatever the face is doing, so multiplying them by an
     # expression would only spend renders.

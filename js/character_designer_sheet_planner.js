@@ -24,7 +24,7 @@ const VIEWS = [
   ["face-profile", "Head profile"], ["face-profile-left", "Head left"], ["face-profile-right", "Head right"],
   ["face-three-quarter", "Head ¾"], ["head-back", "Back of head"],
   ["high-angle", "High angle"], ["low-angle", "Low angle"], ["over-shoulder", "Over shoulder"],
-  ["hands", "Hands"], ["eyes", "Eyes"], ["legs", "Legs"], ["torso", "Torso"], ["mouth", "Mouth"], ["feet", "Feet"],
+  ["hands", "Hands"], ["eyes", "Eyes"], ["legs", "Legs"], ["torso", "Torso"], ["chest", "Chest"], ["mouth", "Mouth"], ["feet", "Feet"],
   ["breasts", "Breasts"], ["groin", "Groin"], ["butt", "Butt"],
 ].map(([key, label]) => ({ key, label }));
 
@@ -190,7 +190,7 @@ function viewIcon(key) {
     "face-profile": [1010, 35, 140, 205],
     "high-angle": [495, 20, 350, 625], "low-angle": [495, 20, 350, 625], "over-shoulder": [55, 625, 350, 625],
     hands: [415, 755, 445, 400], feet: [860, 820, 380, 340],
-    legs: [515, 295, 310, 350], torso: [520, 85, 300, 320], eyes: [105, 105, 260, 165], mouth: [135, 220, 205, 165],
+    legs: [515, 295, 310, 350], torso: [520, 85, 300, 320], chest: [520, 85, 300, 225], eyes: [105, 105, 260, 165], mouth: [135, 220, 205, 165],
     breasts: [520, 105, 300, 205], groin: [540, 230, 260, 175], butt: [95, 790, 260, 235],
   };
   const mirror = key.includes("left") || key === "three-quarter-right";
