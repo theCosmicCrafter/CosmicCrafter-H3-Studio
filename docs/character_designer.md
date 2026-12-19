@@ -16,8 +16,12 @@ The suite deliberately avoids the monolithic character-sheet pattern. Pose sheet
 | **Character Designer \| Control Pack Info** | Reports dimensions, pass availability, object order, people count, and recommended control use. |
 | **Character Designer \| Pose Sheet Planner** | Plans pose/view sheets. Default `pose_sheet + all_13 + front_only` produces all 13 supported poses as separate cells. `view_sheet` and `pose_view_matrix` are also available. |
 | **Character Designer \| Expression Sheet Planner** | Plans emotion sheets independently of pose sheets. Presets cover 6 basic, 12 extended, or all 22 expressions. |
-| **Character Designer \| Cell Prompt Selector** | Selects one cell prompt from a planner so multiple generation branches can render cells in parallel or sequence. |
+| **Character Designer \| Cell Prompt Selector** | Selects one cell prompt from a planner so multiple generation branches can render cells in parallel or sequence. Also exposes that cell's planned width/height and the sheet negative prompt. |
+| **Character Designer \| Cell Image Assembler** | Collects one-frame outputs from numbered cell slots into one correctly ordered IMAGE batch for the composer. |
 | **Character Designer \| Sheet Composer** | Composites one generated image per cell into a captionable character sheet. |
+| **Character Designer \| Sheet Cell Extractor** | Crops one panel, or a uniform grid of panels, back out of a composed or one-pass sheet for reuse as references. |
+| **Character Designer \| Cell Image Saver** | Persists one finished cell image plus manifest under `output/CharacterDesignerSheets/<sheet>/cells` so branches can finish independently or across separate queue runs. |
+| **Character Designer \| Saved Cell Batch Loader** | Reloads saved cell images in planned cell order for recomposition without re-rendering. |
 | **Character Designer \| Frame Picker** | Picks the settled/last/sharpest/manual frame from an image batch before compositing. |
 | **Character Designer \| Reference Privacy Blur** | Blurs detected faces in non-identity references so clothing, body, pose, or backdrop references do not import a second identity. |
 
@@ -71,6 +75,10 @@ Both planners support:
 
 Reference roles are optional. `plain_roles` writes model-neutral sentences such as “Reference 1 supplies face and hair.” `h3_tags` additionally enables `<Picture N>` ownership language for H3-style reference conditioning.
 
+## Workflow template
+
+`workflows/CharacterDesigner_Modular_Sheet_Template.json` is a validated modular two-cell skeleton. The red/blue **Empty Image** nodes are placeholders: replace each one with the generation branch for that cell, using the matching selector's prompt, negative prompt, width, and height. The template shows the intended selector → branch → assembler → composer → extractor chain without forcing any diffusion backend.
+
 ## One-pass versus per-cell rendering
 
 Every planner outputs:
@@ -81,6 +89,7 @@ Every planner outputs:
 | `cells_json` | Feed one or more **Cell Prompt Selector** nodes for exact per-cell prompts. |
 | `layout_json` | Feed **Sheet Composer** to preserve the planned layout. |
 | `cell_count`, `rows`, `columns` | Graph inspection/control metadata. |
+| `negative_prompt` | Feed the backend's negative-conditioning input. Positive prompts keep negative text out by default; enable `embed_negative_in_prompt` only for backends with no negative-conditioning input. |
 
 ### One-pass pattern
 
@@ -95,12 +104,27 @@ For a one-pass generation there is usually only one already-composited image, so
 ### Parallel per-cell pattern
 
 ```text
-cells_json -> Cell Prompt Selector 0 -> generation branch 0 -> Frame Picker -> Sheet Composer image 1
-cells_json -> Cell Prompt Selector 1 -> generation branch 1 -> Frame Picker -> Sheet Composer image 2
+cells_json -> Cell Prompt Selector 0 -> generation branch 0 -> Frame Picker -> Cell Image Assembler cell_01
+cells_json -> Cell Prompt Selector 1 -> generation branch 1 -> Frame Picker -> Cell Image Assembler cell_02
 ...
+Cell Image Assembler.images -> Sheet Composer.images
 ```
 
-ComfyUI does not dynamically loop ordinary nodes, so parallel branches are created explicitly. This is intentional: seeds, models, LoRAs, control inputs, and sampling settings can differ per cell. Use the user's preferred image-batch/combine nodes to merge branch outputs into one batch in cell order before **Sheet Composer**. For sequential operation, reuse the same generation branch and collect outputs in order before the composer.
+ComfyUI does not dynamically loop ordinary nodes, so parallel branches are created explicitly. This is intentional: seeds, models, LoRAs, control inputs, and sampling settings can differ per cell. **Cell Image Assembler** keeps the graph explicit while preventing accidental batch-order mistakes: numbered slots map to planned cell numbers, multi-frame cell outputs are rejected until **Frame Picker** chooses one frame, and contiguous-slot checking catches skipped branches. Disable `require_contiguous` only when intentionally omitting cells.
+
+For sequential or resumable operation, insert **Cell Image Saver** after each generation branch. It writes one image plus a small manifest to `output/CharacterDesignerSheets/<sheet-name>/cells`. After the independent branches or queue runs finish, use **Saved Cell Batch Loader** with the original `cells_json`; it reloads every cell in planned order and feeds **Sheet Composer** without re-rendering. Set the planner's `sheet_name` when multiple characters or independent sheets coexist so their stores cannot collide. The loader fails closed when cells are missing; `black_placeholder` is available only for intentional partial/in-progress sheets.
+
+Use the selector's `width` and `height` outputs where the backend accepts dynamic sizing. Each output is the exact planned panel rectangle, not the whole sheet size.
+
+## Extracting panels for references
+
+**Sheet Cell Extractor** uses `layout_json` geometry to crop panels back out of a composed sheet or a correctly sized one-pass generated sheet:
+
+- `single_cell` extracts one planned panel by `cell_index`.
+- `all_uniform_batch` extracts every panel when all rectangles have the same dimensions, as in ordinary grid layouts.
+- `include_caption_band` is off by default so references contain the image rather than the compositor's label text.
+
+The sheet image resolution must match the `layout_json` dimensions. This fail-closed check prevents silently cropping the wrong regions after a resize. Mixed-size `hero-left` sheets should be extracted with multiple single-cell nodes; uniform grids can be extracted as one batch.
 
 ## 3D Poser integration
 
@@ -132,7 +156,7 @@ The 3D Poser is adapted from an upstream Apache-2.0 3D pose-editor codebase and 
 ## Current boundaries
 
 - The planners do not sample images themselves; connect the prompts to the desired backend.
-- The composer expects one image per planned cell for the classic composite path.
+- The composer expects one image per planned cell for the classic composite path; **Cell Image Assembler** is the supported in-graph ordering node, while **Cell Image Saver** + **Saved Cell Batch Loader** are the supported sequential/resumable path.
 - Expression sheets are intentionally separate rather than merged into the 13-pose sheet.
-- H3-specific RefMod export and the upstream monolithic web app are not copied into this first integration.
+- H3-specific RefMod export and the upstream monolithic web app are not copied into this integration.
 - Face-blur detection is optional and depends on the local YOLO face model being present.

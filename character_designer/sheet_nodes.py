@@ -10,14 +10,17 @@ from __future__ import annotations
 
 import json
 import math
+import os
+import re
 from typing import Any
 
 import numpy as np
 import torch
 from comfy_api.latest import io
+from PIL import Image
 
 from .sheetlib.face_blur import blur_boxes, detect_faces, load_detector, settings_for_scope
-from .sheetlib.sheet_layout import compose_from_arrays, frame_sharpness, layout_rects, pick_frame_index
+from .sheetlib.sheet_layout import array_to_image, compose_from_arrays, frame_sharpness, layout_rects, pick_frame_index
 from .sheetlib.sheet_spec import (
     CELL_ASPECTS,
     ENGINE_IMAGE,
@@ -218,6 +221,7 @@ def _sheet_payload(
     layout_spec: SheetLayoutSpec,
     background: str,
     prompt_style: str,
+    embed_negative_in_prompt: bool,
 ) -> tuple[SheetSpec, list[SheetCell], list[dict[str, Any]], dict[str, Any], str]:
     if len(raw_cells) > MAX_SHEET_CELLS:
         raise ValueError(f"The sheet plan has {len(raw_cells)} cells; the maximum is {MAX_SHEET_CELLS}. Narrow the pose/view/expression selection.")
@@ -239,7 +243,7 @@ def _sheet_payload(
     spec = SheetSpec(
         name=str(name or sheet_type or "character_sheet"),
         global_prompt=global_prompt,
-        negative_prompt=str(negative_prompt or ""),
+        negative_prompt=str(negative_prompt or "") if embed_negative_in_prompt else "",
         refs=refs,
         cells=cells,
         layout=layout_spec,
@@ -257,6 +261,8 @@ def _sheet_payload(
         cell_payload.append({
             "index": index,
             "id": cell.id,
+            "sheet_type": sheet_type,
+            "sheet_name": spec.name,
             "label": cell.label,
             "caption": _compact_caption(cell, cells),
             "view": cell.view,
@@ -317,6 +323,7 @@ def _plan_execute(
     background_color: str,
     fit: str,
     prompt_style: str,
+    embed_negative_in_prompt: bool,
 ) -> io.NodeOutput:
     raw_cells = _make_cells(mode, pose_keys, view_keys, expression_keys)
     layout_spec = _layout_spec(layout, columns, short_edge, aspect, gap, padding, captions, background_color, fit)
@@ -333,11 +340,17 @@ def _plan_execute(
         layout_spec=layout_spec,
         background=background,
         prompt_style=prompt_style,
+        embed_negative_in_prompt=embed_negative_in_prompt,
     )
-    cells_json = json.dumps({"schema": SCHEMA, "sheet_type": sheet_type, "cells": cell_payload}, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    cells_json = json.dumps({"schema": SCHEMA, "sheet_type": sheet_type, "name": _spec.name, "negative_prompt": str(negative_prompt or ""), "cells": cell_payload}, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     layout_json = json.dumps(layout_payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-    rows = math.ceil(len(cells) / max(1, int(layout_spec.columns)))
-    return io.NodeOutput(sheet_prompt, cells_json, layout_json, len(cells), rows, int(layout_spec.columns))
+    if layout_spec.layout == "turnaround":
+        rows = 1
+    elif layout_spec.layout == "hero-left":
+        rows = max(1, math.ceil(max(0, len(cells) - 1) / max(1, int(layout_spec.columns))))
+    else:
+        rows = math.ceil(len(cells) / max(1, int(layout_spec.columns)))
+    return io.NodeOutput(sheet_prompt, cells_json, layout_json, len(cells), rows, int(layout_spec.columns), str(negative_prompt or ""))
 
 
 def _layout_inputs(default_layout: str, default_columns: int) -> list[Any]:
@@ -378,6 +391,8 @@ class CharacterDesignerPoseSheetPlanner(io.ComfyNode):
                 io.Combo.Input("prompt_style", options=["model_agnostic", "h3_structured"], default="model_agnostic", tooltip="model_agnostic uses plain natural language; h3_structured uses MiniMax-style prompt sections."),
                 io.String.Input("pose_guidance", optional=True, force_input=True, tooltip="Optional prompt_hint or pose guidance from Character Designer 3D Poser."),
                 *_layout_inputs("grid", 5),
+                io.Boolean.Input("embed_negative_in_prompt", default=False, label_on="embed in positive", label_off="separate negative", tooltip="Off is the backend-standard path: negative_prompt is emitted separately. On also embeds it in positive prompt text for backends with no negative conditioning input."),
+                io.String.Input("sheet_name", default="pose_sheet", optional=True, tooltip="Stable folder/manifest name used by Cell Image Saver and Saved Cell Batch Loader. Change it when multiple characters or independent sheets coexist."),
             ],
             outputs=[
                 io.String.Output("sheet_prompt", display_name="sheet_prompt"),
@@ -386,11 +401,12 @@ class CharacterDesignerPoseSheetPlanner(io.ComfyNode):
                 io.Int.Output("cell_count", display_name="cell_count"),
                 io.Int.Output("rows", display_name="rows"),
                 io.Int.Output("columns", display_name="columns"),
+                io.String.Output("negative_prompt", display_name="negative_prompt"),
             ],
         )
 
     @classmethod
-    def execute(cls, character_description="", sheet_mode="pose_sheet", pose_set="all_13", custom_poses="", view_set="front_only", custom_views="", medium="photo", negative_prompt="", reference_roles="", reference_style="plain_roles", prompt_style="model_agnostic", pose_guidance=None, layout="grid", columns=5, short_edge=1536, aspect="3:2", gap=16, padding=24, captions=True, background="neutral", background_color="#101014", fit="contain") -> io.NodeOutput:
+    def execute(cls, character_description="", sheet_name="pose_sheet", sheet_mode="pose_sheet", pose_set="all_13", custom_poses="", view_set="front_only", custom_views="", medium="photo", negative_prompt="", embed_negative_in_prompt=False, reference_roles="", reference_style="plain_roles", prompt_style="model_agnostic", pose_guidance=None, layout="grid", columns=5, short_edge=1536, aspect="3:2", gap=16, padding=24, captions=True, background="neutral", background_color="#101014", fit="contain") -> io.NodeOutput:
         pose_keys = _choose_keys(pose_set, POSE_SETS, custom_poses, set(POSE_KEYS), "pose keys")
         view_presets = {
             "front_only": ["front"],
@@ -401,12 +417,12 @@ class CharacterDesignerPoseSheetPlanner(io.ComfyNode):
         }
         view_keys = _choose_keys(view_set, view_presets, custom_views, set(VIEW_KEYS), "view keys")
         return _plan_execute(
-            sheet_type="pose_sheet", mode=sheet_mode, name="pose_sheet", character_description=character_description,
+            sheet_type="pose_sheet", mode=sheet_mode, name=str(sheet_name or "pose_sheet"), character_description=character_description,
             negative_prompt=negative_prompt, medium=medium, reference_roles=reference_roles, reference_style=reference_style,
             pose_guidance=pose_guidance or "", pose_keys=pose_keys, view_keys=view_keys, expression_keys=["neutral"],
             layout=layout, columns=columns, short_edge=short_edge, aspect=aspect, gap=gap, padding=padding,
             captions=captions, background=background, background_color=background_color, fit=fit,
-            prompt_style=prompt_style,
+            prompt_style=prompt_style, embed_negative_in_prompt=embed_negative_in_prompt,
         )
 
 
@@ -431,6 +447,8 @@ class CharacterDesignerExpressionSheetPlanner(io.ComfyNode):
                 io.Combo.Input("prompt_style", options=["model_agnostic", "h3_structured"], default="model_agnostic"),
                 io.String.Input("pose_guidance", optional=True, force_input=True),
                 *_layout_inputs("grid", 3),
+                io.Boolean.Input("embed_negative_in_prompt", default=False, label_on="embed in positive", label_off="separate negative", tooltip="Off is the backend-standard path: negative_prompt is emitted separately. On also embeds it in positive prompt text for backends with no negative conditioning input."),
+                io.String.Input("sheet_name", default="expression_sheet", optional=True, tooltip="Stable folder/manifest name used by Cell Image Saver and Saved Cell Batch Loader. Change it when multiple characters or independent sheets coexist."),
             ],
             outputs=[
                 io.String.Output("sheet_prompt", display_name="sheet_prompt"),
@@ -439,34 +457,44 @@ class CharacterDesignerExpressionSheetPlanner(io.ComfyNode):
                 io.Int.Output("cell_count", display_name="cell_count"),
                 io.Int.Output("rows", display_name="rows"),
                 io.Int.Output("columns", display_name="columns"),
+                io.String.Output("negative_prompt", display_name="negative_prompt"),
             ],
         )
 
     @classmethod
-    def execute(cls, character_description="", expression_set="basic_6", custom_expressions="", view="face", medium="photo", negative_prompt="", reference_roles="", reference_style="plain_roles", prompt_style="model_agnostic", pose_guidance=None, layout="grid", columns=3, short_edge=1536, aspect="3:2", gap=16, padding=24, captions=True, background="neutral", background_color="#101014", fit="contain") -> io.NodeOutput:
+    def execute(cls, character_description="", sheet_name="expression_sheet", expression_set="basic_6", custom_expressions="", view="face", medium="photo", negative_prompt="", embed_negative_in_prompt=False, reference_roles="", reference_style="plain_roles", prompt_style="model_agnostic", pose_guidance=None, layout="grid", columns=3, short_edge=1536, aspect="3:2", gap=16, padding=24, captions=True, background="neutral", background_color="#101014", fit="contain") -> io.NodeOutput:
         expression_keys = _choose_keys(expression_set, EXPRESSION_SETS, custom_expressions, set(EXPRESSION_KEYS), "expression keys")
         if view not in VIEW_KEYS:
             raise ValueError(f"Unknown expression-sheet view: {view}")
         return _plan_execute(
-            sheet_type="expression_sheet", mode="expression_sheet", name="expression_sheet", character_description=character_description,
+            sheet_type="expression_sheet", mode="expression_sheet", name=str(sheet_name or "expression_sheet"), character_description=character_description,
             negative_prompt=negative_prompt, medium=medium, reference_roles=reference_roles, reference_style=reference_style,
             pose_guidance=pose_guidance or "", pose_keys=["neutral"], view_keys=[view], expression_keys=expression_keys,
             layout=layout, columns=columns, short_edge=short_edge, aspect=aspect, gap=gap, padding=padding,
             captions=captions, background=background, background_color=background_color, fit=fit,
-            prompt_style=prompt_style,
+            prompt_style=prompt_style, embed_negative_in_prompt=embed_negative_in_prompt,
         )
 
 
-def _parse_sheet_cells(cells_json: Any) -> list[dict[str, Any]]:
+def _parse_sheet_document(cells_json: Any) -> dict[str, Any]:
     if not isinstance(cells_json, str) or not cells_json.strip():
-        return []
+        return {}
     try:
         parsed = json.loads(cells_json)
     except json.JSONDecodeError as exc:
         raise ValueError(f"cells_json is invalid JSON: {exc}") from exc
-    cells = parsed.get("cells") if isinstance(parsed, dict) else parsed
+    if isinstance(parsed, dict):
+        return parsed
+    if isinstance(parsed, list):
+        return {"cells": parsed}
+    raise ValueError("cells_json must be a planner object with a cells array")
+
+
+def _parse_sheet_cells(cells_json: Any) -> list[dict[str, Any]]:
+    parsed = _parse_sheet_document(cells_json)
+    cells = parsed.get("cells")
     if not isinstance(cells, list):
-        raise ValueError("cells_json must be a planner object with a cells array")
+        return []
     return [cell for cell in cells if isinstance(cell, dict)]
 
 
@@ -489,6 +517,9 @@ class CharacterDesignerCellPromptSelector(io.ComfyNode):
                 io.Int.Output("cell_index", display_name="cell_index"),
                 io.Int.Output("cell_count", display_name="cell_count"),
                 io.String.Output("cell_json", display_name="cell_json"),
+                io.String.Output("negative_prompt", display_name="negative_prompt"),
+                io.Int.Output("width", display_name="width"),
+                io.Int.Output("height", display_name="height"),
             ],
         )
 
@@ -501,7 +532,20 @@ class CharacterDesignerCellPromptSelector(io.ComfyNode):
         if index < 0 or index >= len(cells):
             raise ValueError(f"cell_index {index} is outside the planned {len(cells)} cells")
         cell = cells[index]
-        return io.NodeOutput(str(cell.get("prompt") or ""), str(cell.get("label") or cell.get("id") or f"cell {index + 1}"), index, len(cells), json.dumps(cell, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
+        document = _parse_sheet_document(cells_json)
+        rect = cell.get("rect") if isinstance(cell.get("rect"), list) else []
+        width = int(rect[2]) if len(rect) >= 4 else 0
+        height = int(rect[3]) if len(rect) >= 4 else 0
+        return io.NodeOutput(
+            str(cell.get("prompt") or ""),
+            str(cell.get("label") or cell.get("id") or f"cell {index + 1}"),
+            index,
+            len(cells),
+            json.dumps(cell, ensure_ascii=False, sort_keys=True, separators=(",", ":")),
+            str(document.get("negative_prompt") or ""),
+            width,
+            height,
+        )
 
 
 def _layout_from_json(value: Any) -> dict[str, Any]:
@@ -602,10 +646,13 @@ class CharacterDesignerSheetComposer(io.ComfyNode):
             "schema": SCHEMA,
             "width": int(composed.width),
             "height": int(composed.height),
+            "sheet_type": str(planned_layout.get("sheet_type") or ""),
             "layout": spec.layout,
             "columns": int(spec.columns),
             "short_edge": int(spec.short_edge),
             "aspect": spec.aspect,
+            "gap": int(spec.gap),
+            "padding": int(spec.padding),
             "captions": bool(spec.captions),
             "background": spec.background,
             "fit": spec.fit,
@@ -613,6 +660,329 @@ class CharacterDesignerSheetComposer(io.ComfyNode):
             "rects": [[int(v) for v in rect] for rect in rects],
         }
         return io.NodeOutput(sheet_tensor, json.dumps(payload, sort_keys=True, separators=(",", ":")), count, int(composed.width), int(composed.height))
+
+
+def _cell_slot_inputs() -> list[Any]:
+    return [
+        io.Image.Input(f"cell_{index:02d}", optional=True, tooltip=f"One-frame image for planned cell {index}. Connect generation branches in cell order.")
+        for index in range(1, MAX_SHEET_CELLS + 1)
+    ]
+
+
+class CharacterDesignerCellImageAssembler(io.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="CharacterDesignerCellImageAssembler",
+            display_name="Character Designer | Cell Image Assembler",
+            category="Character Designer/Sheets",
+            description="Assemble one-frame outputs from parallel or sequential cell branches into one ordered IMAGE batch for Sheet Composer.",
+            search_aliases=["Character Designer", "cell assembler", "batch assembler", "parallel branches", "sheet batch"],
+            inputs=[
+                io.Boolean.Input("require_contiguous", default=True, label_on="require ordered slots", label_off="skip empty slots", tooltip="On prevents accidental reordering: every slot before the last connected cell must be filled."),
+                *_cell_slot_inputs(),
+            ],
+            outputs=[
+                io.Image.Output("images", display_name="images"),
+                io.Int.Output("cell_count", display_name="cell_count"),
+                io.String.Output("report_json", display_name="report_json"),
+            ],
+        )
+
+    @classmethod
+    def execute(cls, require_contiguous=True, cell_01=None, cell_02=None, cell_03=None, cell_04=None, cell_05=None, cell_06=None, cell_07=None, cell_08=None, cell_09=None, cell_10=None, cell_11=None, cell_12=None, cell_13=None, cell_14=None, cell_15=None, cell_16=None, cell_17=None, cell_18=None, cell_19=None, cell_20=None, cell_21=None, cell_22=None, cell_23=None, cell_24=None) -> io.NodeOutput:
+        slots = [cell_01, cell_02, cell_03, cell_04, cell_05, cell_06, cell_07, cell_08, cell_09, cell_10, cell_11, cell_12, cell_13, cell_14, cell_15, cell_16, cell_17, cell_18, cell_19, cell_20, cell_21, cell_22, cell_23, cell_24]
+        connected = [index for index, image in enumerate(slots) if isinstance(image, torch.Tensor)]
+        if not connected:
+            raise ValueError("Connect at least one one-frame cell image")
+        last = connected[-1]
+        missing = [index + 1 for index in range(0, last + 1) if not isinstance(slots[index], torch.Tensor)]
+        if require_contiguous and missing:
+            raise ValueError(f"Cell image slots are not contiguous; missing slots: {', '.join(map(str, missing))}. Fill them or disable require_contiguous intentionally.")
+
+        frames: list[torch.Tensor] = []
+        report_slots: list[dict[str, Any]] = []
+        shape: tuple[int, int, int] | None = None
+        for index in connected:
+            image = slots[index]
+            if image.ndim != 4:
+                raise ValueError(f"cell_{index + 1:02d} must be an IMAGE batch with shape [N,H,W,C]")
+            if int(image.shape[0]) != 1:
+                raise ValueError(f"cell_{index + 1:02d} contains {int(image.shape[0])} frames. Use Frame Picker first so every cell contributes exactly one image.")
+            current = (int(image.shape[1]), int(image.shape[2]), int(image.shape[3]))
+            if shape is None:
+                shape = current
+            elif current != shape:
+                raise ValueError(f"cell_{index + 1:02d} has shape {current}, but earlier cells use {shape}. Generate or resize every cell to the same dimensions.")
+            frames.append(image)
+            report_slots.append({"slot": index + 1, "batch_index": len(frames) - 1})
+        batch = torch.cat(frames, dim=0)
+        report = {"schema": SCHEMA, "slots": report_slots, "cell_count": len(frames), "contiguous": not missing, "shape": list(shape or (0, 0, 0))}
+        return io.NodeOutput(batch, len(frames), json.dumps(report, sort_keys=True, separators=(",", ":")))
+
+
+class CharacterDesignerSheetCellExtractor(io.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="CharacterDesignerSheetCellExtractor",
+            display_name="Character Designer | Sheet Cell Extractor",
+            category="Character Designer/Sheets",
+            description="Crop one or all uniformly sized panels back out of a composed or one-pass generated character sheet using its layout_json.",
+            search_aliases=["Character Designer", "sheet slicer", "cell extractor", "panel crop", "reference extraction"],
+            inputs=[
+                io.Image.Input("sheet_image", tooltip="One composed sheet image."),
+                io.String.Input("layout_json", force_input=True, tooltip="layout_json emitted by a sheet planner or composer."),
+                io.String.Input("cells_json", optional=True, force_input=True, tooltip="Optional planner cells_json used to label extraction results."),
+                io.Combo.Input("mode", options=["single_cell", "all_uniform_batch"], default="single_cell", tooltip="all_uniform_batch requires every crop to have identical dimensions, as in ordinary grid layouts."),
+                io.Int.Input("cell_index", default=0, min=0, max=255, step=1),
+                io.Boolean.Input("include_caption_band", default=False, label_on="include captions", label_off="image only", tooltip="Includes the 22-pixel caption area below the image rect when captions are enabled."),
+            ],
+            outputs=[
+                io.Image.Output("images", display_name="images"),
+                io.Int.Output("cell_count", display_name="cell_count"),
+                io.Int.Output("width", display_name="width"),
+                io.Int.Output("height", display_name="height"),
+                io.String.Output("manifest_json", display_name="manifest_json"),
+            ],
+        )
+
+    @classmethod
+    def execute(cls, sheet_image, layout_json=None, cells_json=None, mode="single_cell", cell_index=0, include_caption_band=False) -> io.NodeOutput:
+        if not isinstance(sheet_image, torch.Tensor) or sheet_image.ndim != 4 or int(sheet_image.shape[0]) != 1:
+            raise ValueError("sheet_image must be exactly one IMAGE with shape [1,H,W,3]")
+        layout = _layout_from_json(layout_json or "")
+        rects = layout.get("rects")
+        if not isinstance(rects, list) or not rects:
+            raise ValueError("layout_json does not contain a non-empty rects array")
+        sheet_h = int(sheet_image.shape[1])
+        sheet_w = int(sheet_image.shape[2])
+        expected_w = int(layout.get("width") or sheet_w)
+        expected_h = int(layout.get("height") or sheet_h)
+        if (expected_w, expected_h) != (sheet_w, sheet_h):
+            raise ValueError(f"sheet_image is {sheet_w}x{sheet_h}, but layout_json describes {expected_w}x{expected_h}. Recompose or extract at the planned resolution.")
+
+        planned_cells = _parse_sheet_cells(cells_json or "")
+        indexes = list(range(len(rects))) if mode == "all_uniform_batch" else [int(cell_index)]
+        for index in indexes:
+            if index < 0 or index >= len(rects):
+                raise ValueError(f"cell_index {index} is outside the {len(rects)} layout rects")
+        crops: list[torch.Tensor] = []
+        manifest: list[dict[str, Any]] = []
+        caption_extra = 22 if include_caption_band and bool(layout.get("captions", True)) else 0
+        arr = sheet_image[0].detach().cpu().numpy()
+        for output_position, index in enumerate(indexes):
+            rect = rects[index]
+            if not isinstance(rect, list) or len(rect) < 4:
+                raise ValueError(f"layout rect {index} is invalid")
+            x, y, w, h = [int(value) for value in rect[:4]]
+            x0 = max(0, x)
+            y0 = max(0, y)
+            x1 = min(sheet_w, x + w)
+            y1 = min(sheet_h, y + h + caption_extra)
+            if x1 <= x0 or y1 <= y0:
+                raise ValueError(f"layout rect {index} is empty or outside the sheet")
+            crop = torch.from_numpy(arr[y0:y1, x0:x1, :3].copy()).float()[None,]
+            crops.append(crop)
+            source = planned_cells[index] if index < len(planned_cells) else {}
+            manifest.append({
+                "cell_index": index,
+                "output_index": output_position,
+                "id": str(source.get("id") or f"cell-{index + 1}"),
+                "label": str(source.get("label") or source.get("caption") or f"cell {index + 1}"),
+                "rect": [x0, y0, int(x1 - x0), int(y1 - y0)],
+            })
+        shapes = {(int(crop.shape[1]), int(crop.shape[2])) for crop in crops}
+        if len(shapes) != 1:
+            if mode == "all_uniform_batch":
+                raise ValueError("The extracted panels do not have uniform dimensions. Use single_cell extraction or a uniform grid layout.")
+            raise ValueError("Internal extractor error: a single crop produced inconsistent dimensions")
+        batch = torch.cat(crops, dim=0)
+        height, width = next(iter(shapes))
+        payload = {"schema": SCHEMA, "mode": mode, "include_caption_band": bool(include_caption_band), "cells": manifest}
+        return io.NodeOutput(batch, len(crops), width, height, json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
+
+
+def _safe_path_component(value: Any, fallback: str = "character_sheet") -> str:
+    text = re.sub(r"[^A-Za-z0-9_.-]+", "-", str(value or "").strip()).strip(".-_")
+    return text or fallback
+
+
+def _output_directory() -> str:
+    import folder_paths  # ComfyUI runtime module; imported lazily so CPU planner tests do not need it.
+    return folder_paths.get_output_directory()
+
+
+def _cell_store_dir(sheet_name: str) -> str:
+    safe_sheet = _safe_path_component(sheet_name)
+    path = os.path.join(_output_directory(), "CharacterDesignerSheets", safe_sheet, "cells")
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
+def _cell_store_manifest_path(store_dir: str, cell_index: int) -> str:
+    return os.path.join(store_dir, f"cell_{int(cell_index) + 1:02d}.json")
+
+
+def _cell_store_base_filename(cell: dict[str, Any], cell_index: int) -> str:
+    identity = _safe_path_component(cell.get("id") or cell.get("label") or f"cell-{cell_index + 1}", f"cell-{cell_index + 1}")
+    return f"cell_{int(cell_index) + 1:02d}_{identity}.png"
+
+
+def _parse_single_cell_json(cell_json: Any) -> dict[str, Any]:
+    if not isinstance(cell_json, str) or not cell_json.strip():
+        raise ValueError("cell_json is required; connect it from Cell Prompt Selector")
+    try:
+        parsed = json.loads(cell_json)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"cell_json is invalid JSON: {exc}") from exc
+    if not isinstance(parsed, dict):
+        raise ValueError("cell_json must contain one cell object")
+    return parsed
+
+
+class CharacterDesignerCellImageSaver(io.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="CharacterDesignerCellImageSaver",
+            display_name="Character Designer | Cell Image Saver",
+            category="Character Designer/Sheets",
+            description="Persist one finished cell image and its manifest under output/CharacterDesignerSheets so sequential runs can be recomposed without re-rendering.",
+            search_aliases=["Character Designer", "cell saver", "sheet store", "sequential sheet", "recompose"],
+            is_output_node=True,
+            not_idempotent=True,
+            inputs=[
+                io.Image.Input("image", tooltip="Exactly one finished cell image. Use Frame Picker before this node when the branch returns multiple candidates."),
+                io.String.Input("cell_json", force_input=True, tooltip="cell_json from Cell Prompt Selector."),
+                io.String.Input("sheet_name", default="", optional=True, tooltip="Blank uses the planner sheet name. Set the same custom name on the loader when running multiple independent sheets."),
+                io.Boolean.Input("overwrite", default=True, label_on="replace cell", label_off="version cell", tooltip="Overwrite the canonical cell image. Off writes numbered versions and updates the manifest to the newest file."),
+            ],
+            outputs=[
+                io.Image.Output("image", display_name="image"),
+                io.String.Output("image_path", display_name="image_path"),
+                io.String.Output("manifest_json", display_name="manifest_json"),
+            ],
+        )
+
+    @classmethod
+    def execute(cls, image, cell_json=None, sheet_name="", overwrite=True) -> io.NodeOutput:
+        if not isinstance(image, torch.Tensor) or image.ndim != 4 or int(image.shape[0]) != 1:
+            raise ValueError("Cell Image Saver requires exactly one IMAGE with shape [1,H,W,3]. Use Frame Picker first for multi-frame batches.")
+        cell = _parse_single_cell_json(cell_json or "")
+        cell_index = int(cell.get("index") or 0)
+        if cell_index < 0:
+            raise ValueError("cell_json contains a negative cell index")
+        inferred_sheet = cell.get("sheet_name") or cell.get("sheet_type") or "character_sheet"
+        safe_sheet = _safe_path_component(sheet_name or inferred_sheet)
+        store_dir = _cell_store_dir(safe_sheet)
+        filename = _cell_store_base_filename(cell, cell_index)
+        if not overwrite:
+            stem, ext = os.path.splitext(filename)
+            counter = 2
+            candidate = filename
+            while os.path.exists(os.path.join(store_dir, candidate)):
+                candidate = f"{stem}_{counter:03d}{ext}"
+                counter += 1
+            filename = candidate
+        path = os.path.join(store_dir, filename)
+        arr = image[0].detach().cpu().numpy()
+        array_to_image(arr).save(path)
+        height, width = int(image.shape[1]), int(image.shape[2])
+        manifest = {
+            "schema": SCHEMA,
+            "sheet_name": safe_sheet,
+            "cell_index": cell_index,
+            "id": str(cell.get("id") or f"cell-{cell_index + 1}"),
+            "label": str(cell.get("label") or cell.get("caption") or f"cell {cell_index + 1}"),
+            "filename": filename,
+            "width": width,
+            "height": height,
+            "view": str(cell.get("view") or ""),
+            "pose": str(cell.get("pose") or ""),
+            "expression": str(cell.get("expression") or ""),
+        }
+        manifest_path = _cell_store_manifest_path(store_dir, cell_index)
+        with open(manifest_path, "w", encoding="utf-8") as handle:
+            json.dump(manifest, handle, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        return io.NodeOutput(image, path, json.dumps(manifest, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
+
+
+class CharacterDesignerSavedCellBatchLoader(io.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="CharacterDesignerSavedCellBatchLoader",
+            display_name="Character Designer | Saved Cell Batch Loader",
+            category="Character Designer/Sheets",
+            description="Load previously saved cell images in planned cell order for recomposition without re-rendering. Intended for sequential or resumed sheet runs.",
+            search_aliases=["Character Designer", "saved cells", "sheet loader", "resume sheet", "recompose"],
+            not_idempotent=True,
+            inputs=[
+                io.String.Input("cells_json", force_input=True, tooltip="cells_json from the original sheet planner."),
+                io.String.Input("sheet_name", default="", optional=True, tooltip="Blank uses the planner sheet name. Must match Cell Image Saver when a custom name was used."),
+                io.Combo.Input("missing_mode", options=["error", "black_placeholder"], default="error", tooltip="error is safest. black_placeholder preserves cell order while making missing cells visibly black in the report and output."),
+            ],
+            outputs=[
+                io.Image.Output("images", display_name="images"),
+                io.Int.Output("cell_count", display_name="cell_count"),
+                io.Int.Output("missing_count", display_name="missing_count"),
+                io.String.Output("manifest_json", display_name="manifest_json"),
+            ],
+        )
+
+    @classmethod
+    def execute(cls, cells_json=None, sheet_name="", missing_mode="error") -> io.NodeOutput:
+        document = _parse_sheet_document(cells_json or "")
+        cells = _parse_sheet_cells(cells_json or "")
+        if not cells:
+            raise ValueError("cells_json contains no planned cells")
+        inferred_sheet = document.get("name") or document.get("sheet_type") or "character_sheet"
+        safe_sheet = _safe_path_component(sheet_name or inferred_sheet)
+        store_dir = _cell_store_dir(safe_sheet)
+        entries: list[dict[str, Any]] = []
+        missing: list[int] = []
+        arrays: list[np.ndarray | None] = []
+        shape: tuple[int, int] | None = None
+        for position, cell in enumerate(cells):
+            cell_index = int(cell.get("index") if cell.get("index") is not None else position)
+            manifest_path = _cell_store_manifest_path(store_dir, cell_index)
+            entry = {"cell_index": cell_index, "id": str(cell.get("id") or f"cell-{cell_index + 1}"), "label": str(cell.get("label") or f"cell {cell_index + 1}"), "missing": False}
+            arr = None
+            if os.path.exists(manifest_path):
+                try:
+                    with open(manifest_path, "r", encoding="utf-8") as handle:
+                        saved_manifest = json.load(handle)
+                    filename = os.path.basename(str(saved_manifest.get("filename") or ""))
+                    image_path = os.path.join(store_dir, filename)
+                    if filename and os.path.exists(image_path):
+                        with Image.open(image_path) as pil:
+                            arr = np.asarray(pil.convert("RGB"), dtype=np.float32) / 255.0
+                        entry.update({"filename": filename, "width": int(arr.shape[1]), "height": int(arr.shape[0])})
+                        current = (int(arr.shape[0]), int(arr.shape[1]))
+                        if shape is None:
+                            shape = current
+                        elif current != shape:
+                            raise ValueError(f"Saved cell {cell_index + 1} is {current[1]}x{current[0]}, but earlier cells are {shape[1]}x{shape[0]}. Re-save consistent cell sizes.")
+                except (OSError, json.JSONDecodeError) as exc:
+                    raise ValueError(f"Could not load saved cell {cell_index + 1}: {exc}") from exc
+            if arr is None:
+                missing.append(cell_index + 1)
+                entry["missing"] = True
+            arrays.append(arr)
+            entries.append(entry)
+        if missing and missing_mode == "error":
+            raise ValueError(f"Saved cells are missing for {safe_sheet}: {', '.join(map(str, missing))}. Run those branches through Cell Image Saver or choose black_placeholder intentionally.")
+        if shape is None:
+            raise ValueError(f"No saved cell images were found for {safe_sheet}")
+        filled: list[np.ndarray] = []
+        for arr in arrays:
+            if arr is None:
+                arr = np.zeros((shape[0], shape[1], 3), dtype=np.float32)
+            filled.append(arr)
+        batch = torch.from_numpy(np.stack(filled, axis=0)).float()
+        payload = {"schema": SCHEMA, "sheet_name": safe_sheet, "store_dir": store_dir, "cell_count": len(cells), "missing_count": len(missing), "missing_cells": missing, "cells": entries}
+        return io.NodeOutput(batch, len(cells), len(missing), json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
 
 
 class CharacterDesignerFramePicker(io.ComfyNode):
@@ -741,6 +1111,10 @@ CHARACTER_DESIGNER_SHEET_NODES = [
     CharacterDesignerExpressionSheetPlanner,
     CharacterDesignerCellPromptSelector,
     CharacterDesignerSheetComposer,
+    CharacterDesignerCellImageAssembler,
+    CharacterDesignerSheetCellExtractor,
+    CharacterDesignerCellImageSaver,
+    CharacterDesignerSavedCellBatchLoader,
     CharacterDesignerFramePicker,
     CharacterDesignerReferencePrivacyBlur,
 ]

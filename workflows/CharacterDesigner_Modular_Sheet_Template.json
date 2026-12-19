@@ -1,0 +1,1833 @@
+{
+  "id": "44c1c90b-69e2-404f-82f8-d75eb522a55c",
+  "revision": 0,
+  "last_node_id": 16,
+  "last_link_id": 19,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "CharacterDesignerPoseSheetPlanner",
+      "pos": [
+        36,
+        36
+      ],
+      "size": [
+        400,
+        832
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CharacterDesignerPoseSheetPlanner"
+      },
+      "inputs": [
+        {
+          "localized_name": "character_description",
+          "name": "character_description",
+          "type": "STRING",
+          "widget": {
+            "name": "character_description"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "sheet_mode",
+          "name": "sheet_mode",
+          "type": "COMBO",
+          "widget": {
+            "name": "sheet_mode"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "pose_set",
+          "name": "pose_set",
+          "type": "COMBO",
+          "widget": {
+            "name": "pose_set"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "view_set",
+          "name": "view_set",
+          "type": "COMBO",
+          "widget": {
+            "name": "view_set"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "medium",
+          "name": "medium",
+          "type": "COMBO",
+          "widget": {
+            "name": "medium"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "embed_negative_in_prompt",
+          "name": "embed_negative_in_prompt",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "embed_negative_in_prompt"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "reference_style",
+          "name": "reference_style",
+          "type": "COMBO",
+          "widget": {
+            "name": "reference_style"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "prompt_style",
+          "name": "prompt_style",
+          "type": "COMBO",
+          "widget": {
+            "name": "prompt_style"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "layout",
+          "name": "layout",
+          "type": "COMBO",
+          "widget": {
+            "name": "layout"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "columns",
+          "name": "columns",
+          "type": "INT",
+          "widget": {
+            "name": "columns"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "short_edge",
+          "name": "short_edge",
+          "type": "INT",
+          "widget": {
+            "name": "short_edge"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "aspect",
+          "name": "aspect",
+          "type": "COMBO",
+          "widget": {
+            "name": "aspect"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "gap",
+          "name": "gap",
+          "type": "INT",
+          "widget": {
+            "name": "gap"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "padding",
+          "name": "padding",
+          "type": "INT",
+          "widget": {
+            "name": "padding"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "captions",
+          "name": "captions",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "captions"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "background",
+          "name": "background",
+          "type": "COMBO",
+          "widget": {
+            "name": "background"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "background_color",
+          "name": "background_color",
+          "type": "STRING",
+          "widget": {
+            "name": "background_color"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "fit",
+          "name": "fit",
+          "type": "COMBO",
+          "widget": {
+            "name": "fit"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "custom_poses",
+          "name": "custom_poses",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "custom_poses"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "custom_views",
+          "name": "custom_views",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "custom_views"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "negative_prompt",
+          "name": "negative_prompt",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "negative_prompt"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "reference_roles",
+          "name": "reference_roles",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "reference_roles"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "pose_guidance",
+          "name": "pose_guidance",
+          "shape": 7,
+          "type": "STRING",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "sheet_prompt",
+          "name": "sheet_prompt",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "cells_json",
+          "name": "cells_json",
+          "type": "STRING",
+          "links": [
+            1,
+            2,
+            6,
+            10,
+            13
+          ]
+        },
+        {
+          "localized_name": "layout_json",
+          "name": "layout_json",
+          "type": "STRING",
+          "links": [
+            7
+          ]
+        },
+        {
+          "localized_name": "cell_count",
+          "name": "cell_count",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "rows",
+          "name": "rows",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "columns",
+          "name": "columns",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "negative_prompt",
+          "name": "negative_prompt",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "title": "1. Plan sheet cells",
+      "widgets_values": [
+        "template character: consistent face, hair, body proportions, wardrobe, and style",
+        "pose_sheet",
+        "custom",
+        "front_only",
+        "photo",
+        false,
+        "plain_roles",
+        "model_agnostic",
+        "grid",
+        2,
+        512,
+        "3:2",
+        16,
+        24,
+        false,
+        "neutral",
+        "#101014",
+        "contain",
+        "neutral,a-pose",
+        "",
+        "blurry, extra limbs, bad hands, watermark, text",
+        ""
+      ],
+      "widgets_values_named": {
+        "character_description": "template character: consistent face, hair, body proportions, wardrobe, and style",
+        "sheet_mode": "pose_sheet",
+        "pose_set": "custom",
+        "view_set": "front_only",
+        "medium": "photo",
+        "embed_negative_in_prompt": false,
+        "reference_style": "plain_roles",
+        "prompt_style": "model_agnostic",
+        "layout": "grid",
+        "columns": 2,
+        "short_edge": 512,
+        "aspect": "3:2",
+        "gap": 16,
+        "padding": 24,
+        "captions": false,
+        "background": "neutral",
+        "background_color": "#101014",
+        "fit": "contain",
+        "custom_poses": "neutral,a-pose",
+        "custom_views": "",
+        "negative_prompt": "blurry, extra limbs, bad hands, watermark, text",
+        "reference_roles": ""
+      }
+    },
+    {
+      "id": 2,
+      "type": "CharacterDesignerCellPromptSelector",
+      "pos": [
+        468,
+        36
+      ],
+      "size": [
+        376.714453125,
+        198
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CharacterDesignerCellPromptSelector"
+      },
+      "inputs": [
+        {
+          "localized_name": "cells_json",
+          "name": "cells_json",
+          "type": "STRING",
+          "link": 1
+        },
+        {
+          "localized_name": "cell_index",
+          "name": "cell_index",
+          "type": "INT",
+          "widget": {
+            "name": "cell_index"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "prompt",
+          "name": "prompt",
+          "type": "STRING",
+          "links": [
+            14
+          ]
+        },
+        {
+          "localized_name": "label",
+          "name": "label",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "cell_index",
+          "name": "cell_index",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "cell_count",
+          "name": "cell_count",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "cell_json",
+          "name": "cell_json",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "negative_prompt",
+          "name": "negative_prompt",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "width",
+          "name": "width",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "height",
+          "name": "height",
+          "type": "INT",
+          "links": null
+        }
+      ],
+      "title": "Cell 1 prompt",
+      "widgets_values": [
+        0
+      ],
+      "widgets_values_named": {
+        "cell_index": 0
+      }
+    },
+    {
+      "id": 3,
+      "type": "CharacterDesignerCellPromptSelector",
+      "pos": [
+        468,
+        306
+      ],
+      "size": [
+        376.714453125,
+        198
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CharacterDesignerCellPromptSelector"
+      },
+      "inputs": [
+        {
+          "localized_name": "cells_json",
+          "name": "cells_json",
+          "type": "STRING",
+          "link": 2
+        },
+        {
+          "localized_name": "cell_index",
+          "name": "cell_index",
+          "type": "INT",
+          "widget": {
+            "name": "cell_index"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "prompt",
+          "name": "prompt",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "label",
+          "name": "label",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "cell_index",
+          "name": "cell_index",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "cell_count",
+          "name": "cell_count",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "cell_json",
+          "name": "cell_json",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "negative_prompt",
+          "name": "negative_prompt",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "width",
+          "name": "width",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "height",
+          "name": "height",
+          "type": "INT",
+          "links": null
+        }
+      ],
+      "title": "Cell 2 prompt",
+      "widgets_values": [
+        1
+      ],
+      "widgets_values_named": {
+        "cell_index": 1
+      }
+    },
+    {
+      "id": 4,
+      "type": "EmptyImage",
+      "pos": [
+        882,
+        36
+      ],
+      "size": [
+        270,
+        130
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "EmptyImage"
+      },
+      "inputs": [
+        {
+          "localized_name": "width",
+          "name": "width",
+          "type": "INT",
+          "widget": {
+            "name": "width"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "height",
+          "name": "height",
+          "type": "INT",
+          "widget": {
+            "name": "height"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "batch_size",
+          "name": "batch_size",
+          "type": "INT",
+          "widget": {
+            "name": "batch_size"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "color",
+          "name": "color",
+          "type": "INT",
+          "widget": {
+            "name": "color"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            3
+          ]
+        }
+      ],
+      "title": "REPLACE: generation branch for cell 1",
+      "widgets_values": [
+        352,
+        464,
+        1,
+        16711680
+      ],
+      "widgets_values_named": {
+        "width": 352,
+        "height": 464,
+        "batch_size": 1,
+        "color": 16711680
+      }
+    },
+    {
+      "id": 5,
+      "type": "EmptyImage",
+      "pos": [
+        882,
+        252
+      ],
+      "size": [
+        270,
+        130
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "EmptyImage"
+      },
+      "inputs": [
+        {
+          "localized_name": "width",
+          "name": "width",
+          "type": "INT",
+          "widget": {
+            "name": "width"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "height",
+          "name": "height",
+          "type": "INT",
+          "widget": {
+            "name": "height"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "batch_size",
+          "name": "batch_size",
+          "type": "INT",
+          "widget": {
+            "name": "batch_size"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "color",
+          "name": "color",
+          "type": "INT",
+          "widget": {
+            "name": "color"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            4
+          ]
+        }
+      ],
+      "title": "REPLACE: generation branch for cell 2",
+      "widgets_values": [
+        352,
+        464,
+        1,
+        255
+      ],
+      "widgets_values_named": {
+        "width": 352,
+        "height": 464,
+        "batch_size": 1,
+        "color": 255
+      }
+    },
+    {
+      "id": 6,
+      "type": "CharacterDesignerCellImageAssembler",
+      "pos": [
+        1224,
+        36
+      ],
+      "size": [
+        385.01328125,
+        518
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CharacterDesignerCellImageAssembler"
+      },
+      "inputs": [
+        {
+          "localized_name": "require_contiguous",
+          "name": "require_contiguous",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "require_contiguous"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "cell_01",
+          "name": "cell_01",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 3
+        },
+        {
+          "localized_name": "cell_02",
+          "name": "cell_02",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 4
+        },
+        {
+          "localized_name": "cell_03",
+          "name": "cell_03",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "cell_04",
+          "name": "cell_04",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "cell_05",
+          "name": "cell_05",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "cell_06",
+          "name": "cell_06",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "cell_07",
+          "name": "cell_07",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "cell_08",
+          "name": "cell_08",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "cell_09",
+          "name": "cell_09",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "cell_10",
+          "name": "cell_10",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "cell_11",
+          "name": "cell_11",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "cell_12",
+          "name": "cell_12",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "cell_13",
+          "name": "cell_13",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "cell_14",
+          "name": "cell_14",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "cell_15",
+          "name": "cell_15",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "cell_16",
+          "name": "cell_16",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "cell_17",
+          "name": "cell_17",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "cell_18",
+          "name": "cell_18",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "cell_19",
+          "name": "cell_19",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "cell_20",
+          "name": "cell_20",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "cell_21",
+          "name": "cell_21",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "cell_22",
+          "name": "cell_22",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "cell_23",
+          "name": "cell_23",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "cell_24",
+          "name": "cell_24",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "links": [
+            5,
+            18,
+            19
+          ]
+        },
+        {
+          "localized_name": "cell_count",
+          "name": "cell_count",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "report_json",
+          "name": "report_json",
+          "type": "STRING",
+          "links": [
+            15
+          ]
+        }
+      ],
+      "title": "2. Assemble cells in order",
+      "widgets_values": [
+        true
+      ],
+      "widgets_values_named": {
+        "require_contiguous": true
+      }
+    },
+    {
+      "id": 7,
+      "type": "CharacterDesignerSheetComposer",
+      "pos": [
+        1656,
+        36
+      ],
+      "size": [
+        351.8521484375,
+        306
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CharacterDesignerSheetComposer"
+      },
+      "inputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 5
+        },
+        {
+          "localized_name": "layout",
+          "name": "layout",
+          "type": "COMBO",
+          "widget": {
+            "name": "layout"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "columns",
+          "name": "columns",
+          "type": "INT",
+          "widget": {
+            "name": "columns"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "short_edge",
+          "name": "short_edge",
+          "type": "INT",
+          "widget": {
+            "name": "short_edge"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "aspect",
+          "name": "aspect",
+          "type": "COMBO",
+          "widget": {
+            "name": "aspect"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "captions",
+          "name": "captions",
+          "type": "COMBO",
+          "widget": {
+            "name": "captions"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "fit",
+          "name": "fit",
+          "type": "COMBO",
+          "widget": {
+            "name": "fit"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "allow_partial",
+          "name": "allow_partial",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "allow_partial"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "cells_json",
+          "name": "cells_json",
+          "shape": 7,
+          "type": "STRING",
+          "link": 6
+        },
+        {
+          "localized_name": "layout_json",
+          "name": "layout_json",
+          "shape": 7,
+          "type": "STRING",
+          "link": 7
+        },
+        {
+          "localized_name": "background_color",
+          "name": "background_color",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "background_color"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "sheet_image",
+          "name": "sheet_image",
+          "type": "IMAGE",
+          "links": [
+            8,
+            11,
+            16
+          ]
+        },
+        {
+          "localized_name": "layout_json",
+          "name": "layout_json",
+          "type": "STRING",
+          "links": [
+            9,
+            12
+          ]
+        },
+        {
+          "localized_name": "cell_count",
+          "name": "cell_count",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "width",
+          "name": "width",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "height",
+          "name": "height",
+          "type": "INT",
+          "links": null
+        }
+      ],
+      "title": "3. Compose sheet",
+      "widgets_values": [
+        "plan",
+        0,
+        0,
+        "plan",
+        "plan",
+        "plan",
+        false,
+        ""
+      ],
+      "widgets_values_named": {
+        "layout": "plan",
+        "columns": 0,
+        "short_edge": 0,
+        "aspect": "plan",
+        "captions": "plan",
+        "fit": "plan",
+        "allow_partial": false,
+        "background_color": ""
+      }
+    },
+    {
+      "id": 8,
+      "type": "CharacterDesignerSheetCellExtractor",
+      "pos": [
+        2016,
+        36
+      ],
+      "size": [
+        372.43515625,
+        186
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CharacterDesignerSheetCellExtractor"
+      },
+      "inputs": [
+        {
+          "localized_name": "sheet_image",
+          "name": "sheet_image",
+          "type": "IMAGE",
+          "link": 8
+        },
+        {
+          "localized_name": "layout_json",
+          "name": "layout_json",
+          "type": "STRING",
+          "link": 9
+        },
+        {
+          "localized_name": "mode",
+          "name": "mode",
+          "type": "COMBO",
+          "widget": {
+            "name": "mode"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "cell_index",
+          "name": "cell_index",
+          "type": "INT",
+          "widget": {
+            "name": "cell_index"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "include_caption_band",
+          "name": "include_caption_band",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "include_caption_band"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "cells_json",
+          "name": "cells_json",
+          "shape": 7,
+          "type": "STRING",
+          "link": 10
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "links": [
+            17
+          ]
+        },
+        {
+          "localized_name": "cell_count",
+          "name": "cell_count",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "width",
+          "name": "width",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "height",
+          "name": "height",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "manifest_json",
+          "name": "manifest_json",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "title": "Extract every uniform panel",
+      "widgets_values": [
+        "all_uniform_batch",
+        0,
+        false
+      ],
+      "widgets_values_named": {
+        "mode": "all_uniform_batch",
+        "cell_index": 0,
+        "include_caption_band": false
+      }
+    },
+    {
+      "id": 9,
+      "type": "CharacterDesignerSheetCellExtractor",
+      "pos": [
+        2016,
+        360
+      ],
+      "size": [
+        372.43515625,
+        186
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CharacterDesignerSheetCellExtractor"
+      },
+      "inputs": [
+        {
+          "localized_name": "sheet_image",
+          "name": "sheet_image",
+          "type": "IMAGE",
+          "link": 11
+        },
+        {
+          "localized_name": "layout_json",
+          "name": "layout_json",
+          "type": "STRING",
+          "link": 12
+        },
+        {
+          "localized_name": "mode",
+          "name": "mode",
+          "type": "COMBO",
+          "widget": {
+            "name": "mode"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "cell_index",
+          "name": "cell_index",
+          "type": "INT",
+          "widget": {
+            "name": "cell_index"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "include_caption_band",
+          "name": "include_caption_band",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "include_caption_band"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "cells_json",
+          "name": "cells_json",
+          "shape": 7,
+          "type": "STRING",
+          "link": 13
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "links": null
+        },
+        {
+          "localized_name": "cell_count",
+          "name": "cell_count",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "width",
+          "name": "width",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "height",
+          "name": "height",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "manifest_json",
+          "name": "manifest_json",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "title": "Extract one panel",
+      "widgets_values": [
+        "single_cell",
+        1,
+        false
+      ],
+      "widgets_values_named": {
+        "mode": "single_cell",
+        "cell_index": 1,
+        "include_caption_band": false
+      }
+    },
+    {
+      "id": 10,
+      "type": "CharacterDesignerFramePicker",
+      "pos": [
+        1224,
+        666
+      ],
+      "size": [
+        327.5572265625,
+        190
+      ],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CharacterDesignerFramePicker"
+      },
+      "inputs": [
+        {
+          "localized_name": "frames",
+          "name": "frames",
+          "type": "IMAGE",
+          "link": 18
+        },
+        {
+          "localized_name": "mode",
+          "name": "mode",
+          "type": "COMBO",
+          "widget": {
+            "name": "mode"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "frame_index",
+          "name": "frame_index",
+          "type": "INT",
+          "widget": {
+            "name": "frame_index"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "skip",
+          "name": "skip",
+          "type": "INT",
+          "widget": {
+            "name": "skip"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "settle",
+          "name": "settle",
+          "type": "INT",
+          "widget": {
+            "name": "settle"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "links": null
+        },
+        {
+          "localized_name": "frame_index",
+          "name": "frame_index",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "frame_count",
+          "name": "frame_count",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "report_json",
+          "name": "report_json",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "title": "Optional per-branch frame picker",
+      "widgets_values": [
+        "last",
+        0,
+        0,
+        0
+      ],
+      "widgets_values_named": {
+        "mode": "last",
+        "frame_index": 0,
+        "skip": 0,
+        "settle": 0
+      }
+    },
+    {
+      "id": 11,
+      "type": "CharacterDesignerReferencePrivacyBlur",
+      "pos": [
+        1656,
+        666
+      ],
+      "size": [
+        391.57578125,
+        166
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CharacterDesignerReferencePrivacyBlur"
+      },
+      "inputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 19
+        },
+        {
+          "localized_name": "scope",
+          "name": "scope",
+          "type": "COMBO",
+          "widget": {
+            "name": "scope"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "confidence",
+          "name": "confidence",
+          "type": "FLOAT",
+          "widget": {
+            "name": "confidence"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "strict",
+          "name": "strict",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "strict"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "links": null
+        },
+        {
+          "localized_name": "report_json",
+          "name": "report_json",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "faces_detected",
+          "name": "faces_detected",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "faces_blurred",
+          "name": "faces_blurred",
+          "type": "INT",
+          "links": null
+        }
+      ],
+      "title": "Optional reference privacy preprocessing",
+      "widgets_values": [
+        "hair",
+        0.25,
+        false
+      ],
+      "widgets_values_named": {
+        "scope": "hair",
+        "confidence": 0.25,
+        "strict": false
+      }
+    },
+    {
+      "id": 12,
+      "type": "PreviewAny",
+      "pos": [
+        468,
+        576
+      ],
+      "size": [
+        210,
+        122
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "PreviewAny"
+      },
+      "inputs": [
+        {
+          "localized_name": "source",
+          "name": "source",
+          "type": "*",
+          "link": 14
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "STRING",
+          "name": "STRING",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "title": "Inspect selected prompt / negative / size",
+      "widgets_values": [],
+      "widgets_values_named": {}
+    },
+    {
+      "id": 13,
+      "type": "PreviewAny",
+      "pos": [
+        1656,
+        342
+      ],
+      "size": [
+        210,
+        122
+      ],
+      "flags": {},
+      "order": 12,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "PreviewAny"
+      },
+      "inputs": [
+        {
+          "localized_name": "source",
+          "name": "source",
+          "type": "*",
+          "link": 15
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "STRING",
+          "name": "STRING",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "title": "Assembler report",
+      "widgets_values": [],
+      "widgets_values_named": {}
+    },
+    {
+      "id": 14,
+      "type": "PreviewImage",
+      "pos": [
+        2376,
+        36
+      ],
+      "size": [
+        140,
+        26
+      ],
+      "flags": {},
+      "order": 13,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      },
+      "inputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 16
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "links": null
+        }
+      ],
+      "title": "Composed sheet"
+    },
+    {
+      "id": 15,
+      "type": "PreviewImage",
+      "pos": [
+        2376,
+        432
+      ],
+      "size": [
+        140,
+        26
+      ],
+      "flags": {},
+      "order": 14,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      },
+      "inputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 17
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "links": null
+        }
+      ],
+      "title": "Extracted panels"
+    },
+    {
+      "id": 16,
+      "type": "Note",
+      "pos": [
+        36,
+        792
+      ],
+      "size": [
+        140,
+        60
+      ],
+      "flags": {},
+      "order": 15,
+      "mode": 0,
+      "properties": {},
+      "inputs": [],
+      "outputs": [],
+      "title": "How to use",
+      "widgets_values": [
+        "Replace each Empty Image placeholder with a generation branch. Connect the selector prompt/negative/width/height into that branch, use Frame Picker when the branch returns multiple candidates, then connect exactly one image into the matching numbered assembler slot. Do not resize the final sheet before extraction."
+      ],
+      "widgets_values_named": {
+        "text": "Replace each Empty Image placeholder with a generation branch. Connect the selector prompt/negative/width/height into that branch, use Frame Picker when the branch returns multiple candidates, then connect exactly one image into the matching numbered assembler slot. Do not resize the final sheet before extraction."
+      },
+      "color": "#432",
+      "bgcolor": "#653"
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      1,
+      2,
+      0,
+      "STRING"
+    ],
+    [
+      2,
+      1,
+      1,
+      3,
+      0,
+      "STRING"
+    ],
+    [
+      3,
+      4,
+      0,
+      6,
+      1,
+      "IMAGE"
+    ],
+    [
+      4,
+      5,
+      0,
+      6,
+      2,
+      "IMAGE"
+    ],
+    [
+      5,
+      6,
+      0,
+      7,
+      0,
+      "IMAGE"
+    ],
+    [
+      6,
+      1,
+      1,
+      7,
+      8,
+      "STRING"
+    ],
+    [
+      7,
+      1,
+      2,
+      7,
+      9,
+      "STRING"
+    ],
+    [
+      8,
+      7,
+      0,
+      8,
+      0,
+      "IMAGE"
+    ],
+    [
+      9,
+      7,
+      1,
+      8,
+      1,
+      "STRING"
+    ],
+    [
+      10,
+      1,
+      1,
+      8,
+      5,
+      "STRING"
+    ],
+    [
+      11,
+      7,
+      0,
+      9,
+      0,
+      "IMAGE"
+    ],
+    [
+      12,
+      7,
+      1,
+      9,
+      1,
+      "STRING"
+    ],
+    [
+      13,
+      1,
+      1,
+      9,
+      5,
+      "STRING"
+    ],
+    [
+      14,
+      2,
+      0,
+      12,
+      0,
+      "STRING"
+    ],
+    [
+      15,
+      6,
+      2,
+      13,
+      0,
+      "STRING"
+    ],
+    [
+      16,
+      7,
+      0,
+      14,
+      0,
+      "IMAGE"
+    ],
+    [
+      17,
+      8,
+      0,
+      15,
+      0,
+      "IMAGE"
+    ],
+    [
+      18,
+      6,
+      0,
+      10,
+      0,
+      "IMAGE"
+    ],
+    [
+      19,
+      6,
+      0,
+      11,
+      0,
+      "IMAGE"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.9,
+      "offset": [
+        416,
+        110
+      ]
+    }
+  },
+  "version": 0.4
+}
