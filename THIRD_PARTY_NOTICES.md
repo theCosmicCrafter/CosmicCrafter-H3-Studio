@@ -36,10 +36,10 @@ CosmicCrafter-H3-Studio runtime code is GPL-3.0-only (see LICENSE).
 work inside this GPL-3.0-only package:
 
 - The interactive 3D Poser editor, browser control-pass renderer, mannequin
-  assets, and aligned control-pack backend are adapted from NodeRig /
-  ComfyUI-3D-Pose-Editor (Apache-2.0). See
-  `character_designer/NODERIG-LICENSE.txt`. Bundled MakeHuman-derived body
-  assets remain CC0 as documented in
+  assets, and aligned control-pack backend are adapted from an upstream
+  Apache-2.0 3D pose-editor codebase. See
+  `character_designer/UPSTREAM-3D-POSER-LICENSE.txt`. Bundled
+  MakeHuman-derived body assets remain CC0 as documented in
   `character_designer/assets/characters/README.md`.
 - The sheet vocabulary, prompt planner, layout/compositor, frame picking, and
   face-blur logic in `character_designer/sheetlib/` are vendored from

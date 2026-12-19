@@ -127,7 +127,7 @@ By default a missing detector or detection failure passes the original image thr
 
 ## Provenance and licensing
 
-The 3D Poser is adapted from the Apache-2.0 NodeRig/ComfyUI-3D-Pose-Editor codebase and retains its license/notice. The pure sheet vocabulary, planner, layout/compositor, frame picker, and face-blur logic are vendored from the GPL-3.0 5tar5ystem MMH3 Character Sheet Builder. H3 Studio is GPL-3.0-only, so the combined package is license-compatible; attribution is in `THIRD_PARTY_NOTICES.md` and `character_designer/sheetlib/NOTICE-5TAR5YSTEM.txt`.
+The 3D Poser is adapted from an upstream Apache-2.0 3D pose-editor codebase and retains its license/notice. The pure sheet vocabulary, planner, layout/compositor, frame picker, and face-blur logic are vendored from the GPL-3.0 5tar5ystem MMH3 Character Sheet Builder. H3 Studio is GPL-3.0-only, so the combined package is license-compatible; attribution is in `THIRD_PARTY_NOTICES.md` and `character_designer/sheetlib/NOTICE-5TAR5YSTEM.txt`.
 
 ## Current boundaries
 
