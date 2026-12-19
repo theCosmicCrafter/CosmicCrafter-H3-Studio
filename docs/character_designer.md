@@ -145,6 +145,8 @@ Two source modes are available:
 
 `transfer_strength` scales the expression vectors, `transfer_crop_factor` controls how much face/hair context is included, and `transfer_style` selects the A/B wardrobe variation where one exists. Transfer mode requires a view containing the whole face (`face`, `portrait`, or `portrait-three-quarter`); eye-only and mouth-only crops remain diffusion-mode views. **Character Designer | Expression Transfer** exposes the same renderer as a standalone node with image, face-mask, and JSON-report outputs.
 
+Concise examples are included: `CharacterDesigner_ExpressionTransfer_ConnectedReference.json` (three nodes, no diffusion inputs), `CharacterDesigner_ExpressionTransfer_Flux3Klein.json` (six nodes, generated neutral anchor), and `CharacterDesigner_ExpressionTransfer_Single.json` (standalone one-expression transfer).
+
 The current transfer renderer is a compact LivePortrait keypoint/warping engine. On first use it downloads the official LivePortrait safetensors into ComfyUI's `models/liveportrait` folder. That makes it portable across diffusion backends and very strong for identity, pose geometry, eye closure, brow motion, mouth shape, and head movement, but it does not invent new high-frequency detail: tears, tongue geometry, pores, and other features that were absent from the source may still need a backend-specific low-denoise refinement pass. Flux3/Klein reference attention controls are optional backend-specific enhancements, not a dependency of the transfer path.
 
 Every planner outputs:
