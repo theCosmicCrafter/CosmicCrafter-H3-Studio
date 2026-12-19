@@ -325,7 +325,7 @@
         "3:2",
         16,
         23,
-        true,
+        false,
         "neutral",
         "#101014",
         "contain",
@@ -913,7 +913,7 @@
       "outputs": [],
       "title": "Workflow notes",
       "widgets_values": [
-        "Simple one-pass Flux3 Klein path: the planner sizes one exact sheet latent, a single sampler pass generates the entire sheet, and the extractor can crop uniform panels afterward. This is much simpler than the parallel workflow, but the model itself must preserve the grid, poses, captions, and character identity. Use the parallel workflow when exact per-cell control, retries, seeds, or future control inputs matter."
+        "Simple one-pass Flux3 Klein path: the planner sizes one exact sheet latent, a single sampler pass generates the entire sheet, and the extractor can crop uniform panels afterward. This is much simpler than the parallel workflow, but the model itself must preserve the grid, poses, captions, and character identity. Use the parallel workflow when exact per-cell control, retries, seeds, or future control inputs matter. Captions default off here because diffusion-generated small text is usually illegible; enable them only if your backend handles text/layout well."
       ],
       "color": "#432",
       "bgcolor": "#653"
