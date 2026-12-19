@@ -433,6 +433,9 @@ def _batch_generation_inputs() -> list[Any]:
         io.Combo.Input("batch_sampler", options=_sampler_options("sampler"), default="euler", optional=True),
         io.Combo.Input("batch_scheduler", options=_sampler_options("scheduler"), default="simple", optional=True),
         io.Combo.Input("batch_seed_mode", options=["fixed", "per_cell"], default="fixed", optional=True, tooltip="fixed reuses identical noise for identity continuity; per_cell increments the seed for more variation."),
+        io.Image.Input("reference_images", optional=True, tooltip="Optional reference image batch for modern native reference-latent conditioning. Flux3 Klein reads these as <ref_image_0>, <ref_image_1>, and so on."),
+        io.Combo.Input("batch_reference_mode", options=["off", "user", "first_cell", "user_and_first_cell"], default="off", optional=True, tooltip="off disables reference conditioning; user uses connected reference images; first_cell reuses the first generated cell as the identity reference for later cells; user_and_first_cell combines both."),
+        io.Float.Input("batch_reference_end_percent", default=1.0, min=0.05, max=1.0, step=0.05, round=0.01, optional=True, tooltip="When reference conditioning stops in the denoise schedule. Lower values preserve identity early while giving later denoise steps more freedom for expression/pose changes."),
     ]
 
 
@@ -447,6 +450,94 @@ def _batch_generation_outputs() -> list[Any]:
 def _encode_clip_text(clip: Any, text: str) -> Any:
     tokens = clip.tokenize(str(text or ""))
     return clip.encode_from_tokens_scheduled(tokens)
+
+
+def _conditioning_set_values(conditioning: Any, values: dict[str, Any]) -> Any:
+    """Small local equivalent of node_helpers.conditioning_set_values.
+
+    Keeping this local avoids importing ComfyUI's node helper module in the pure unit-test
+    environment while matching the runtime behavior needed for reference latents.
+    """
+    out: list[Any] = []
+    for entry in conditioning:
+        updated = [entry[0], entry[1].copy()]
+        updated[1].update(values)
+        out.append(updated)
+    return out
+
+
+def _conditioning_set_values_with_timestep_range(conditioning: Any, values: dict[str, Any], start_percent: float = 0.0, end_percent: float = 1.0) -> Any:
+    """Apply conditioning values only inside a timestep range, matching ComfyUI semantics."""
+    if start_percent > end_percent:
+        return conditioning
+    eps = 1e-5
+    out: list[Any] = []
+    for entry in conditioning:
+        cond_start = float(entry[1].get("start_percent", 0.0))
+        cond_end = float(entry[1].get("end_percent", 1.0))
+        intersect_start = max(float(start_percent), cond_start)
+        intersect_end = min(float(end_percent), cond_end)
+        if intersect_start >= intersect_end:
+            out.append(entry)
+            continue
+        if intersect_start > cond_start:
+            out.extend(_conditioning_set_values([entry], {"start_percent": cond_start, "end_percent": intersect_start - eps}))
+        ranged_values = dict(values)
+        ranged_values.update({"start_percent": intersect_start, "end_percent": intersect_end})
+        out.extend(_conditioning_set_values([entry], ranged_values))
+        if intersect_end < cond_end:
+            out.extend(_conditioning_set_values([entry], {"start_percent": intersect_end + eps, "end_percent": cond_end}))
+    return out
+
+
+def _with_reference_latents(conditioning: Any, reference_latents: list[Any], end_percent: float = 1.0) -> Any:
+    if not reference_latents:
+        return conditioning
+    values = {"reference_latents": list(reference_latents)}
+    end = max(0.0, min(1.0, float(end_percent)))
+    if end >= 1.0:
+        return _conditioning_set_values(conditioning, values)
+    return _conditioning_set_values_with_timestep_range(conditioning, values, 0.0, end)
+
+
+def _encode_reference_images(vae: Any, images: Any) -> list[Any]:
+    """Encode a ComfyUI IMAGE batch as independent reference latents."""
+    if images is None or not torch.is_tensor(images):
+        return []
+    batch = images
+    if len(batch.shape) == 3:
+        batch = batch.unsqueeze(0)
+    if len(batch.shape) != 4 or int(batch.shape[0]) < 1:
+        return []
+    return [vae.encode(batch[index:index + 1, :, :, :3]) for index in range(int(batch.shape[0]))]
+
+
+def _reference_prompt_clause(reference_count: int, view: Any) -> str:
+    refs = ", ".join(f"<ref_image_{index}>" for index in range(reference_count))
+    plural = "s" if reference_count != 1 else ""
+    key = str(view or "").strip().lower()
+    if key in NO_HEAD_DETAIL_VIEWS:
+        return (
+            f"Visual identity reference{plural}: {refs}. Preserve only the traits visible in this detail crop: "
+            "body proportions, skin tone, anatomy, and any visible clothing. Use the reference only for identity continuity, "
+            "not for expression, pose, framing, lighting, or background; do not use it to add a head or face."
+        )
+    return (
+        f"Visual identity reference{plural}: {refs}. Preserve the same person's face, hair, body proportions, "
+        "skin tone, and clothing. Use the reference only for identity continuity, not for expression, pose, "
+        "framing, lighting, or background; follow this cell's own prompt for those."
+    )
+
+
+
+def _use_reference_conditioning_for_view(view: Any) -> bool:
+    return str(view or "").strip().lower() not in NO_HEAD_DETAIL_VIEWS
+
+def _prompt_with_references(prompt: str, reference_count: int, view: Any) -> str:
+    if reference_count < 1:
+        return str(prompt or "")
+    base = str(prompt or "").rstrip()
+    return (base + "\n" if base else "") + _reference_prompt_clause(reference_count, view)
 
 
 def _latent_compression(model: Any) -> int:
@@ -467,7 +558,7 @@ def _decode_sampled_latent(vae: Any, samples: Any) -> torch.Tensor:
     return images
 
 
-def _render_cells_internally(model: Any, clip: Any, vae: Any, cells: list[dict[str, Any]], negative_prompt: str, width: int, height: int, seed: int, steps: int, cfg: float, sampler_name: str, scheduler: str, seed_mode: str) -> tuple[torch.Tensor, dict[str, Any]]:
+def _render_cells_internally(model: Any, clip: Any, vae: Any, cells: list[dict[str, Any]], negative_prompt: str, width: int, height: int, seed: int, steps: int, cfg: float, sampler_name: str, scheduler: str, seed_mode: str, reference_images: Any = None, reference_mode: str = "off", reference_end_percent: float = 1.0) -> tuple[torch.Tensor, dict[str, Any]]:
     if not cells:
         raise ValueError("The sheet plan contains no cells to batch-render")
     import comfy.model_management
@@ -480,6 +571,14 @@ def _render_cells_internally(model: Any, clip: Any, vae: Any, cells: list[dict[s
     render_height = max(compression, int(round(int(height) / compression)) * compression)
     negative_cache: dict[str, Any] = {}
     frames: list[torch.Tensor] = []
+    reference_mode = str(reference_mode or "off").strip().lower()
+    valid_reference_modes = {"off", "user", "first_cell", "user_and_first_cell"}
+    if reference_mode not in valid_reference_modes:
+        raise ValueError(f"Unknown batch_reference_mode {reference_mode!r}; choose one of: {', '.join(sorted(valid_reference_modes))}")
+    user_references = _encode_reference_images(vae, reference_images) if reference_mode in {"user", "user_and_first_cell"} else []
+    if reference_mode in {"user", "user_and_first_cell"} and not user_references:
+        raise ValueError("batch_reference_mode requires reference_images to be connected")
+    self_references: list[Any] = []
     started = time.time()
     for index, cell in enumerate(cells):
         comfy.model_management.throw_exception_if_processing_interrupted()
@@ -488,7 +587,19 @@ def _render_cells_internally(model: Any, clip: Any, vae: Any, cells: list[dict[s
         if cell_negative_prompt not in negative_cache:
             negative_cache[cell_negative_prompt] = _encode_clip_text(clip, cell_negative_prompt)
         negative = negative_cache[cell_negative_prompt]
-        positive = _encode_clip_text(clip, prompt)
+        active_references = list(user_references)
+        if reference_mode in {"first_cell", "user_and_first_cell"}:
+            active_references.extend(self_references)
+        # Native visual references carry framing as well as identity. They are useful for
+        # consistently framed portrait/expression cells, but forcing them into tightly
+        # cropped no-head detail cells can pull the reference framing (especially faces)
+        # back into the crop. Detail continuity is therefore left to the shared prompt,
+        # fixed seed, and crop-specific negative constraints.
+        if not _use_reference_conditioning_for_view(cell.get("view")):
+            active_references = []
+        render_prompt = _prompt_with_references(prompt, len(active_references), cell.get("view"))
+        positive = _with_reference_latents(_encode_clip_text(clip, render_prompt), active_references, reference_end_percent)
+        negative = _with_reference_latents(negative, active_references, reference_end_percent)
         latent_image = torch.zeros((1, 4, render_height // compression, render_width // compression), dtype=torch.float32)
         latent_image = comfy.sample.fix_empty_latent_channels(model, latent_image)
         cell_seed = (int(seed) + (index if seed_mode == "per_cell" else 0)) & 0xffffffffffffffff
@@ -517,6 +628,12 @@ def _render_cells_internally(model: Any, clip: Any, vae: Any, cells: list[dict[s
         )
         image = _decode_sampled_latent(vae, {"samples": samples})[:1].detach().to(device="cpu", dtype=torch.float32).clone()
         frames.append(image)
+        if (
+            not self_references
+            and reference_mode in {"first_cell", "user_and_first_cell"}
+            and _use_reference_conditioning_for_view(cell.get("view"))
+        ):
+            self_references = _encode_reference_images(vae, image)
         del positive, latent_image, noise, samples
     batch = torch.cat(frames, dim=0)
     report = {
@@ -535,12 +652,17 @@ def _render_cells_internally(model: Any, clip: Any, vae: Any, cells: list[dict[s
         "sampler": str(sampler_name),
         "scheduler": str(scheduler),
         "per_cell_negative_prompts": any(str(cell.get("negative_prompt") or "") != str(negative_prompt or "") for cell in cells),
+        "reference_mode": reference_mode,
+        "user_reference_count": len(user_references),
+        "self_reference_count": len(self_references),
+        "reference_latents_used": bool(user_references or self_references),
+        "reference_end_percent": float(reference_end_percent),
         "elapsed_seconds": round(time.time() - started, 3),
     }
     return batch, report
 
 
-def _planner_batch_tail(plan_output: io.NodeOutput, model: Any, clip: Any, vae: Any, width: int, height: int, seed: int, steps: int, cfg: float, sampler_name: str, scheduler: str, seed_mode: str) -> tuple[Any, Any, str]:
+def _planner_batch_tail(plan_output: io.NodeOutput, model: Any, clip: Any, vae: Any, width: int, height: int, seed: int, steps: int, cfg: float, sampler_name: str, scheduler: str, seed_mode: str, reference_images: Any = None, reference_mode: str = "off", reference_end_percent: float = 1.0) -> tuple[Any, Any, str]:
     connected = [model is not None, clip is not None, vae is not None]
     if not any(connected):
         placeholder = torch.zeros((1, 64, 64, 3), dtype=torch.float32)
@@ -553,15 +675,15 @@ def _planner_batch_tail(plan_output: io.NodeOutput, model: Any, clip: Any, vae: 
     layout_json = str(plan_output[2])
     negative_prompt = str(plan_output[6] or "")
     cells = _parse_sheet_cells(cells_json)
-    batch, report = _render_cells_internally(model, clip, vae, cells, negative_prompt, width, height, seed, steps, cfg, sampler_name, scheduler, seed_mode)
+    batch, report = _render_cells_internally(model, clip, vae, cells, negative_prompt, width, height, seed, steps, cfg, sampler_name, scheduler, seed_mode, reference_images, reference_mode, reference_end_percent)
     composed = CharacterDesignerSheetComposer.execute(batch, cells_json=cells_json, layout_json=layout_json, allow_partial=False)
     report["sheet_width"] = int(composed[3])
     report["sheet_height"] = int(composed[4])
     return composed[0], batch, json.dumps(report, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
 
-def _finish_planner_output(plan_output: io.NodeOutput, model: Any, clip: Any, vae: Any, width: int, height: int, seed: int, steps: int, cfg: float, sampler_name: str, scheduler: str, seed_mode: str) -> io.NodeOutput:
-    sheet_image, cell_images, report_json = _planner_batch_tail(plan_output, model, clip, vae, width, height, seed, steps, cfg, sampler_name, scheduler, seed_mode)
+def _finish_planner_output(plan_output: io.NodeOutput, model: Any, clip: Any, vae: Any, width: int, height: int, seed: int, steps: int, cfg: float, sampler_name: str, scheduler: str, seed_mode: str, reference_images: Any = None, reference_mode: str = "off", reference_end_percent: float = 1.0) -> io.NodeOutput:
+    sheet_image, cell_images, report_json = _planner_batch_tail(plan_output, model, clip, vae, width, height, seed, steps, cfg, sampler_name, scheduler, seed_mode, reference_images, reference_mode, reference_end_percent)
     return io.NodeOutput(*plan_output, sheet_image, cell_images, report_json)
 
 
@@ -607,7 +729,7 @@ class CharacterDesignerPoseSheetPlanner(io.ComfyNode):
         )
 
     @classmethod
-    def execute(cls, character_description="", sheet_name="pose_sheet", sheet_mode="pose_sheet", pose_set="all_13", custom_poses="", view_set="front_only", custom_views="", medium="photo", negative_prompt="", embed_negative_in_prompt=False, reference_roles="", reference_style="plain_roles", prompt_style="model_agnostic", pose_guidance=None, layout="grid", columns=5, short_edge=1536, aspect="3:2", gap=16, padding=24, captions=True, background="neutral", background_color="#101014", fit="contain", model=None, clip=None, vae=None, batch_width=768, batch_height=1024, batch_seed=0, batch_steps=16, batch_cfg=1.0, batch_sampler="euler", batch_scheduler="simple", batch_seed_mode="fixed") -> io.NodeOutput:
+    def execute(cls, character_description="", sheet_name="pose_sheet", sheet_mode="pose_sheet", pose_set="all_13", custom_poses="", view_set="front_only", custom_views="", medium="photo", negative_prompt="", embed_negative_in_prompt=False, reference_roles="", reference_style="plain_roles", prompt_style="model_agnostic", pose_guidance=None, layout="grid", columns=5, short_edge=1536, aspect="3:2", gap=16, padding=24, captions=True, background="neutral", background_color="#101014", fit="contain", model=None, clip=None, vae=None, batch_width=768, batch_height=1024, batch_seed=0, batch_steps=16, batch_cfg=1.0, batch_sampler="euler", batch_scheduler="simple", batch_seed_mode="fixed", reference_images=None, batch_reference_mode="off", batch_reference_end_percent=1.0) -> io.NodeOutput:
         pose_keys = _choose_keys(pose_set, POSE_SETS, custom_poses, set(POSE_KEYS), "pose keys")
         view_presets = {
             "front_only": ["front"],
@@ -625,7 +747,7 @@ class CharacterDesignerPoseSheetPlanner(io.ComfyNode):
             captions=captions, background=background, background_color=background_color, fit=fit,
             prompt_style=prompt_style, embed_negative_in_prompt=embed_negative_in_prompt,
         )
-        return _finish_planner_output(planned, model, clip, vae, batch_width, batch_height, batch_seed, batch_steps, batch_cfg, batch_sampler, batch_scheduler, batch_seed_mode)
+        return _finish_planner_output(planned, model, clip, vae, batch_width, batch_height, batch_seed, batch_steps, batch_cfg, batch_sampler, batch_scheduler, batch_seed_mode, reference_images, batch_reference_mode, batch_reference_end_percent)
 
 
 class CharacterDesignerExpressionSheetPlanner(io.ComfyNode):
@@ -668,7 +790,7 @@ class CharacterDesignerExpressionSheetPlanner(io.ComfyNode):
         )
 
     @classmethod
-    def execute(cls, character_description="", sheet_name="expression_sheet", expression_set="basic_6", custom_expressions="", view="face", medium="photo", negative_prompt="", embed_negative_in_prompt=False, reference_roles="", reference_style="plain_roles", prompt_style="model_agnostic", pose_guidance=None, layout="grid", columns=3, short_edge=1536, aspect="3:2", gap=16, padding=24, captions=True, background="neutral", background_color="#101014", fit="contain", model=None, clip=None, vae=None, batch_width=768, batch_height=1024, batch_seed=0, batch_steps=16, batch_cfg=1.0, batch_sampler="euler", batch_scheduler="simple", batch_seed_mode="fixed") -> io.NodeOutput:
+    def execute(cls, character_description="", sheet_name="expression_sheet", expression_set="basic_6", custom_expressions="", view="face", medium="photo", negative_prompt="", embed_negative_in_prompt=False, reference_roles="", reference_style="plain_roles", prompt_style="model_agnostic", pose_guidance=None, layout="grid", columns=3, short_edge=1536, aspect="3:2", gap=16, padding=24, captions=True, background="neutral", background_color="#101014", fit="contain", model=None, clip=None, vae=None, batch_width=768, batch_height=1024, batch_seed=0, batch_steps=16, batch_cfg=1.0, batch_sampler="euler", batch_scheduler="simple", batch_seed_mode="fixed", reference_images=None, batch_reference_mode="off", batch_reference_end_percent=1.0) -> io.NodeOutput:
         expression_keys = _choose_keys(expression_set, EXPRESSION_SETS, custom_expressions, set(EXPRESSION_KEYS), "expression keys")
         if view not in VIEW_KEYS:
             raise ValueError(f"Unknown expression-sheet view: {view}")
@@ -680,7 +802,7 @@ class CharacterDesignerExpressionSheetPlanner(io.ComfyNode):
             captions=captions, background=background, background_color=background_color, fit=fit,
             prompt_style=prompt_style, embed_negative_in_prompt=embed_negative_in_prompt,
         )
-        return _finish_planner_output(planned, model, clip, vae, batch_width, batch_height, batch_seed, batch_steps, batch_cfg, batch_sampler, batch_scheduler, batch_seed_mode)
+        return _finish_planner_output(planned, model, clip, vae, batch_width, batch_height, batch_seed, batch_steps, batch_cfg, batch_sampler, batch_scheduler, batch_seed_mode, reference_images, batch_reference_mode, batch_reference_end_percent)
 
 
 def _parse_sheet_document(cells_json: Any) -> dict[str, Any]:

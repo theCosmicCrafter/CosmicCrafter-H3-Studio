@@ -63,7 +63,7 @@ const ASPECTS = ["3:4", "9:16", "2:3", "1:1", "4:3", "3:2", "16:9", "21:9"];
 const COMMON_HIDDEN_WIDGETS = [
   "character_description", "negative_prompt", "reference_roles", "reference_style", "prompt_style",
   "embed_negative_in_prompt", "sheet_name",
-  "batch_width", "batch_height", "batch_seed", "batch_steps", "batch_cfg", "batch_sampler", "batch_scheduler", "batch_seed_mode",
+  "batch_width", "batch_height", "batch_seed", "batch_steps", "batch_cfg", "batch_sampler", "batch_scheduler", "batch_seed_mode", "batch_reference_mode", "batch_reference_end_percent",
 ];
 const HIDDEN_POSE_WIDGETS = [
   ...COMMON_HIDDEN_WIDGETS,
@@ -535,7 +535,9 @@ function makeDetailPanel(node, type, layout, cells) {
     controls.append(control("Sampler", makeSelect(widgetOptions(node, "batch_sampler", [["euler", "euler"]]), widgetValue(node, "batch_sampler", "euler"), value => setWidget(node, "batch_sampler", value))));
     controls.append(control("Scheduler", makeSelect(widgetOptions(node, "batch_scheduler", [["simple", "simple"]]), widgetValue(node, "batch_scheduler", "simple"), value => setWidget(node, "batch_scheduler", value))));
     controls.append(control("Seed behavior", makeSelect([["fixed", "Fixed noise · identity continuity"], ["per_cell", "Per-cell noise · more variation"]], widgetValue(node, "batch_seed_mode", "fixed"), value => setWidget(node, "batch_seed_mode", value)), true));
-    body.append(controls, el("div", "cdsp-hint", "Connect MODEL, CLIP, and VAE to run every selected cell as one internal batch. Leave them disconnected for lightweight planning only."));
+    controls.append(control("Identity references", makeSelect([["off", "Off"], ["user", "Connected reference images"], ["first_cell", "Reuse first generated cell"], ["user_and_first_cell", "Connected images + first cell"]], widgetValue(node, "batch_reference_mode", "off"), value => setWidget(node, "batch_reference_mode", value)), true));
+    controls.append(control("Reference release", numberInput(Number(widgetValue(node, "batch_reference_end_percent", 1)) || 1, 0.05, 1, 0.05, value => setWidget(node, "batch_reference_end_percent", value)), true));
+    body.append(controls, el("div", "cdsp-hint", "Connect MODEL, CLIP, and VAE to run every selected cell as one internal batch. Leave them disconnected for lightweight planning only. Flux3 Klein can use native reference latents: connect an IMAGE batch to reference_images or reuse the first generated cell as the identity anchor."));
   }
   wrap.append(tabs, body);
   return wrap;
@@ -630,6 +632,7 @@ function installPlannerUI(node, type) {
     batchWidth: widgetValue(node, "batch_width", ""), batchHeight: widgetValue(node, "batch_height", ""), batchSeed: widgetValue(node, "batch_seed", ""),
     batchSteps: widgetValue(node, "batch_steps", ""), batchCfg: widgetValue(node, "batch_cfg", ""), batchSampler: widgetValue(node, "batch_sampler", ""),
     batchScheduler: widgetValue(node, "batch_scheduler", ""), batchSeedMode: widgetValue(node, "batch_seed_mode", ""),
+    batchReferenceMode: widgetValue(node, "batch_reference_mode", ""), batchReferenceEnd: widgetValue(node, "batch_reference_end_percent", ""),
     tab: node._cdspActiveTab || "layout", width: node.size?.[0] || 0,
   });
   const renderIfNeeded = force => {

@@ -56,7 +56,7 @@ The interface provides:
 - Layout, Style, Prompts, and Settings tabs that expose the canonical text, negative-prompt, reference, sheet-name, layout, dimension, caption, backdrop, composer-color, fit, prompt-serialization, and internal-batch controls without showing duplicate raw widgets;
 - an exact-geometry layout preview derived from the same rows, columns, padding, gaps, captions, and aspect calculations used by the backend compositor, with mannequin artwork as a visual guide.
 
-Selecting a preset stores that preset in the canonical widget. Changing any card stores an ordered comma-separated custom list in the corresponding custom-key widget. Wide nodes use the full-width planner layout; narrow nodes use one scrollable column. A plan larger than the backend's 64-cell cap is called out in the footer rather than silently truncated. Batch width, height, base seed, steps, CFG, sampler, scheduler, and fixed/per-cell seed behavior are exposed in Settings. The batch widgets append after the original planner widgets so old positional serialized workflows remain compatible.
+Selecting a preset stores that preset in the canonical widget. Changing any card stores an ordered comma-separated custom list in the corresponding custom-key widget. Wide nodes use the full-width planner layout; narrow nodes use one scrollable column. A plan larger than the backend's 64-cell cap is called out in the footer rather than silently truncated. Batch width, height, base seed, steps, CFG, sampler, scheduler, fixed/per-cell seed behavior, native reference mode, and reference-release fraction are exposed in Settings. The batch widgets append after the original planner widgets so old positional serialized workflows remain compatible.
 
 ## Pose-sheet modes
 
@@ -121,7 +121,18 @@ The package also includes backend-ready checkpoint workflows. They use ordinary 
 
 Connect `MODEL`, `CLIP`, and `VAE` to the planner to enable internal batch rendering. The planner loops through exactly the selected cells inside one node execution, samples them in order, decodes them, composes the sheet, and returns `sheet_image`, `cell_images`, and `batch_report_json` in addition to the ordinary planning outputs. Disconnect all three diffusion inputs to return to lightweight planning mode. Connect only some of them and execution fails with a clear missing-input error rather than silently choosing the wrong mode.
 
-Internal batch mode is intentionally simple and backend-agnostic: it uses ComfyUI's core sampler API and does not load models itself. `fixed` seed mode reuses the same noise for identity continuity; `per_cell` increments the base seed when more variation is wanted. For advanced backend controls, LoRAs, reference images, pose control, retries, or mixed samplers, use the modular external-branch workflows instead.
+Internal batch mode is intentionally simple and backend-agnostic: it uses ComfyUI's core sampler API and does not load models itself. `fixed` seed mode reuses the same noise for identity continuity; `per_cell` increments the base seed when more variation is wanted. For advanced backend controls, LoRAs, pose control, retries, or mixed samplers, use the modular external-branch workflows instead.
+
+### Native reference-conditioned identity
+
+Flux3 Klein supports multi-reference latent conditioning natively; no FaceID/InstantID/PuLID-style SD1.5 identity adapter is required. Internal batch mode exposes this through `reference_images`, `batch_reference_mode`, and `batch_reference_end_percent`:
+
+- `off` keeps the prompt/fixed-seed-only behavior.
+- `user` encodes connected IMAGE references through the VAE and addresses them in the prompt as `<ref_image_0>`, `<ref_image_1>`, and so on.
+- `first_cell` uses the first generated reference-eligible cell as the identity anchor for later cells, so a sheet can self-anchor without a separate reference graph.
+- `user_and_first_cell` combines both anchors.
+
+`batch_reference_end_percent` releases the visual reference after the early denoise range. A value around `0.35` is the validated starting point: it preserves identity while restoring expression freedom. At `1.0`, the reference remains active for the whole denoise and can freeze the reference expression, pose, or framing. Native visual references carry composition as well as identity, so they are automatically skipped for tightly cropped no-head detail views (`chest`, `hands`, `legs`, `torso`, `feet`, `breasts`, `groin`, `butt`); those crops rely on the shared character prompt, fixed seed, and crop-aware negatives instead of importing a face or portrait framing back into the crop. Reference conditioning is backend-specific metadata understood by Flux3 Klein. Other backends may ignore it; use external adapter branches when a backend requires one.
 
 Every planner outputs:
 
@@ -200,7 +211,7 @@ The 3D Poser is adapted from an upstream Apache-2.0 3D pose-editor codebase and 
 
 ## Current boundaries
 
-- Integrated batch rendering is deliberately concise, not a replacement for every advanced graph: it does not expose per-cell LoRAs, ControlNets, IP-Adapters, reference images, retries, or mixed backend settings.
+- Integrated batch rendering is deliberately concise, not a replacement for every advanced graph: it does not expose per-cell LoRAs, ControlNets, IP-Adapters, retries, or mixed backend settings. Native reference images are shared across the batch rather than independently varied per cell.
 - The composer expects one image per planned cell for the classic external composite path; **Cell Image Assembler** is the supported in-graph ordering node, while **Cell Image Saver** + **Saved Cell Batch Loader** are the supported sequential/resumable path.
 - Expression sheets are intentionally separate rather than merged into the 13-pose sheet.
 - H3-specific RefMod export and the upstream monolithic web app are not copied into this integration.

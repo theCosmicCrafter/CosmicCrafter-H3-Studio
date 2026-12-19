@@ -459,5 +459,55 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
             finally:
                 sheet_nodes._output_directory = original_output_directory
 
+    def test_reference_prompt_clause_is_view_aware(self):
+        face_clause = sheet_nodes._reference_prompt_clause(2, "face")
+        self.assertIn("<ref_image_0>", face_clause)
+        self.assertIn("<ref_image_1>", face_clause)
+        self.assertIn("face, hair, body proportions", face_clause)
+
+        feet_clause = sheet_nodes._reference_prompt_clause(1, "feet")
+        self.assertIn("body proportions, skin tone, anatomy", feet_clause)
+        self.assertIn("do not use it to add a head or face", feet_clause.lower())
+        self.assertNotIn("Preserve the same person's face", feet_clause)
+
+    def test_no_head_detail_views_skip_visual_reference_conditioning(self):
+        self.assertTrue(sheet_nodes._use_reference_conditioning_for_view("face"))
+        self.assertTrue(sheet_nodes._use_reference_conditioning_for_view("front"))
+        self.assertFalse(sheet_nodes._use_reference_conditioning_for_view("chest"))
+        self.assertFalse(sheet_nodes._use_reference_conditioning_for_view("feet"))
+        self.assertFalse(sheet_nodes._use_reference_conditioning_for_view("butt"))
+
+    def test_reference_latents_are_appended_without_mutating_conditioning(self):
+        base_cond = [[torch.zeros(1, 1), {"pooled_output": "x"}]]
+        refs = [torch.ones(1, 4, 2, 2)]
+        conditioned = sheet_nodes._with_reference_latents(base_cond, refs)
+        self.assertIsNone(base_cond[0][1].get("reference_latents"))
+        self.assertEqual(conditioned[0][1]["reference_latents"], refs)
+        self.assertEqual(conditioned[0][1]["pooled_output"], "x")
+
+    def test_reference_latents_can_release_after_early_denoise_range(self):
+        base_cond = [[torch.zeros(1, 1), {"pooled_output": "x"}]]
+        refs = [torch.ones(1, 4, 2, 2)]
+        conditioned = sheet_nodes._with_reference_latents(base_cond, refs, 0.35)
+        self.assertEqual(len(conditioned), 2)
+        self.assertEqual(conditioned[0][1]["start_percent"], 0.0)
+        self.assertEqual(conditioned[0][1]["end_percent"], 0.35)
+        self.assertIn("reference_latents", conditioned[0][1])
+        self.assertNotIn("reference_latents", conditioned[1][1])
+        self.assertAlmostEqual(conditioned[1][1]["start_percent"], 0.35 + 1e-5)
+        self.assertEqual(conditioned[1][1]["end_percent"], 1.0)
+
+    def test_reference_image_encoding_uses_each_batch_item_in_order(self):
+        class FakeVae:
+            def encode(self, image):
+                return {"shape": tuple(image.shape), "mean": float(image.mean())}
+
+        images = torch.cat([torch.zeros(1, 8, 8, 3), torch.ones(1, 8, 8, 3)], dim=0)
+        encoded = sheet_nodes._encode_reference_images(FakeVae(), images)
+        self.assertEqual(len(encoded), 2)
+        self.assertEqual(encoded[0]["shape"], (1, 8, 8, 3))
+        self.assertEqual(encoded[0]["mean"], 0.0)
+        self.assertEqual(encoded[1]["mean"], 1.0)
+
 if __name__ == "__main__":
     unittest.main()
