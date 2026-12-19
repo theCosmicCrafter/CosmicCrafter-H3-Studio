@@ -419,9 +419,9 @@ VIEWS: tuple[SheetOption, ...] = (
     SheetOption(
         "chest",
         "Chest and upper torso",
-        "Framed from the collarbone to the waist: chest, shoulders, upper torso shape, "
-        "posture and clothing fit all inside the frame, straight on and centered. No "
-        "head, no face and no hips in shot.",
+        "Framed from the collarbone line to the waist, with everything above the "
+        "collarbone line outside the frame: chest, shoulders, upper torso shape, posture "
+        "and clothing fit all inside the frame, straight on and centered. No hips in shot.",
     ),
     SheetOption(
         "mouth",
@@ -558,7 +558,7 @@ DETAIL_CROP_CONSTRAINTS: dict[str, str] = {
     "hands": "The frame contains only both hands and wrists, raised beside the chest with palms toward the camera; the head, torso, legs and feet are outside the frame.",
     "legs": "The frame contains only the body from the waist down: hips, both legs, legwear if any and footwear; the head, chest and arms are outside the frame.",
     "torso": "The frame contains only the torso from the shoulders to the hips; the head, face, hands and feet are outside the frame.",
-    "chest": "The frame contains only the chest and upper torso from the collarbone to the waist; the head, face, hips and hands are outside the frame.",
+    "chest": "The frame contains only the chest and upper torso from the collarbone line down to the waist; everything above the collarbone line is outside the frame, and the hips and hands are outside the frame.",
     "feet": "The frame contains only both feet and ankles, feet together on the seamless studio floor and pointing toward the camera; the legs above the ankle, torso, head and face are outside the frame.",
     "breasts": "The frame contains only the unclothed chest and breasts; the head, face, waist and hands are outside the frame.",
     "groin": "The frame contains only the unclothed groin and upper thighs; the waist, head and face are outside the frame.",
@@ -3221,6 +3221,11 @@ def identity_line_for_view(view: Any) -> str:
             "Keep the same person across every image: identity, body proportions, skin tone "
             "and anatomy."
         )
+    if key in NO_HEAD_DETAIL_VIEWS:
+        return (
+            "Keep the same person across every image: identity, body proportions, skin tone, "
+            "and any visible clothing."
+        )
     return "Keep the same person across every image: identity, hair, body proportions and clothing."
 
 
@@ -3548,26 +3553,74 @@ def medium_clause_for_view(spec: SheetSpec, view: Any) -> str:
     medium = medium_clause(spec)
     if str(view or "").strip().lower() in NO_HEAD_DETAIL_VIEWS:
         medium = medium.replace("editorial portrait photography", "editorial close-up detail photography")
+        medium = medium.replace("natural skin with visible pore-level texture and fine hair detail", "natural skin with visible pore-level texture")
     return medium
+
+
+_DETAIL_HEAD_FEATURE_RE = re.compile(
+    r"\b(?:face|facial|head|eyes?|eyed|eyebrows?|eyelashes?|nose|mouth|lips?|jaw|chin|"
+    r"cheeks?|gaze|expression|makeup|beard|moustache|mustache|portrait)\b",
+    re.IGNORECASE,
+)
+_DETAIL_HEAD_HAIR_RE = re.compile(r"\b(?:hair|hairstyle|wig|bald)\b", re.IGNORECASE)
+_DETAIL_BODY_HAIR_RE = re.compile(
+    r"\b(?:body|chest|torso|arm|arms|leg|legs|pubic|back)\s+hair\b",
+    re.IGNORECASE,
+)
+
+
+def detail_safe_global_prompt(prompt: Any) -> str:
+    """Remove head-only identity clauses from faceless detail crops without dropping body identity.
+
+    Users naturally write one shared character description containing hair, eyes and face
+    continuity. Those clauses are useful for portraits but actively contradict hands/feet/torso
+    crops, so detail cells keep body, skin, clothing and body-hair clauses while omitting
+    head-only clauses. The fallback still gives the model continuity when the user's description
+    was entirely facial.
+    """
+    text = str(prompt or "").strip()
+    if not text:
+        return ""
+    kept: list[str] = []
+    for clause in re.split(r"[,;.\n]+", text):
+        item = clause.strip()
+        if not item:
+            continue
+        body_hair = bool(_DETAIL_BODY_HAIR_RE.search(item))
+        head_feature = bool(_DETAIL_HEAD_FEATURE_RE.search(item))
+        head_hair = bool(_DETAIL_HEAD_HAIR_RE.search(item)) and not body_hair
+        if head_feature or head_hair:
+            continue
+        kept.append(item)
+    if not kept:
+        return "consistent body proportions, skin tone and visible clothing"
+    return ", ".join(kept)
 
 
 def build_cell_prompt(spec: SheetSpec, cell: SheetCell, *, refs: list[SheetRef] | None = None) -> str:
     """Full prompt for one sheet cell.
 
-    Order matters for H3: the user's global description first (identity), then the
-    reference legend, then the framing/pose/expression instructions for THIS cell,
-    then any extra text the user typed on the cell. Reference tags are always
+    Order matters. Ordinary cells lead with the user's global description (identity);
+    faceless detail crops lead with their exact framing first because identity text often
+    mentions the face. Then come the reference legend, the remaining framing/pose/expression
+    instructions for THIS cell, and any extra text the user typed on the cell. Reference tags are always
     spelled out so the official tag parser matches them. ``refs`` is the subset this
     cell receives (see :func:`cell_references`).
     """
     lines: list[str] = []
     detail_view = str(cell.view or "").strip().lower() in NO_HEAD_DETAIL_VIEWS
+    body = cell_shot_lines(spec, cell, refs=refs) + cell_closing_lines(spec, cell, refs=refs)
+    if detail_view and body:
+        # Detail crops are crop-generation tasks first and identity tasks second. Leading
+        # with the exact framing prevents face-oriented identity wording from turning the
+        # cell back into a portrait.
+        lines.append(body[0])
     if spec.global_prompt.strip():
         global_prompt = spec.global_prompt.strip()
         if detail_view:
             global_prompt = (
                 "Character continuity reference - apply only the traits visible in this detail "
-                f"crop and do not use it to add a head or face: {global_prompt}"
+                f"crop: {detail_safe_global_prompt(global_prompt)}"
             )
         lines.append(global_prompt)
     medium = medium_clause_for_view(spec, cell.view)
@@ -3578,8 +3631,9 @@ def build_cell_prompt(spec: SheetSpec, cell: SheetCell, *, refs: list[SheetRef] 
     if legend:
         lines.append(legend)
 
-    body = cell_shot_lines(spec, cell, refs=refs) + cell_closing_lines(spec, cell, refs=refs)
-    lines.append(" ".join(body))
+    remaining_body = body[1:] if detail_view else body
+    if remaining_body:
+        lines.append(" ".join(remaining_body))
 
     if cell.extra_prompt.strip():
         lines.append(cell.extra_prompt.strip())
@@ -3804,6 +3858,7 @@ __all__ = [
     "detail_crop_constraint",
     "background_clause_for_view",
     "medium_clause_for_view",
+    "detail_safe_global_prompt",
     "light_clause_for_view",
     "identity_line_for_view",
     "VIEW_VARIANTS",

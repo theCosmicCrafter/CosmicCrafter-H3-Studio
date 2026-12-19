@@ -177,7 +177,7 @@ class CharacterDesignerPlannerTest(unittest.TestCase):
 
     def test_detail_crop_prompts_do_not_pull_face_or_clothing_back(self):
         result = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(
-            character_description="A test character",
+            character_description="A consistent adult woman character, silver-white hair in a short bob, violet eyes, fit natural body, same face and body in every panel",
             sheet_mode="view_sheet",
             view_set="custom",
             custom_views="face,chest,groin,feet,butt",
@@ -196,6 +196,16 @@ class CharacterDesignerPlannerTest(unittest.TestCase):
             self.assertIn("editorial close-up detail photography", cells[view]["prompt"])
             self.assertNotIn("editorial portrait photography", cells[view]["prompt"])
             self.assertNotIn("Single person against", cells[view]["prompt"])
+        self.assertTrue(cells["chest"]["prompt"].startswith("Chest and upper torso: Framed from the collarbone"))
+        self.assertIn("everything above the collarbone line outside the frame", cells["chest"]["prompt"])
+        self.assertIn("everything above the collarbone line is outside the frame", cells["chest"]["prompt"])
+        self.assertIn("hips and hands are outside the frame", cells["chest"]["prompt"])
+        self.assertIn("fit natural body", cells["chest"]["prompt"])
+        self.assertNotIn("silver-white hair", cells["chest"]["prompt"])
+        self.assertNotIn("violet eyes", cells["chest"]["prompt"])
+        self.assertNotIn("same face and body", cells["chest"]["prompt"])
+        self.assertNotIn("fine hair detail", cells["chest"]["prompt"])
+        self.assertNotIn("identity, hair", cells["chest"]["prompt"])
         self.assertIn("continuous flat seamless", cells["feet"]["prompt"])
         self.assertNotIn("no floor", cells["feet"]["prompt"])
         self.assertIn("seen directly from behind", cells["butt"]["prompt"])
