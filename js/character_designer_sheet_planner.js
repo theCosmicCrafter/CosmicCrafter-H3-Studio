@@ -60,6 +60,7 @@ const COMMON_HIDDEN_WIDGETS = [
 const HIDDEN_POSE_WIDGETS = [
   ...COMMON_HIDDEN_WIDGETS,
   "sheet_mode", "pose_set", "custom_poses", "view_set", "custom_views", "medium",
+  "pose_control_images", "pose_control_net", "pose_control_method", "pose_control_map_mode", "pose_control_strength", "pose_control_start_percent", "pose_control_end_percent", "pose_reference_encoder",
   "layout", "columns", "short_edge", "aspect", "gap", "padding", "captions", "background", "background_color", "fit",
 ];
 const HIDDEN_EXPRESSION_WIDGETS = [
@@ -558,6 +559,14 @@ function makeDetailPanel(node, type, layout, cells) {
     controls.append(control("Seed behavior", makeSelect([["fixed", "Fixed noise · identity continuity"], ["per_cell", "Per-cell noise · more variation"]], widgetValue(node, "batch_seed_mode", "fixed"), value => setWidget(node, "batch_seed_mode", value)), true));
     controls.append(control("Identity references", makeSelect([["off", "Off"], ["user", "Connected reference images"], ["first_cell", "Reuse first generated cell"], ["user_and_first_cell", "Connected images + first cell"]], widgetValue(node, "batch_reference_mode", "off"), value => setWidget(node, "batch_reference_mode", value)), true));
     controls.append(control("Reference release", numberInput(Number(widgetValue(node, "batch_reference_end_percent", 1)) || 1, 0.05, 1, 0.05, value => setWidget(node, "batch_reference_end_percent", value)), true));
+    if (type !== "expression") {
+      controls.append(control("Pose control method", makeSelect([["auto", "Auto · ControlNet if connected, otherwise reference"], ["controlnet", "ControlNet only"], ["reference", "Visual reference only"], ["both", "ControlNet + visual reference"], ["off", "Off"]], widgetValue(node, "pose_control_method", "auto"), value => setWidget(node, "pose_control_method", value)), true));
+      controls.append(control("Pose control mapping", makeSelect([["auto", "Auto · connected controls in cell order"], ["cell_order", "Cell order"], ["repeat_first", "Repeat first control"], ["canonical_pose_order", "Canonical 13-pose order"], ["off", "Off"]], widgetValue(node, "pose_control_map_mode", "auto"), value => setWidget(node, "pose_control_map_mode", value)), true));
+      controls.append(control("Pose control strength", numberInput(Number(widgetValue(node, "pose_control_strength", 1)) || 1, 0, 2, 0.05, value => setWidget(node, "pose_control_strength", value))));
+      controls.append(control("Control start", numberInput(Number(widgetValue(node, "pose_control_start_percent", 0)) || 0, 0, 1, 0.05, value => setWidget(node, "pose_control_start_percent", value))));
+      controls.append(control("Control end", numberInput(Number(widgetValue(node, "pose_control_end_percent", 1)) || 1, 0, 1, 0.05, value => setWidget(node, "pose_control_end_percent", value))));
+      controls.append(control("Pose reference encoder", makeSelect([["auto", "Auto · exact adapter format when detected"], ["text_only", "Text-only references"], ["multimodal", "Generic multimodal references"], ["krea2_edit", "Krea2 edit reference format"]], widgetValue(node, "pose_reference_encoder", "auto"), value => setWidget(node, "pose_reference_encoder", value)), true));
+    }
     if (type === "expression") {
       controls.append(control("Expression render", makeSelect([["diffusion", "Independent diffusion cells"], ["transfer", "Transfer from one identity anchor"]], widgetValue(node, "batch_expression_mode", "diffusion"), value => setWidget(node, "batch_expression_mode", value)), true));
       controls.append(control("Transfer source", makeSelect([["generated_neutral", "Generated neutral anchor"], ["connected_reference", "First connected reference image"]], widgetValue(node, "transfer_source", "generated_neutral"), value => setWidget(node, "transfer_source", value)), true));
@@ -567,7 +576,7 @@ function makeDetailPanel(node, type, layout, cells) {
       controls.append(control("Detail refinement", makeSelect([["off", "Off · fastest"], ["non_neutral", "Expression cells only"], ["all", "All cells"]], widgetValue(node, "transfer_refine_mode", "off"), value => setWidget(node, "transfer_refine_mode", value)), true));
       controls.append(control("Refine denoise", numberInput(Number(widgetValue(node, "transfer_refine_denoise", 0.35)) || 0.35, 0.05, 0.8, 0.05, value => setWidget(node, "transfer_refine_denoise", value))));
     }
-    body.append(controls, el("div", "cdsp-hint", "Connect MODEL, CLIP, and VAE to run every selected cell as one internal batch. Leave them disconnected for lightweight planning only. Expression transfer uses one neutral/generated or connected portrait as the identity anchor and warps expressions from it, independent of the diffusion backend. Connect Character Designer | Expression Capture or Expression Preset to captured_expression_json, then use 'captured' or the capture name in Custom expressions. Optional low-denoise refinement can synthesize tears, teeth, pores, and other detail the geometric transfer cannot invent. Flux3 Klein can additionally use native reference latents."));
+    body.append(controls, el("div", "cdsp-hint", "Connect MODEL, CLIP, and VAE to run every selected cell as one internal batch. Leave them disconnected for lightweight planning only. For exact body poses, connect Poser control packs through Character Designer | Pose Control Batch Builder, then connect a backend-appropriate ControlNet or Control LoRA; H3 Studio does not lock that choice to one model. Expression transfer uses one neutral/generated or connected portrait as the identity anchor and warps expressions from it, independent of the diffusion backend. Connect Character Designer | Expression Capture or Expression Preset to captured_expression_json, then use 'captured' or the capture name in Custom expressions. Optional low-denoise refinement can synthesize tears, teeth, pores, and other detail the geometric transfer cannot invent. Flux3 Klein can additionally use native reference latents."));
   }
   wrap.append(tabs, body);
   return wrap;
@@ -663,6 +672,9 @@ function installPlannerUI(node, type) {
     batchSteps: widgetValue(node, "batch_steps", ""), batchCfg: widgetValue(node, "batch_cfg", ""), batchSampler: widgetValue(node, "batch_sampler", ""),
     batchScheduler: widgetValue(node, "batch_scheduler", ""), batchSeedMode: widgetValue(node, "batch_seed_mode", ""),
     batchReferenceMode: widgetValue(node, "batch_reference_mode", ""), batchReferenceEnd: widgetValue(node, "batch_reference_end_percent", ""),
+    poseControlMethod: widgetValue(node, "pose_control_method", ""), poseControlMap: widgetValue(node, "pose_control_map_mode", ""), poseControlStrength: widgetValue(node, "pose_control_strength", ""),
+    poseControlStart: widgetValue(node, "pose_control_start_percent", ""), poseControlEnd: widgetValue(node, "pose_control_end_percent", ""),
+    poseReferenceEncoder: widgetValue(node, "pose_reference_encoder", ""),
     expressionMode: widgetValue(node, "batch_expression_mode", ""), transferSource: widgetValue(node, "transfer_source", ""),
     transferStrength: widgetValue(node, "transfer_strength", ""), transferCrop: widgetValue(node, "transfer_crop_factor", ""),
     transferStyle: widgetValue(node, "transfer_style", ""), transferRefineMode: widgetValue(node, "transfer_refine_mode", ""),

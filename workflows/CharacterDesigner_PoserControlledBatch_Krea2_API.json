@@ -1,0 +1,147 @@
+{
+  "1": {
+    "class_type": "CharacterDesigner3DPoser",
+    "inputs": {
+      "flip_horizontal": false
+    }
+  },
+  "2": {
+    "class_type": "CharacterDesigner3DPoser",
+    "inputs": {
+      "flip_horizontal": true
+    }
+  },
+  "3": {
+    "class_type": "CharacterDesignerPoseControlBatchBuilder",
+    "inputs": {
+      "control_packs.control_pack0": [
+        "1",
+        6
+      ],
+      "control_packs.control_pack1": [
+        "2",
+        6
+      ],
+      "pass_type": "openpose"
+    }
+  },
+  "10": {
+    "class_type": "UNETLoader",
+    "inputs": {
+      "unet_name": "Krea 2\\krea2_turbo_fp8_scaled.safetensors",
+      "weight_dtype": "default"
+    }
+  },
+  "11": {
+    "class_type": "Krea2OstrisEditModelPatch",
+    "inputs": {
+      "model": [
+        "10",
+        0
+      ],
+      "kv_cache": true
+    }
+  },
+  "12": {
+    "class_type": "LoraLoaderModelOnly",
+    "inputs": {
+      "model": [
+        "11",
+        0
+      ],
+      "lora_name": "Krea 2\\krea2_turbo_openpose_controlnet.safetensors",
+      "strength_model": 1.0
+    }
+  },
+  "13": {
+    "class_type": "CLIPLoader",
+    "inputs": {
+      "clip_name": "qwen3vl_4b_fp8_scaled.safetensors",
+      "type": "krea2"
+    }
+  },
+  "14": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "qwen_image_vae.safetensors"
+    }
+  },
+  "20": {
+    "class_type": "CharacterDesignerPoseSheetPlanner",
+    "inputs": {
+      "character_description": "original realistic adult woman with short copper hair, green eyes, black cropped jacket, dark pants, consistent face and body proportions",
+      "sheet_mode": "pose_sheet",
+      "pose_set": "custom",
+      "custom_poses": "neutral,a-pose",
+      "view_set": "front_only",
+      "medium": "photo",
+      "negative_prompt": "blurry, extra limbs, bad hands, bad anatomy, watermark, text, cropped, inconsistent identity, skeleton lines, control map colors",
+      "reference_style": "plain_roles",
+      "prompt_style": "model_agnostic",
+      "layout": "grid",
+      "columns": 2,
+      "short_edge": 1024,
+      "aspect": "1:1",
+      "gap": 16,
+      "padding": 24,
+      "captions": true,
+      "background": "neutral",
+      "background_color": "#181820",
+      "fit": "contain",
+      "embed_negative_in_prompt": false,
+      "sheet_name": "poser_controlled_batch",
+      "model": [
+        "12",
+        0
+      ],
+      "clip": [
+        "13",
+        0
+      ],
+      "vae": [
+        "14",
+        0
+      ],
+      "batch_width": 1024,
+      "batch_height": 1024,
+      "batch_seed": 912001,
+      "batch_steps": 10,
+      "batch_cfg": 1.0,
+      "batch_sampler": "euler",
+      "batch_scheduler": "simple",
+      "batch_seed_mode": "fixed",
+      "batch_reference_mode": "off",
+      "batch_reference_end_percent": 1.0,
+      "pose_control_images": [
+        "3",
+        0
+      ],
+      "pose_control_method": "reference",
+      "pose_control_map_mode": "cell_order",
+      "pose_control_strength": 1.0,
+      "pose_control_start_percent": 0.0,
+      "pose_control_end_percent": 1.0,
+      "pose_reference_encoder": "auto"
+    }
+  },
+  "21": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": [
+        "20",
+        9
+      ],
+      "filename_prefix": "CharacterDesignerProofs/poser_controlled_batch_sheet"
+    }
+  },
+  "22": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": [
+        "20",
+        10
+      ],
+      "filename_prefix": "CharacterDesignerProofs/poser_controlled_batch_cells"
+    }
+  }
+}

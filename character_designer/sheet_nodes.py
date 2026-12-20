@@ -9,6 +9,7 @@ when all three are present they can batch-render the selected cells internally.
 
 from __future__ import annotations
 
+import inspect
 import json
 import math
 import os
@@ -420,7 +421,7 @@ def _sampler_options(kind: str) -> list[str]:
         return fallback_samplers if kind == "sampler" else fallback_schedulers
 
 
-def _batch_generation_inputs(expression_transfer: bool = False) -> list[Any]:
+def _batch_generation_inputs(expression_transfer: bool = False, pose_control: bool = False) -> list[Any]:
     inputs = [
         io.Model.Input("model", optional=True, tooltip="Optional diffusion model. When model, clip, and vae are all connected, the planner batch-renders every selected cell internally."),
         io.Clip.Input("clip", optional=True, tooltip="Optional text encoder used by internal batch rendering."),
@@ -437,6 +438,17 @@ def _batch_generation_inputs(expression_transfer: bool = False) -> list[Any]:
         io.Combo.Input("batch_reference_mode", options=["off", "user", "first_cell", "user_and_first_cell"], default="off", optional=True, tooltip="off disables reference conditioning; user uses connected reference images; first_cell reuses the first generated cell as the identity reference for later cells; user_and_first_cell combines both."),
         io.Float.Input("batch_reference_end_percent", default=1.0, min=0.05, max=1.0, step=0.05, round=0.01, optional=True, tooltip="When reference conditioning stops in the denoise schedule. Lower values preserve identity early while giving later denoise steps more freedom for expression/pose changes."),
     ]
+    if pose_control:
+        inputs.extend([
+            io.Image.Input("pose_control_images", optional=True, tooltip="Optional aligned control-image batch from Character Designer | Pose Control Batch Builder. cell_order maps batch index to planned cell index; repeat_first applies the first image to every cell; canonical_pose_order expects the canonical 13-pose order."),
+            io.ControlNet.Input("pose_control_net", optional=True, tooltip="Optional backend-appropriate ControlNet/Control LoRA loaded separately for the connected MODEL. H3 Studio does not choose or lock you to one diffusion backend."),
+            io.Combo.Input("pose_control_method", options=["auto", "controlnet", "reference", "both", "off"], default="auto", optional=True, tooltip="auto uses a connected ControlNet when present, otherwise uses control images as native visual reference latents. reference/both are for backends such as Flux/Kontext-style edit models that consume structural reference images; controlnet is for backends with a true ControlNet/Control LoRA object."),
+            io.Combo.Input("pose_control_map_mode", options=["auto", "cell_order", "repeat_first", "canonical_pose_order", "off"], default="auto", optional=True, tooltip="auto uses connected controls in cell order, or disables pose control when nothing is connected. cell_order requires one control image per planned cell. repeat_first uses the first control image everywhere. canonical_pose_order maps cells by the canonical 13-pose order and can reuse poses across matrix rows."),
+            io.Float.Input("pose_control_strength", default=1.0, min=0.0, max=2.0, step=0.05, round=0.01, optional=True, tooltip="ControlNet strength for exact body/pose structure. Use 0 to temporarily bypass connected control without rewiring."),
+            io.Float.Input("pose_control_start_percent", default=0.0, min=0.0, max=1.0, step=0.05, round=0.01, optional=True),
+            io.Float.Input("pose_control_end_percent", default=1.0, min=0.0, max=1.0, step=0.05, round=0.01, optional=True),
+            io.Combo.Input("pose_reference_encoder", options=["auto", "text_only", "multimodal", "krea2_edit"], default="auto", optional=True, tooltip="How structural reference images are encoded. auto uses exact Krea2 edit tokens for Krea2 and text-only reference latents elsewhere; choose multimodal manually only for backends whose adapter expects vision tokens."),
+        ])
     if expression_transfer:
         inputs.extend([
             io.Combo.Input("batch_expression_mode", options=["diffusion", "transfer"], default="diffusion", optional=True, tooltip="diffusion renders every expression independently; transfer renders or uses one neutral identity anchor and geometrically transfers every expression from it for much stronger cross-cell identity."),
@@ -459,8 +471,75 @@ def _batch_generation_outputs() -> list[Any]:
     ]
 
 
-def _encode_clip_text(clip: Any, text: str) -> Any:
-    tokens = clip.tokenize(str(text or ""))
+def _fit_image_area(image: torch.Tensor, max_pixels: int, snap: int = 1) -> torch.Tensor:
+    """Downscale one IMAGE frame to fit a vision/reference pixel budget without upscaling."""
+    import torch.nn.functional as F
+
+    if image is None or not torch.is_tensor(image):
+        raise ValueError("reference vision images must be ComfyUI IMAGE frames")
+    frame = image
+    if len(frame.shape) == 3:
+        frame = frame.unsqueeze(0)
+    if len(frame.shape) != 4 or int(frame.shape[0]) != 1:
+        raise ValueError("reference vision images must have shape [1,H,W,3]")
+    samples = frame[..., :3].detach().to(dtype=torch.float32).movedim(-1, 1)
+    height, width = int(samples.shape[-2]), int(samples.shape[-1])
+    scale = min(1.0, math.sqrt(float(max_pixels) / max(1.0, float(width * height))))
+    new_width = max(int(round(width * scale / snap)) * snap, snap)
+    new_height = max(int(round(height * scale / snap)) * snap, snap)
+    if (new_width, new_height) != (width, height):
+        samples = F.interpolate(samples, size=(new_height, new_width), mode="area")
+    return samples.movedim(1, -1).clamp(0, 1).contiguous()
+
+
+def _clip_supports_image_tokens(clip: Any) -> bool:
+    try:
+        tokenize = clip.tokenizer.tokenize_with_weights
+        parameters = inspect.signature(tokenize).parameters
+        return "images" in parameters
+    except Exception:
+        return False
+
+
+def _resolve_pose_reference_encoder(clip: Any, requested: str) -> str:
+    requested = str(requested or "auto").strip().lower()
+    if requested != "auto":
+        return requested
+    tokenizer = getattr(clip, "tokenizer", None)
+    tokenizer_name = (type(tokenizer).__name__ + " " + type(tokenizer).__module__).lower()
+    if "krea2" in tokenizer_name:
+        return "krea2_edit"
+    return "text_only"
+
+
+def _krea2_template() -> str:
+    try:
+        from comfy.text_encoders.krea2 import KREA2_TEMPLATE
+        return KREA2_TEMPLATE
+    except Exception:
+        return "<|im_start|>system\nDescribe the image by detailing the color, shape, size, texture, quantity, text, spatial relationships of the objects and background:<|im_end|>\n<|im_start|>user\n{}<|im_end|>\n<|im_start|>assistant\n"
+
+
+def _encode_clip_text(clip: Any, text: str, vl_images: list[torch.Tensor] | None = None, reference_encoder: str = "text_only") -> Any:
+    text = str(text or "")
+    images = list(vl_images or [])
+    if images and reference_encoder != "text_only":
+        vision_images = [_fit_image_area(image, 384 * 384) for image in images]
+        try:
+            if reference_encoder == "krea2_edit":
+                image_prompt = "".join(
+                    f"Picture {index + 1}: <|vision_start|><|image_pad|><|vision_end|>"
+                    for index in range(len(vision_images))
+                )
+                tokens = clip.tokenize(image_prompt + text, images=vision_images, llama_template=_krea2_template())
+            else:
+                tokens = clip.tokenize(text, images=vision_images)
+        except TypeError as exc:
+            if "images" not in str(exc) and "llama_template" not in str(exc):
+                raise
+            tokens = clip.tokenize(text)
+    else:
+        tokens = clip.tokenize(text)
     return clip.encode_from_tokens_scheduled(tokens)
 
 
@@ -502,10 +581,12 @@ def _conditioning_set_values_with_timestep_range(conditioning: Any, values: dict
     return out
 
 
-def _with_reference_latents(conditioning: Any, reference_latents: list[Any], end_percent: float = 1.0) -> Any:
+def _with_reference_latents(conditioning: Any, reference_latents: list[Any], end_percent: float = 1.0, reference_method: str | None = None) -> Any:
     if not reference_latents:
         return conditioning
     values = {"reference_latents": list(reference_latents)}
+    if reference_method:
+        values["reference_latents_method"] = str(reference_method)
     end = max(0.0, min(1.0, float(end_percent)))
     if end >= 1.0:
         return _conditioning_set_values(conditioning, values)
@@ -524,6 +605,81 @@ def _encode_reference_images(vae: Any, images: Any) -> list[Any]:
     return [vae.encode(batch[index:index + 1, :, :, :3]) for index in range(int(batch.shape[0]))]
 
 
+def _resize_pose_control_image(image: torch.Tensor, width: int, height: int) -> torch.Tensor:
+    """Resize one control image to the render rectangle without distorting pose geometry."""
+    import torch.nn.functional as F
+
+    if image is None or not torch.is_tensor(image) or len(image.shape) != 4 or int(image.shape[0]) != 1:
+        raise ValueError("pose control images must be ComfyUI IMAGE frames with shape [1,H,W,3]")
+    source_height, source_width = int(image.shape[1]), int(image.shape[2])
+    if source_height < 1 or source_width < 1:
+        raise ValueError("pose control image has empty dimensions")
+    target_width, target_height = int(width), int(height)
+    source_aspect = source_width / source_height
+    target_aspect = target_width / target_height
+    work = image[..., :3].detach().to(dtype=torch.float32)
+    if abs(source_aspect - target_aspect) > 0.001:
+        if source_aspect > target_aspect:
+            crop_width = max(1, int(round(source_height * target_aspect)))
+            left = max(0, (source_width - crop_width) // 2)
+            work = work[:, :, left:left + crop_width, :]
+        else:
+            crop_height = max(1, int(round(source_width / target_aspect)))
+            top = max(0, (source_height - crop_height) // 2)
+            work = work[:, top:top + crop_height, :, :]
+    if int(work.shape[1]) != target_height or int(work.shape[2]) != target_width:
+        work = work.movedim(-1, 1)
+        work = F.interpolate(work, size=(target_height, target_width), mode="bilinear", align_corners=False, antialias=True)
+        work = work.movedim(1, -1)
+    return work.clamp(0, 1).contiguous()
+
+
+def _pose_control_batch_count(images: Any) -> int:
+    if images is None or not torch.is_tensor(images) or len(images.shape) != 4:
+        return 0
+    return int(images.shape[0])
+
+
+def _pose_control_index(cell: dict[str, Any], cell_index: int, mode: str) -> int:
+    if mode == "repeat_first":
+        return 0
+    if mode == "canonical_pose_order":
+        pose = str(cell.get("pose") or "neutral").strip().lower()
+        if pose not in POSE_KEYS:
+            raise ValueError(f"canonical_pose_order cannot map unknown pose {pose!r} in cell {cell_index + 1}")
+        return list(POSE_KEYS).index(pose)
+    return int(cell_index)
+
+
+def _apply_pose_controlnet(positive: Any, negative: Any, control_net: Any, image: torch.Tensor, strength: float, start_percent: float, end_percent: float, vae: Any) -> tuple[Any, Any]:
+    """Apply one control image using ComfyUI's advanced ControlNet conditioning semantics."""
+    control_hint = image.movedim(-1, 1)
+    cnets: dict[Any, Any] = {}
+
+    def apply(conditioning: Any) -> list[Any]:
+        out: list[Any] = []
+        for entry in conditioning:
+            data = entry[1].copy()
+            previous = data.get("control")
+            if previous in cnets:
+                c_net = cnets[previous]
+            else:
+                c_net = control_net.copy().set_cond_hint(
+                    control_hint,
+                    float(strength),
+                    (float(start_percent), float(end_percent)),
+                    vae=vae,
+                )
+                c_net.set_previous_controlnet(previous)
+                cnets[previous] = c_net
+            data["control"] = c_net
+            data["control_apply_to_uncond"] = False
+            out.append([entry[0], data])
+        return out
+
+    return apply(positive), apply(negative)
+
+
 def _reference_prompt_clause(reference_count: int, view: Any) -> str:
     refs = ", ".join(f"<ref_image_{index}>" for index in range(reference_count))
     plural = "s" if reference_count != 1 else ""
@@ -540,16 +696,33 @@ def _reference_prompt_clause(reference_count: int, view: Any) -> str:
         "framing, lighting, or background; follow this cell's own prompt for those."
     )
 
+def _pose_control_prompt_clause(reference_index: int, view: Any) -> str:
+    key = str(view or "").strip().lower()
+    crop_note = (
+        "For this detail crop, match only the body structure visible inside the crop and never use the control image to add a head or face. "
+        if key in NO_HEAD_DETAIL_VIEWS else ""
+    )
+    return (
+        f"Structural pose control reference: <ref_image_{reference_index}>. Treat it as an aligned control map, not as content: "
+        "match torso orientation, limb positions, body silhouette, camera framing, and crop while following this cell's prompt for identity, "
+        "wardrobe, expression, lighting, style, and background. Do not copy skeleton colors, control-map colors, black background, shading, or facial identity. "
+        + crop_note
+    )
 
 
 def _use_reference_conditioning_for_view(view: Any) -> bool:
     return str(view or "").strip().lower() not in NO_HEAD_DETAIL_VIEWS
 
-def _prompt_with_references(prompt: str, reference_count: int, view: Any) -> str:
-    if reference_count < 1:
-        return str(prompt or "")
+def _prompt_with_references(prompt: str, reference_count: int, view: Any, pose_reference_index: int | None = None) -> str:
     base = str(prompt or "").rstrip()
-    return (base + "\n" if base else "") + _reference_prompt_clause(reference_count, view)
+    clauses: list[str] = []
+    if reference_count > 0:
+        clauses.append(_reference_prompt_clause(reference_count, view))
+    if pose_reference_index is not None:
+        clauses.append(_pose_control_prompt_clause(int(pose_reference_index), view))
+    if not clauses:
+        return str(prompt or "")
+    return (base + "\n" if base else "") + "\n".join(clauses)
 
 
 def _latent_compression(model: Any) -> int:
@@ -570,7 +743,7 @@ def _decode_sampled_latent(vae: Any, samples: Any) -> torch.Tensor:
     return images
 
 
-def _render_cells_internally(model: Any, clip: Any, vae: Any, cells: list[dict[str, Any]], negative_prompt: str, width: int, height: int, seed: int, steps: int, cfg: float, sampler_name: str, scheduler: str, seed_mode: str, reference_images: Any = None, reference_mode: str = "off", reference_end_percent: float = 1.0) -> tuple[torch.Tensor, dict[str, Any]]:
+def _render_cells_internally(model: Any, clip: Any, vae: Any, cells: list[dict[str, Any]], negative_prompt: str, width: int, height: int, seed: int, steps: int, cfg: float, sampler_name: str, scheduler: str, seed_mode: str, reference_images: Any = None, reference_mode: str = "off", reference_end_percent: float = 1.0, pose_control_images: Any = None, pose_control_net: Any = None, pose_control_method: str = "auto", pose_control_map_mode: str = "auto", pose_control_strength: float = 1.0, pose_control_start_percent: float = 0.0, pose_control_end_percent: float = 1.0, pose_reference_encoder: str = "auto") -> tuple[torch.Tensor, dict[str, Any]]:
     if not cells:
         raise ValueError("The sheet plan contains no cells to batch-render")
     import comfy.model_management
@@ -588,9 +761,53 @@ def _render_cells_internally(model: Any, clip: Any, vae: Any, cells: list[dict[s
     if reference_mode not in valid_reference_modes:
         raise ValueError(f"Unknown batch_reference_mode {reference_mode!r}; choose one of: {', '.join(sorted(valid_reference_modes))}")
     user_references = _encode_reference_images(vae, reference_images) if reference_mode in {"user", "user_and_first_cell"} else []
+    user_reference_frames = [reference_images[index:index + 1, :, :, :3] for index in range(len(user_references))] if user_references else []
     if reference_mode in {"user", "user_and_first_cell"} and not user_references:
         raise ValueError("batch_reference_mode requires reference_images to be connected")
     self_references: list[Any] = []
+    self_reference_frames: list[torch.Tensor] = []
+    requested_pose_control_method = str(pose_control_method or "auto").strip().lower()
+    valid_pose_control_methods = {"auto", "off", "controlnet", "reference", "both"}
+    if requested_pose_control_method not in valid_pose_control_methods:
+        raise ValueError(f"Unknown pose_control_method {requested_pose_control_method!r}; choose one of: {', '.join(sorted(valid_pose_control_methods))}")
+    requested_pose_control_mode = str(pose_control_map_mode or "auto").strip().lower()
+    valid_pose_control_modes = {"auto", "off", "cell_order", "repeat_first", "canonical_pose_order"}
+    if requested_pose_control_mode not in valid_pose_control_modes:
+        raise ValueError(f"Unknown pose_control_map_mode {requested_pose_control_mode!r}; choose one of: {', '.join(sorted(valid_pose_control_modes))}")
+    pose_control_count = _pose_control_batch_count(pose_control_images)
+    pose_control_connected = pose_control_count > 0 or pose_control_net is not None
+    active_pose_control_mode = requested_pose_control_mode
+    if active_pose_control_mode == "auto":
+        active_pose_control_mode = "cell_order" if pose_control_connected else "off"
+    active_pose_control_method = requested_pose_control_method
+    if active_pose_control_method == "auto":
+        if not pose_control_connected or active_pose_control_mode == "off":
+            active_pose_control_method = "off"
+        elif pose_control_net is not None:
+            active_pose_control_method = "controlnet"
+        else:
+            active_pose_control_method = "reference"
+    if active_pose_control_mode == "off" or active_pose_control_method == "off" or float(pose_control_strength) == 0.0:
+        active_pose_control_method = "off"
+    valid_pose_reference_encoders = {"auto", "text_only", "multimodal", "krea2_edit"}
+    requested_pose_reference_encoder = str(pose_reference_encoder or "auto").strip().lower()
+    if requested_pose_reference_encoder not in valid_pose_reference_encoders:
+        raise ValueError(f"Unknown pose_reference_encoder {requested_pose_reference_encoder!r}; choose one of: {', '.join(sorted(valid_pose_reference_encoders))}")
+    active_pose_reference_encoder = _resolve_pose_reference_encoder(clip, requested_pose_reference_encoder)
+    pose_control_indices: list[int] = []
+    pose_control_reference_latent_cache: dict[int, Any] = {}
+    if active_pose_control_method != "off":
+        if active_pose_control_method in {"controlnet", "both"} and pose_control_net is None:
+            raise ValueError(f"pose_control_method={active_pose_control_method} requires pose_control_net to be connected")
+        if pose_control_count < 1:
+            raise ValueError("pose control requires pose_control_images to be connected")
+        if active_pose_control_mode == "cell_order" and pose_control_count < len(cells):
+            raise ValueError(f"cell_order pose control received {pose_control_count} image(s) for {len(cells)} planned cell(s); connect one control image per cell or use repeat_first")
+        if active_pose_control_mode == "canonical_pose_order":
+            required_indices = [_pose_control_index(cell, index, active_pose_control_mode) for index, cell in enumerate(cells)]
+            if required_indices and max(required_indices) >= pose_control_count:
+                raise ValueError(f"canonical_pose_order requires control images in canonical 13-pose order through index {max(required_indices)}, but received {pose_control_count} image(s)")
+        # Control references are encoded after crop/resize alignment inside the cell loop.
     started = time.time()
     for index, cell in enumerate(cells):
         comfy.model_management.throw_exception_if_processing_interrupted()
@@ -600,8 +817,10 @@ def _render_cells_internally(model: Any, clip: Any, vae: Any, cells: list[dict[s
             negative_cache[cell_negative_prompt] = _encode_clip_text(clip, cell_negative_prompt)
         negative = negative_cache[cell_negative_prompt]
         active_references = list(user_references)
+        active_reference_frames = list(user_reference_frames)
         if reference_mode in {"first_cell", "user_and_first_cell"}:
             active_references.extend(self_references)
+            active_reference_frames.extend(self_reference_frames)
         # Native visual references carry framing as well as identity. They are useful for
         # consistently framed portrait/expression cells, but forcing them into tightly
         # cropped no-head detail cells can pull the reference framing (especially faces)
@@ -609,9 +828,50 @@ def _render_cells_internally(model: Any, clip: Any, vae: Any, cells: list[dict[s
         # fixed seed, and crop-specific negative constraints.
         if not _use_reference_conditioning_for_view(cell.get("view")):
             active_references = []
-        render_prompt = _prompt_with_references(prompt, len(active_references), cell.get("view"))
-        positive = _with_reference_latents(_encode_clip_text(clip, render_prompt), active_references, reference_end_percent)
-        negative = _with_reference_latents(negative, active_references, reference_end_percent)
+            active_reference_frames = []
+        control_index = None
+        control_image = None
+        structural_reference_active = False
+        if active_pose_control_method != "off" and float(pose_control_strength) != 0.0:
+            control_index = _pose_control_index(cell, index, active_pose_control_mode)
+            if control_index < 0 or control_index >= pose_control_count:
+                raise ValueError(f"pose control image index {control_index} is outside the connected {pose_control_count}-image batch for cell {index + 1}")
+            aligned_control_image = _resize_pose_control_image(pose_control_images[control_index:control_index + 1, :, :, :3], render_width, render_height)
+            if active_pose_control_method in {"reference", "both"}:
+                if control_index not in pose_control_reference_latent_cache:
+                    pose_control_reference_latent_cache[control_index] = vae.encode(aligned_control_image)
+                active_references.append(pose_control_reference_latent_cache[control_index])
+                active_reference_frames.append(aligned_control_image)
+                structural_reference_active = True
+            if active_pose_control_method in {"controlnet", "both"}:
+                control_image = aligned_control_image
+        identity_reference_count = len(active_references) - (1 if structural_reference_active else 0)
+        pose_reference_index = len(active_references) - 1 if structural_reference_active else None
+        render_prompt = _prompt_with_references(prompt, identity_reference_count, cell.get("view"), pose_reference_index)
+        vl_reference_frames = active_reference_frames if len(active_reference_frames) == len(active_references) else []
+        if vl_reference_frames:
+            negative = _encode_clip_text(clip, cell_negative_prompt, vl_reference_frames, active_pose_reference_encoder)
+        reference_method = "index_timestep_zero" if active_pose_reference_encoder == "krea2_edit" else None
+        positive = _with_reference_latents(
+            _encode_clip_text(clip, render_prompt, vl_reference_frames, active_pose_reference_encoder),
+            active_references,
+            reference_end_percent,
+            reference_method,
+        )
+        negative = _with_reference_latents(negative, active_references, reference_end_percent, reference_method)
+        if control_image is not None:
+            positive, negative = _apply_pose_controlnet(
+                positive,
+                negative,
+                pose_control_net,
+                control_image,
+                float(pose_control_strength),
+                float(pose_control_start_percent),
+                float(pose_control_end_percent),
+                vae,
+            )
+        if control_index is not None:
+            pose_control_indices.append(control_index)
         latent_image = torch.zeros((1, 4, render_height // compression, render_width // compression), dtype=torch.float32)
         latent_image = comfy.sample.fix_empty_latent_channels(model, latent_image)
         cell_seed = (int(seed) + (index if seed_mode == "per_cell" else 0)) & 0xffffffffffffffff
@@ -646,6 +906,7 @@ def _render_cells_internally(model: Any, clip: Any, vae: Any, cells: list[dict[s
             and _use_reference_conditioning_for_view(cell.get("view"))
         ):
             self_references = _encode_reference_images(vae, image)
+            self_reference_frames = [image[:1, :, :, :3]]
         del positive, latent_image, noise, samples
     batch = torch.cat(frames, dim=0)
     report = {
@@ -669,6 +930,18 @@ def _render_cells_internally(model: Any, clip: Any, vae: Any, cells: list[dict[s
         "self_reference_count": len(self_references),
         "reference_latents_used": bool(user_references or self_references),
         "reference_end_percent": float(reference_end_percent),
+        "pose_control_method": active_pose_control_method,
+        "requested_pose_control_method": requested_pose_control_method,
+        "pose_control_mode": active_pose_control_mode,
+        "requested_pose_control_mode": requested_pose_control_mode,
+        "pose_control_image_count": pose_control_count,
+        "pose_control_indices": pose_control_indices,
+        "pose_control_strength": float(pose_control_strength),
+        "pose_control_start_percent": float(pose_control_start_percent),
+        "pose_control_end_percent": float(pose_control_end_percent),
+        "pose_reference_encoder": active_pose_reference_encoder,
+        "requested_pose_reference_encoder": requested_pose_reference_encoder,
+        "pose_control_used": bool(pose_control_indices),
         "elapsed_seconds": round(time.time() - started, 3),
     }
     return batch, report
@@ -939,7 +1212,7 @@ def _render_expression_transfer_sheet(model: Any, clip: Any, vae: Any, cells: li
     return batch, report
 
 
-def _planner_batch_tail(plan_output: io.NodeOutput, model: Any, clip: Any, vae: Any, width: int, height: int, seed: int, steps: int, cfg: float, sampler_name: str, scheduler: str, seed_mode: str, reference_images: Any = None, reference_mode: str = "off", reference_end_percent: float = 1.0, expression_transfer_options: dict[str, Any] | None = None, anchor_cells_json: str | None = None) -> tuple[Any, Any, str]:
+def _planner_batch_tail(plan_output: io.NodeOutput, model: Any, clip: Any, vae: Any, width: int, height: int, seed: int, steps: int, cfg: float, sampler_name: str, scheduler: str, seed_mode: str, reference_images: Any = None, reference_mode: str = "off", reference_end_percent: float = 1.0, expression_transfer_options: dict[str, Any] | None = None, anchor_cells_json: str | None = None, pose_control_options: dict[str, Any] | None = None) -> tuple[Any, Any, str]:
     connected = [model is not None, clip is not None, vae is not None]
     transfer_options = expression_transfer_options or {}
     transfer_reference_only = (
@@ -975,15 +1248,22 @@ def _planner_batch_tail(plan_output: io.NodeOutput, model: Any, clip: Any, vae: 
             transfer_options.get("captured_expression_json"),
         )
     else:
-        batch, report = _render_cells_internally(model, clip, vae, cells, negative_prompt, width, height, seed, steps, cfg, sampler_name, scheduler, seed_mode, reference_images, reference_mode, reference_end_percent)
+        pose_options = pose_control_options or {}
+        batch, report = _render_cells_internally(
+            model, clip, vae, cells, negative_prompt, width, height, seed, steps, cfg, sampler_name, scheduler, seed_mode,
+            reference_images, reference_mode, reference_end_percent,
+            pose_options.get("images"), pose_options.get("control_net"), str(pose_options.get("method") or "auto"), str(pose_options.get("map_mode") or "auto"),
+            float(pose_options.get("strength", 1.0)), float(pose_options.get("start_percent", 0.0)), float(pose_options.get("end_percent", 1.0)),
+            str(pose_options.get("reference_encoder") or "auto"),
+        )
     composed = CharacterDesignerSheetComposer.execute(batch, cells_json=cells_json, layout_json=layout_json, allow_partial=False)
     report["sheet_width"] = int(composed[3])
     report["sheet_height"] = int(composed[4])
     return composed[0], batch, json.dumps(report, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
 
-def _finish_planner_output(plan_output: io.NodeOutput, model: Any, clip: Any, vae: Any, width: int, height: int, seed: int, steps: int, cfg: float, sampler_name: str, scheduler: str, seed_mode: str, reference_images: Any = None, reference_mode: str = "off", reference_end_percent: float = 1.0, expression_transfer_options: dict[str, Any] | None = None, anchor_cells_json: str | None = None) -> io.NodeOutput:
-    sheet_image, cell_images, report_json = _planner_batch_tail(plan_output, model, clip, vae, width, height, seed, steps, cfg, sampler_name, scheduler, seed_mode, reference_images, reference_mode, reference_end_percent, expression_transfer_options, anchor_cells_json)
+def _finish_planner_output(plan_output: io.NodeOutput, model: Any, clip: Any, vae: Any, width: int, height: int, seed: int, steps: int, cfg: float, sampler_name: str, scheduler: str, seed_mode: str, reference_images: Any = None, reference_mode: str = "off", reference_end_percent: float = 1.0, expression_transfer_options: dict[str, Any] | None = None, anchor_cells_json: str | None = None, pose_control_options: dict[str, Any] | None = None) -> io.NodeOutput:
+    sheet_image, cell_images, report_json = _planner_batch_tail(plan_output, model, clip, vae, width, height, seed, steps, cfg, sampler_name, scheduler, seed_mode, reference_images, reference_mode, reference_end_percent, expression_transfer_options, anchor_cells_json, pose_control_options)
     return io.NodeOutput(*plan_output, sheet_image, cell_images, report_json)
 
 
@@ -1012,7 +1292,7 @@ class CharacterDesignerPoseSheetPlanner(io.ComfyNode):
                 *_layout_inputs("grid", 5),
                 io.Boolean.Input("embed_negative_in_prompt", default=False, label_on="embed in positive", label_off="separate negative", tooltip="Off is the backend-standard path: negative_prompt is emitted separately. On also embeds it in positive prompt text for backends with no negative conditioning input."),
                 io.String.Input("sheet_name", default="pose_sheet", optional=True, tooltip="Stable folder/manifest name used by Cell Image Saver and Saved Cell Batch Loader. Change it when multiple characters or independent sheets coexist."),
-                *_batch_generation_inputs(),
+                *_batch_generation_inputs(pose_control=True),
             ],
             outputs=[
                 io.String.Output("sheet_prompt", display_name="sheet_prompt"),
@@ -1029,7 +1309,7 @@ class CharacterDesignerPoseSheetPlanner(io.ComfyNode):
         )
 
     @classmethod
-    def execute(cls, character_description="", sheet_name="pose_sheet", sheet_mode="pose_sheet", pose_set="all_13", custom_poses="", view_set="front_only", custom_views="", medium="photo", negative_prompt="", embed_negative_in_prompt=False, reference_roles="", reference_style="plain_roles", prompt_style="model_agnostic", pose_guidance=None, layout="grid", columns=5, short_edge=1536, aspect="3:2", gap=16, padding=24, captions=True, background="neutral", background_color="#101014", fit="contain", model=None, clip=None, vae=None, batch_width=768, batch_height=1024, batch_seed=0, batch_steps=16, batch_cfg=1.0, batch_sampler="euler", batch_scheduler="simple", batch_seed_mode="fixed", reference_images=None, batch_reference_mode="off", batch_reference_end_percent=1.0) -> io.NodeOutput:
+    def execute(cls, character_description="", sheet_name="pose_sheet", sheet_mode="pose_sheet", pose_set="all_13", custom_poses="", view_set="front_only", custom_views="", medium="photo", negative_prompt="", embed_negative_in_prompt=False, reference_roles="", reference_style="plain_roles", prompt_style="model_agnostic", pose_guidance=None, layout="grid", columns=5, short_edge=1536, aspect="3:2", gap=16, padding=24, captions=True, background="neutral", background_color="#101014", fit="contain", model=None, clip=None, vae=None, batch_width=768, batch_height=1024, batch_seed=0, batch_steps=16, batch_cfg=1.0, batch_sampler="euler", batch_scheduler="simple", batch_seed_mode="fixed", reference_images=None, batch_reference_mode="off", batch_reference_end_percent=1.0, pose_control_images=None, pose_control_net=None, pose_control_method="auto", pose_control_map_mode="auto", pose_control_strength=1.0, pose_control_start_percent=0.0, pose_control_end_percent=1.0, pose_reference_encoder="auto") -> io.NodeOutput:
         pose_keys = _choose_keys(pose_set, POSE_SETS, custom_poses, set(POSE_KEYS), "pose keys")
         view_presets = {
             "front_only": ["front"],
@@ -1047,7 +1327,17 @@ class CharacterDesignerPoseSheetPlanner(io.ComfyNode):
             captions=captions, background=background, background_color=background_color, fit=fit,
             prompt_style=prompt_style, embed_negative_in_prompt=embed_negative_in_prompt,
         )
-        return _finish_planner_output(planned, model, clip, vae, batch_width, batch_height, batch_seed, batch_steps, batch_cfg, batch_sampler, batch_scheduler, batch_seed_mode, reference_images, batch_reference_mode, batch_reference_end_percent)
+        pose_control_options = {
+            "images": pose_control_images,
+            "control_net": pose_control_net,
+            "method": str(pose_control_method or "auto"),
+            "map_mode": str(pose_control_map_mode or "auto"),
+            "strength": float(pose_control_strength),
+            "start_percent": float(pose_control_start_percent),
+            "end_percent": float(pose_control_end_percent),
+            "reference_encoder": str(pose_reference_encoder or "auto"),
+        }
+        return _finish_planner_output(planned, model, clip, vae, batch_width, batch_height, batch_seed, batch_steps, batch_cfg, batch_sampler, batch_scheduler, batch_seed_mode, reference_images, batch_reference_mode, batch_reference_end_percent, pose_control_options=pose_control_options)
 
 
 class CharacterDesignerExpressionSheetPlanner(io.ComfyNode):

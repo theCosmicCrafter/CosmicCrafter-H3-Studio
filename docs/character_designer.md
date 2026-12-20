@@ -10,6 +10,7 @@ The suite still avoids forcing a monolithic character-sheet pattern. Integrated 
 | --- | --- |
 | **Character Designer \| 3D Poser** | Embedded large-preview Three.js posing/scene editor. Outputs the composed render, background, scene metadata, prompt hint, dimensions, and one in-memory `control_pack`. |
 | **Character Designer \| Control Pack Expander** | Expands `control_pack` only when needed into aligned shaded mesh, exact OpenPose, depth, normals, color ID, object masks, alpha, keypoints, and manifest JSON. This keeps the main editor node compact and its preview large. |
+| **Character Designer \| Pose Control Batch Builder** | Collects one `control_pack` per planned pose/cell from lightweight Poser nodes into one aligned IMAGE batch for exact internal-batch pose control. |
 | **Character Designer \| Pose Mask Selector** | Selects one object/body mask from the 3D Poser mask batch. |
 | **Character Designer \| Keypoint Formatter** | Formats exact projected keypoints as JSON or `POSE_KEYPOINT` for pose-control ecosystems. |
 | **Character Designer \| Region Composer** | Builds color-region layout/control images from object masks for regional prompting or region-aware backends. |
@@ -112,6 +113,7 @@ The package also includes backend-ready checkpoint workflows. They use ordinary 
 | `CharacterDesigner_Sequential_Cell_Render_Checkpoint.json` | Render one selected `cell_index` per queue run and save it to the sheet's disk store; increment the index between runs. |
 | `CharacterDesigner_Sheet_Recompose_From_Disk.json` | Reload a completed sequential disk store, compose the sheet, and extract panels without re-rendering. |
 | `CharacterDesigner_Poser_Guided_OnePass_Checkpoint.json` | Wire 3D Poser prompt guidance and control planes into a one-pass sheet skeleton; click **Send to node** in the Poser before queueing. |
+| `CharacterDesigner_PoserControlledBatch_Krea2_API.json` | Minimal executable API-format proof graph: two Poser nodes -> Pose Control Batch Builder -> one internally batched Pose Sheet Planner using the Krea2 OpenPose control LoRA. Use it as a concise wiring reference; pose the embedded Poser nodes and click **Send to node** before queueing. |
 
 “Parallel” means independent graph branches with independent settings. ComfyUI's scheduler still decides how much GPU work can run at once.
 
@@ -121,7 +123,7 @@ The package also includes backend-ready checkpoint workflows. They use ordinary 
 
 Connect `MODEL`, `CLIP`, and `VAE` to the planner to enable internal batch rendering. The planner loops through exactly the selected cells inside one node execution, samples them in order, decodes them, composes the sheet, and returns `sheet_image`, `cell_images`, and `batch_report_json` in addition to the ordinary planning outputs. Disconnect all three diffusion inputs to return to lightweight planning mode. Connect only some of them and execution fails with a clear missing-input error rather than silently choosing the wrong mode.
 
-Internal batch mode is intentionally simple and backend-agnostic: it uses ComfyUI's core sampler API and does not load models itself. `fixed` seed mode reuses the same noise for identity continuity; `per_cell` increments the base seed when more variation is wanted. For advanced backend controls, LoRAs, pose control, retries, or mixed samplers, use the modular external-branch workflows instead.
+Internal batch mode is intentionally simple and backend-agnostic: it uses ComfyUI's core sampler API and does not load models itself. `fixed` seed mode reuses the same noise for identity continuity; `per_cell` increments the base seed when more variation is wanted. It supports one shared pose-control path for the batch, but not independently varied per-cell LoRAs, retries, or mixed sampler/backend settings; use the modular external-branch workflows for those advanced cases.
 
 ### Native reference-conditioned identity
 
@@ -133,6 +135,18 @@ Flux3 Klein supports multi-reference latent conditioning natively; no FaceID/Ins
 - `user_and_first_cell` combines both anchors.
 
 `batch_reference_end_percent` releases the visual reference after the early denoise range. A value around `0.35` is the validated starting point: it preserves identity while restoring expression freedom. At `1.0`, the reference remains active for the whole denoise and can freeze the reference expression, pose, or framing. Native visual references carry composition as well as identity, so they are automatically skipped for tightly cropped no-head detail views (`chest`, `hands`, `legs`, `torso`, `feet`, `breasts`, `groin`, `butt`); those crops rely on the shared character prompt, fixed seed, and crop-aware negatives instead of importing a face or portrait framing back into the crop. Reference conditioning is backend-specific metadata understood by Flux3 Klein. Other backends may ignore it; use external adapter branches when a backend requires one.
+
+### Exact Poser-driven body control
+
+The lightweight Poser integration stays separate from the full Poser 3D project: the embedded editor only emits scene/control data, and H3 Studio consumes it. For exact per-cell body control, connect each Poser node's `control_pack` output to **Pose Control Batch Builder** in the same order as the planned cells, choose the pass expected by the backend (`openpose` is the usual starting point), then connect `control_images` to the Pose Sheet Planner's `pose_control_images` input.
+
+The planner supports two backend-independent control routes:
+
+- `controlnet` applies a connected backend-appropriate ControlNet/Control LoRA object using ComfyUI's advanced control-conditioning semantics.
+- `reference` sends each aligned control image through the backend's native reference-latent path. This is the practical route for Krea2/Kontext-style edit adapters that consume OpenPose maps as structural references rather than classic CONTROL_NET objects.
+- `auto` uses a connected ControlNet when one exists and otherwise uses the reference path; `both` is available for experimental backends that benefit from both signals.
+
+`pose_control_map_mode=cell_order` expects one control image per planned cell. `repeat_first` applies one pose everywhere. `canonical_pose_order` expects controls in the canonical 13-pose order and is useful when a matrix repeats poses across multiple views. The controls are center-cropped/resized to each cell's render rectangle without changing aspect ratio, preserving the Poser scene's camera framing. For Krea2 pose control, use the Ostris edit model patch with **`kv_cache` enabled** and the OpenPose control LoRA around weight 0.8-1.0; upstream validation shows `kv_cache` disabled causes blotchy artifacts and weaker pose adherence. Kontext-friendly cell sizes near one megapixel, such as 1024×1024 or 1248×832, are the safest quality baseline. Structural visual references currently share the planner's native-reference timestep range mechanism; the separate start/end percentages apply directly only to the classic ControlNet route.
 
 ### Identity-preserving expression transfer
 
@@ -230,7 +244,7 @@ The 3D Poser is adapted from an upstream Apache-2.0 3D pose-editor codebase and 
 
 ## Current boundaries
 
-- Integrated batch rendering is deliberately concise, not a replacement for every advanced graph: it does not expose per-cell LoRAs, ControlNets, IP-Adapters, retries, or mixed backend settings. Native reference images are shared across the batch rather than independently varied per cell.
+- Integrated batch rendering is deliberately concise, not a replacement for every advanced graph: it does not expose independently varied per-cell LoRAs, ControlNets, IP-Adapters, retries, or mixed backend settings. One shared pose-control mechanism can be applied across the batch through Poser control images plus either a ControlNet object or native structural references. Native identity reference images are shared across the batch rather than independently varied per cell.
 - The composer expects one image per planned cell for the classic external composite path; **Cell Image Assembler** is the supported in-graph ordering node, while **Cell Image Saver** + **Saved Cell Batch Loader** are the supported sequential/resumable path.
 - Expression sheets are intentionally separate rather than merged into the 13-pose sheet.
 - Expression transfer preserves identity and face geometry but is not a detail-synthesis model. Use `transfer_refine_mode` for tears, tongue geometry, pores, teeth, and other absent high-frequency features; geometric capture can reproduce expression motion across identities, but it cannot invent mouth/teeth detail that was never present in a closed-mouth target anchor. A future parametric-3D control-reference path can improve geometry further but is not required for the current hybrid.
