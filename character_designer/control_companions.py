@@ -182,7 +182,7 @@ class CharacterDesignerPoseControlBatchBuilder(io.ComfyNode):
                     ),
                     tooltip="Connect one control_pack per pose/cell. Slots are ordered numerically: control_pack0, control_pack1, and so on.",
                 ),
-                io.Combo.Input("pass_type", options=["openpose", "depth", "normal", "shaded_mesh", "color_id"], default="openpose", tooltip="Which aligned Poser control pass to batch. Choose the pass expected by the ControlNet/Control LoRA you connect to the sheet planner."),
+                io.Combo.Input("pass_type", options=["openpose", "depth", "normal", "shaded_mesh", "color_id"], default="openpose", tooltip="Which aligned Poser control pass to batch. Choose the pass expected by the control adapter or visual-reference backend used by the sheet planner."),
             ],
             outputs=[
                 io.Image.Output("control_images", display_name="control_images", tooltip="IMAGE batch ordered by control-pack slot index. Connect to pose_control_images on Character Designer | Pose Sheet Planner."),

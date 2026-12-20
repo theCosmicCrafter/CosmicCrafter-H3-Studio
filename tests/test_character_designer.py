@@ -849,6 +849,47 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertNotIn("transfer_crop_factor", pose_names)
         self.assertNotIn("captured_expression_json", pose_names)
 
+    def test_poser_controlled_gui_workflow_is_clean_and_browser_compatible(self):
+        repo = Path(__file__).resolve().parents[1]
+        workflow = json.loads((repo / "workflows" / "CharacterDesigner_PoserControlledBatch_Krea2.json").read_text(encoding="utf-8"))
+        self.assertEqual(set(workflow.get("extra", {})), {"ds"})
+        self.assertEqual(len(workflow["nodes"]), 11)
+        self.assertEqual(workflow["last_node_id"], max(node["id"] for node in workflow["nodes"]))
+        self.assertEqual(workflow["last_link_id"], max(link[0] for link in workflow["links"]))
+        self.assertEqual([link[0] for link in workflow["links"]], sorted(link[0] for link in workflow["links"]))
+        for node in workflow["nodes"]:
+            self.assertNotIn("widgets_values_named", node)
+            self.assertNotIn("ue_properties", node.get("properties") or {})
+            self.assertNotIn("extensions", node)
+            self.assertNotIn("ndSuperSelectorEnabled", node)
+            self.assertNotIn("ndPowerEnabled", node)
+            self.assertTrue(node.get("title"))
+
+        def bounds(node):
+            x, y = node["pos"]
+            width, height = node.get("size") or [0, 0]
+            return x, y, x + width, y + height
+
+        for index, first in enumerate(workflow["nodes"]):
+            ax1, ay1, ax2, ay2 = bounds(first)
+            for second in workflow["nodes"][index + 1:]:
+                bx1, by1, bx2, by2 = bounds(second)
+                overlap = max(0, min(ax2, bx2) - max(ax1, bx1)) * max(0, min(ay2, by2) - max(ay1, by1))
+                self.assertEqual(overlap, 0, f"nodes {first['id']} and {second['id']} overlap")
+
+        nodes = {node["type"]: node for node in workflow["nodes"] if node["type"] not in {"CharacterDesigner3DPoser", "SaveImage"}}
+        self.assertEqual(nodes["UNETLoader"]["widgets_values"][0], "Krea 2\\krea2_turbo_fp8_scaled.safetensors")
+        self.assertEqual(nodes["LoraLoaderModelOnly"]["widgets_values"][0], "Krea 2\\krea2_turbo_openpose_controlnet.safetensors")
+        self.assertEqual(nodes["Krea2OstrisEditModelPatch"]["widgets_values"][0], True)
+        planner = nodes["CharacterDesignerPoseSheetPlanner"]
+        self.assertEqual(planner["widgets_values"][23:27], [1024, 1024, 912001, 10])
+        self.assertEqual(planner["widgets_values"][33], "reference")
+        self.assertEqual(planner["widgets_values"][38], "auto")
+        input_names = {entry.get("name") for node in workflow["nodes"] for entry in node.get("inputs") or []}
+        self.assertIn("control_packs.control_pack0", input_names)
+        self.assertIn("control_packs.control_pack1", input_names)
+        self.assertIn("control_packs.control_pack2", input_names)
+
     def test_opencv_runtime_dependency_is_declared(self):
         repo = Path(__file__).resolve().parents[1]
         dependency = "opencv-python-headless>=4.8,<6"
