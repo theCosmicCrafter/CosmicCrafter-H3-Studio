@@ -9,7 +9,7 @@ from PIL import Image
 from comfy_api.latest import ComfyExtension, io
 from typing_extensions import override
 
-from .control_companions import CONTROL_PACK_IO, CharacterDesignerControlPackExpander, CharacterDesignerControlPackInfo, CharacterDesignerKeypointFormatter, CharacterDesignerMaskSelector, CharacterDesignerRegionComposer
+from .control_companions import CONTROL_PACK_IO, CharacterDesignerControlPackExpander, CharacterDesignerControlPackInfo, CharacterDesignerKeypointFormatter, CharacterDesignerMaskSelector, CharacterDesignerPoseControlBatchBuilder, CharacterDesignerRegionComposer
 from .sheet_nodes import CHARACTER_DESIGNER_SHEET_NODES
 
 
@@ -394,6 +394,7 @@ class CharacterDesigner3DPoser(io.ComfyNode):
 CHARACTER_DESIGNER_NODE_CLASSES = [
     CharacterDesigner3DPoser,
     CharacterDesignerControlPackExpander,
+    CharacterDesignerPoseControlBatchBuilder,
     CharacterDesignerMaskSelector,
     CharacterDesignerKeypointFormatter,
     CharacterDesignerRegionComposer,

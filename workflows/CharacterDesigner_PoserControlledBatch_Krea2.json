@@ -1,0 +1,1191 @@
+{
+  "id": "20dc162c-ec57-4444-943d-b4ee16c03814",
+  "revision": 0,
+  "last_node_id": 11,
+  "last_link_id": 10,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "CharacterDesigner3DPoser",
+      "pos": [
+        36,
+        36
+      ],
+      "size": [
+        720,
+        1080
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CharacterDesigner3DPoser"
+      },
+      "inputs": [
+        {
+          "localized_name": "flip_horizontal",
+          "name": "flip_horizontal",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "flip_horizontal"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "pose_image",
+          "name": "pose_image",
+          "type": "IMAGE"
+        },
+        {
+          "localized_name": "background_image",
+          "name": "background_image",
+          "type": "IMAGE"
+        },
+        {
+          "localized_name": "scene_json",
+          "name": "scene_json",
+          "type": "STRING"
+        },
+        {
+          "localized_name": "prompt_hint",
+          "name": "prompt_hint",
+          "type": "STRING"
+        },
+        {
+          "localized_name": "width",
+          "name": "width",
+          "type": "INT"
+        },
+        {
+          "localized_name": "height",
+          "name": "height",
+          "type": "INT"
+        },
+        {
+          "localized_name": "control_pack",
+          "name": "control_pack",
+          "type": "CHARACTER_DESIGNER_CONTROL_PACK",
+          "links": [
+            1
+          ]
+        }
+      ],
+      "widgets_values": [
+        false,
+        ""
+      ],
+      "title": "Pose A control \u00b7 pose then Send to node"
+    },
+    {
+      "id": 2,
+      "type": "CharacterDesigner3DPoser",
+      "pos": [
+        792,
+        36
+      ],
+      "size": [
+        720,
+        1080
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CharacterDesigner3DPoser"
+      },
+      "inputs": [
+        {
+          "localized_name": "flip_horizontal",
+          "name": "flip_horizontal",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "flip_horizontal"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "pose_image",
+          "name": "pose_image",
+          "type": "IMAGE"
+        },
+        {
+          "localized_name": "background_image",
+          "name": "background_image",
+          "type": "IMAGE"
+        },
+        {
+          "localized_name": "scene_json",
+          "name": "scene_json",
+          "type": "STRING"
+        },
+        {
+          "localized_name": "prompt_hint",
+          "name": "prompt_hint",
+          "type": "STRING"
+        },
+        {
+          "localized_name": "width",
+          "name": "width",
+          "type": "INT"
+        },
+        {
+          "localized_name": "height",
+          "name": "height",
+          "type": "INT"
+        },
+        {
+          "localized_name": "control_pack",
+          "name": "control_pack",
+          "type": "CHARACTER_DESIGNER_CONTROL_PACK",
+          "links": [
+            2
+          ]
+        }
+      ],
+      "widgets_values": [
+        false,
+        ""
+      ],
+      "title": "Pose B control \u00b7 pose then Send to node"
+    },
+    {
+      "id": 3,
+      "type": "CharacterDesignerPoseControlBatchBuilder",
+      "pos": [
+        1566,
+        360
+      ],
+      "size": [
+        432,
+        144
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CharacterDesignerPoseControlBatchBuilder"
+      },
+      "inputs": [
+        {
+          "name": "control_packs",
+          "type": "COMFY_AUTOGROW_V3"
+        },
+        {
+          "localized_name": "control_pack0",
+          "name": "control_packs.control_pack0",
+          "type": "CHARACTER_DESIGNER_CONTROL_PACK",
+          "link": 1
+        },
+        {
+          "localized_name": "control_pack1",
+          "name": "control_packs.control_pack1",
+          "shape": 7,
+          "type": "CHARACTER_DESIGNER_CONTROL_PACK",
+          "link": 2
+        },
+        {
+          "localized_name": "control_pack2",
+          "name": "control_packs.control_pack2",
+          "shape": 7,
+          "type": "CHARACTER_DESIGNER_CONTROL_PACK"
+        },
+        {
+          "localized_name": "pass_type",
+          "name": "pass_type",
+          "type": "COMBO",
+          "widget": {
+            "name": "pass_type"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "control_images",
+          "name": "control_images",
+          "type": "IMAGE",
+          "links": [
+            8
+          ]
+        },
+        {
+          "localized_name": "control_order_json",
+          "name": "control_order_json",
+          "type": "STRING"
+        },
+        {
+          "localized_name": "image_count",
+          "name": "image_count",
+          "type": "INT"
+        },
+        {
+          "localized_name": "width",
+          "name": "width",
+          "type": "INT"
+        },
+        {
+          "localized_name": "height",
+          "name": "height",
+          "type": "INT"
+        }
+      ],
+      "widgets_values": [
+        "openpose"
+      ],
+      "title": "Aligned pose-control batch"
+    },
+    {
+      "id": 4,
+      "type": "UNETLoader",
+      "pos": [
+        36,
+        1188
+      ],
+      "size": [
+        270,
+        90
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "UNETLoader"
+      },
+      "inputs": [
+        {
+          "localized_name": "unet_name",
+          "name": "unet_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "unet_name"
+          }
+        },
+        {
+          "localized_name": "weight_dtype",
+          "name": "weight_dtype",
+          "type": "COMBO",
+          "widget": {
+            "name": "weight_dtype"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "MODEL",
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [
+            3
+          ]
+        }
+      ],
+      "widgets_values": [
+        "Krea 2\\krea2_turbo_fp8_scaled.safetensors",
+        "default"
+      ],
+      "title": "Krea2 Turbo UNet"
+    },
+    {
+      "id": 5,
+      "type": "Krea2OstrisEditModelPatch",
+      "pos": [
+        360,
+        1188
+      ],
+      "size": [
+        306,
+        72
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "Krea2OstrisEditModelPatch"
+      },
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
+          "link": 3
+        },
+        {
+          "localized_name": "kv_cache",
+          "name": "kv_cache",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "kv_cache"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "MODEL",
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [
+            4
+          ]
+        }
+      ],
+      "widgets_values": [
+        true
+      ],
+      "title": "Krea2 edit patch \u00b7 kv_cache ON"
+    },
+    {
+      "id": 6,
+      "type": "LoraLoaderModelOnly",
+      "pos": [
+        720,
+        1188
+      ],
+      "size": [
+        270,
+        90
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "LoraLoaderModelOnly"
+      },
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
+          "link": 4
+        },
+        {
+          "localized_name": "lora_name",
+          "name": "lora_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "lora_name"
+          }
+        },
+        {
+          "localized_name": "strength_model",
+          "name": "strength_model",
+          "type": "FLOAT",
+          "widget": {
+            "name": "strength_model"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "MODEL",
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [
+            5
+          ]
+        }
+      ],
+      "widgets_values": [
+        "Krea 2\\krea2_turbo_openpose_controlnet.safetensors",
+        1
+      ],
+      "title": "OpenPose control LoRA"
+    },
+    {
+      "id": 7,
+      "type": "CLIPLoader",
+      "pos": [
+        36,
+        1386
+      ],
+      "size": [
+        270,
+        108
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CLIPLoader"
+      },
+      "inputs": [
+        {
+          "localized_name": "clip_name",
+          "name": "clip_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "clip_name"
+          }
+        },
+        {
+          "localized_name": "type",
+          "name": "type",
+          "type": "COMBO",
+          "widget": {
+            "name": "type"
+          }
+        },
+        {
+          "localized_name": "device",
+          "name": "device",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "device"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "CLIP",
+          "name": "CLIP",
+          "type": "CLIP",
+          "links": [
+            6
+          ]
+        }
+      ],
+      "widgets_values": [
+        "qwen3vl_4b_fp8_scaled.safetensors",
+        "krea2",
+        "default"
+      ],
+      "title": "Krea2 text encoder"
+    },
+    {
+      "id": 8,
+      "type": "VAELoader",
+      "pos": [
+        36,
+        1566
+      ],
+      "size": [
+        270,
+        72
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "VAELoader"
+      },
+      "inputs": [
+        {
+          "localized_name": "vae_name",
+          "name": "vae_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "vae_name"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "VAE",
+          "name": "VAE",
+          "type": "VAE",
+          "links": [
+            7
+          ]
+        }
+      ],
+      "widgets_values": [
+        "qwen_image_vae.safetensors"
+      ],
+      "title": "Krea2 VAE"
+    },
+    {
+      "id": 9,
+      "type": "CharacterDesignerPoseSheetPlanner",
+      "pos": [
+        2034,
+        36
+      ],
+      "size": [
+        774,
+        1350
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CharacterDesignerPoseSheetPlanner"
+      },
+      "inputs": [
+        {
+          "localized_name": "character_description",
+          "name": "character_description",
+          "type": "STRING",
+          "widget": {
+            "name": "character_description"
+          }
+        },
+        {
+          "localized_name": "sheet_mode",
+          "name": "sheet_mode",
+          "type": "COMBO",
+          "widget": {
+            "name": "sheet_mode"
+          }
+        },
+        {
+          "localized_name": "pose_set",
+          "name": "pose_set",
+          "type": "COMBO",
+          "widget": {
+            "name": "pose_set"
+          }
+        },
+        {
+          "localized_name": "view_set",
+          "name": "view_set",
+          "type": "COMBO",
+          "widget": {
+            "name": "view_set"
+          }
+        },
+        {
+          "localized_name": "medium",
+          "name": "medium",
+          "type": "COMBO",
+          "widget": {
+            "name": "medium"
+          }
+        },
+        {
+          "localized_name": "reference_style",
+          "name": "reference_style",
+          "type": "COMBO",
+          "widget": {
+            "name": "reference_style"
+          }
+        },
+        {
+          "localized_name": "prompt_style",
+          "name": "prompt_style",
+          "type": "COMBO",
+          "widget": {
+            "name": "prompt_style"
+          }
+        },
+        {
+          "localized_name": "layout",
+          "name": "layout",
+          "type": "COMBO",
+          "widget": {
+            "name": "layout"
+          }
+        },
+        {
+          "localized_name": "columns",
+          "name": "columns",
+          "type": "INT",
+          "widget": {
+            "name": "columns"
+          }
+        },
+        {
+          "localized_name": "short_edge",
+          "name": "short_edge",
+          "type": "INT",
+          "widget": {
+            "name": "short_edge"
+          }
+        },
+        {
+          "localized_name": "aspect",
+          "name": "aspect",
+          "type": "COMBO",
+          "widget": {
+            "name": "aspect"
+          }
+        },
+        {
+          "localized_name": "gap",
+          "name": "gap",
+          "type": "INT",
+          "widget": {
+            "name": "gap"
+          }
+        },
+        {
+          "localized_name": "padding",
+          "name": "padding",
+          "type": "INT",
+          "widget": {
+            "name": "padding"
+          }
+        },
+        {
+          "localized_name": "captions",
+          "name": "captions",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "captions"
+          }
+        },
+        {
+          "localized_name": "background",
+          "name": "background",
+          "type": "COMBO",
+          "widget": {
+            "name": "background"
+          }
+        },
+        {
+          "localized_name": "background_color",
+          "name": "background_color",
+          "type": "STRING",
+          "widget": {
+            "name": "background_color"
+          }
+        },
+        {
+          "localized_name": "fit",
+          "name": "fit",
+          "type": "COMBO",
+          "widget": {
+            "name": "fit"
+          }
+        },
+        {
+          "localized_name": "embed_negative_in_prompt",
+          "name": "embed_negative_in_prompt",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "embed_negative_in_prompt"
+          }
+        },
+        {
+          "localized_name": "custom_poses",
+          "name": "custom_poses",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "custom_poses"
+          }
+        },
+        {
+          "localized_name": "custom_views",
+          "name": "custom_views",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "custom_views"
+          }
+        },
+        {
+          "localized_name": "negative_prompt",
+          "name": "negative_prompt",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "negative_prompt"
+          }
+        },
+        {
+          "localized_name": "reference_roles",
+          "name": "reference_roles",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "reference_roles"
+          }
+        },
+        {
+          "localized_name": "pose_guidance",
+          "name": "pose_guidance",
+          "shape": 7,
+          "type": "STRING"
+        },
+        {
+          "localized_name": "sheet_name",
+          "name": "sheet_name",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "sheet_name"
+          }
+        },
+        {
+          "localized_name": "model",
+          "name": "model",
+          "shape": 7,
+          "type": "MODEL",
+          "link": 5
+        },
+        {
+          "localized_name": "clip",
+          "name": "clip",
+          "shape": 7,
+          "type": "CLIP",
+          "link": 6
+        },
+        {
+          "localized_name": "vae",
+          "name": "vae",
+          "shape": 7,
+          "type": "VAE",
+          "link": 7
+        },
+        {
+          "localized_name": "batch_width",
+          "name": "batch_width",
+          "shape": 7,
+          "type": "INT",
+          "widget": {
+            "name": "batch_width"
+          }
+        },
+        {
+          "localized_name": "batch_height",
+          "name": "batch_height",
+          "shape": 7,
+          "type": "INT",
+          "widget": {
+            "name": "batch_height"
+          }
+        },
+        {
+          "localized_name": "batch_seed",
+          "name": "batch_seed",
+          "shape": 7,
+          "type": "INT",
+          "widget": {
+            "name": "batch_seed"
+          }
+        },
+        {
+          "localized_name": "batch_steps",
+          "name": "batch_steps",
+          "shape": 7,
+          "type": "INT",
+          "widget": {
+            "name": "batch_steps"
+          }
+        },
+        {
+          "localized_name": "batch_cfg",
+          "name": "batch_cfg",
+          "shape": 7,
+          "type": "FLOAT",
+          "widget": {
+            "name": "batch_cfg"
+          }
+        },
+        {
+          "localized_name": "batch_sampler",
+          "name": "batch_sampler",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "batch_sampler"
+          }
+        },
+        {
+          "localized_name": "batch_scheduler",
+          "name": "batch_scheduler",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "batch_scheduler"
+          }
+        },
+        {
+          "localized_name": "batch_seed_mode",
+          "name": "batch_seed_mode",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "batch_seed_mode"
+          }
+        },
+        {
+          "localized_name": "reference_images",
+          "name": "reference_images",
+          "shape": 7,
+          "type": "IMAGE"
+        },
+        {
+          "localized_name": "batch_reference_mode",
+          "name": "batch_reference_mode",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "batch_reference_mode"
+          }
+        },
+        {
+          "localized_name": "batch_reference_end_percent",
+          "name": "batch_reference_end_percent",
+          "shape": 7,
+          "type": "FLOAT",
+          "widget": {
+            "name": "batch_reference_end_percent"
+          }
+        },
+        {
+          "localized_name": "pose_control_images",
+          "name": "pose_control_images",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 8
+        },
+        {
+          "localized_name": "pose_control_net",
+          "name": "pose_control_net",
+          "shape": 7,
+          "type": "CONTROL_NET"
+        },
+        {
+          "localized_name": "pose_control_method",
+          "name": "pose_control_method",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "pose_control_method"
+          }
+        },
+        {
+          "localized_name": "pose_control_map_mode",
+          "name": "pose_control_map_mode",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "pose_control_map_mode"
+          }
+        },
+        {
+          "localized_name": "pose_control_strength",
+          "name": "pose_control_strength",
+          "shape": 7,
+          "type": "FLOAT",
+          "widget": {
+            "name": "pose_control_strength"
+          }
+        },
+        {
+          "localized_name": "pose_control_start_percent",
+          "name": "pose_control_start_percent",
+          "shape": 7,
+          "type": "FLOAT",
+          "widget": {
+            "name": "pose_control_start_percent"
+          }
+        },
+        {
+          "localized_name": "pose_control_end_percent",
+          "name": "pose_control_end_percent",
+          "shape": 7,
+          "type": "FLOAT",
+          "widget": {
+            "name": "pose_control_end_percent"
+          }
+        },
+        {
+          "localized_name": "pose_reference_encoder",
+          "name": "pose_reference_encoder",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "pose_reference_encoder"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "sheet_prompt",
+          "name": "sheet_prompt",
+          "type": "STRING"
+        },
+        {
+          "localized_name": "cells_json",
+          "name": "cells_json",
+          "type": "STRING"
+        },
+        {
+          "localized_name": "layout_json",
+          "name": "layout_json",
+          "type": "STRING"
+        },
+        {
+          "localized_name": "cell_count",
+          "name": "cell_count",
+          "type": "INT"
+        },
+        {
+          "localized_name": "rows",
+          "name": "rows",
+          "type": "INT"
+        },
+        {
+          "localized_name": "columns",
+          "name": "columns",
+          "type": "INT"
+        },
+        {
+          "localized_name": "negative_prompt",
+          "name": "negative_prompt",
+          "type": "STRING"
+        },
+        {
+          "localized_name": "sheet_width",
+          "name": "sheet_width",
+          "type": "INT"
+        },
+        {
+          "localized_name": "sheet_height",
+          "name": "sheet_height",
+          "type": "INT"
+        },
+        {
+          "localized_name": "sheet_image",
+          "name": "sheet_image",
+          "type": "IMAGE",
+          "links": [
+            9
+          ]
+        },
+        {
+          "localized_name": "cell_images",
+          "name": "cell_images",
+          "type": "IMAGE",
+          "links": [
+            10
+          ]
+        },
+        {
+          "localized_name": "batch_report_json",
+          "name": "batch_report_json",
+          "type": "STRING"
+        }
+      ],
+      "widgets_values": [
+        "original realistic adult woman with short copper hair, green eyes, black cropped jacket, dark pants, consistent face and body proportions",
+        "pose_sheet",
+        "custom",
+        "front_only",
+        "photo",
+        "plain_roles",
+        "model_agnostic",
+        "grid",
+        2,
+        1024,
+        "1:1",
+        16,
+        24,
+        true,
+        "neutral",
+        "#181820",
+        "contain",
+        false,
+        "neutral,a-pose",
+        "",
+        "blurry, extra limbs, bad hands, bad anatomy, watermark, text, cropped, inconsistent identity, skeleton lines, control map colors",
+        "",
+        "poser_controlled_batch",
+        1024,
+        1024,
+        912001,
+        10,
+        1,
+        "euler",
+        "simple",
+        "fixed",
+        "off",
+        1,
+        "reference",
+        "cell_order",
+        1,
+        0,
+        1,
+        "auto"
+      ],
+      "title": "Pose Sheet Planner \u00b7 internal batch"
+    },
+    {
+      "id": 10,
+      "type": "SaveImage",
+      "pos": [
+        2862,
+        72
+      ],
+      "size": [
+        270,
+        72
+      ],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "SaveImage"
+      },
+      "inputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 9
+        },
+        {
+          "localized_name": "filename_prefix",
+          "name": "filename_prefix",
+          "type": "STRING",
+          "widget": {
+            "name": "filename_prefix"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE"
+        }
+      ],
+      "widgets_values": [
+        "CharacterDesignerProofs/poser_controlled_batch_sheet"
+      ],
+      "title": "Save composed sheet"
+    },
+    {
+      "id": 11,
+      "type": "SaveImage",
+      "pos": [
+        2862,
+        180
+      ],
+      "size": [
+        270,
+        72
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "SaveImage"
+      },
+      "inputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 10
+        },
+        {
+          "localized_name": "filename_prefix",
+          "name": "filename_prefix",
+          "type": "STRING",
+          "widget": {
+            "name": "filename_prefix"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE"
+        }
+      ],
+      "widgets_values": [
+        "CharacterDesignerProofs/poser_controlled_batch_cells"
+      ],
+      "title": "Save individual cells"
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      6,
+      3,
+      1,
+      "CHARACTER_DESIGNER_CONTROL_PACK"
+    ],
+    [
+      2,
+      2,
+      6,
+      3,
+      2,
+      "CHARACTER_DESIGNER_CONTROL_PACK"
+    ],
+    [
+      3,
+      4,
+      0,
+      5,
+      0,
+      "MODEL"
+    ],
+    [
+      4,
+      5,
+      0,
+      6,
+      0,
+      "MODEL"
+    ],
+    [
+      5,
+      6,
+      0,
+      9,
+      24,
+      "MODEL"
+    ],
+    [
+      6,
+      7,
+      0,
+      9,
+      25,
+      "CLIP"
+    ],
+    [
+      7,
+      8,
+      0,
+      9,
+      26,
+      "VAE"
+    ],
+    [
+      8,
+      3,
+      0,
+      9,
+      38,
+      "IMAGE"
+    ],
+    [
+      9,
+      9,
+      9,
+      10,
+      0,
+      "IMAGE"
+    ],
+    [
+      10,
+      9,
+      10,
+      11,
+      0,
+      "IMAGE"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.62,
+      "offset": [
+        24,
+        24
+      ]
+    }
+  },
+  "version": 0.4
+}

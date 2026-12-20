@@ -63,7 +63,23 @@ def install_comfy_stub():
         Model = type("Model", (IOType,), {})
         Clip = type("Clip", (IOType,), {})
         Vae = type("Vae", (IOType,), {})
+        ControlNet = type("ControlNet", (IOType,), {})
 
+    class Autogrow:
+        Type = dict
+
+        class TemplatePrefix:
+            def __init__(self, input, prefix, min=1, max=10):
+                self.input = input
+                self.prefix = prefix
+                self.min = min
+                self.max = max
+
+        @classmethod
+        def Input(cls, *args, **kwargs):
+            return ("input", "COMFY_AUTOGROW_V3", args, kwargs)
+
+    IO.Autogrow = Autogrow
     IO.NodeOutput = NodeOutput
     IO.Schema = Schema
     IO.Custom = Custom
@@ -101,6 +117,7 @@ def load_sheet_nodes():
 
 sheet_nodes = load_sheet_nodes()
 expression_transfer = importlib.import_module("h3studio_test.character_designer.expression_transfer")
+control_companions = importlib.import_module("h3studio_test.character_designer.control_companions")
 
 
 class CharacterDesignerPlannerTest(unittest.TestCase):
@@ -713,6 +730,105 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
             )
 
 
+    def test_pose_control_batch_builder_concatenates_slots_in_numeric_order(self):
+        def pack(value, height=8, width=6):
+            return {
+                "openpose": torch.full((1, height, width, 3), float(value)),
+                "manifest": {
+                    "schema": "character-designer-control-pack/v1",
+                    "width": width,
+                    "height": height,
+                    "object_count": 1,
+                    "people_count": 1,
+                    "passes": ["openpose"],
+                },
+            }
+
+        result = control_companions.CharacterDesignerPoseControlBatchBuilder.execute(
+            control_packs={
+                "control_pack10": pack(0.3),
+                "control_pack2": pack(0.2),
+                "control_pack0": pack(0.1),
+            },
+            pass_type="openpose",
+        )
+        batch = result[0]
+        self.assertEqual(tuple(batch.shape), (3, 8, 6, 3))
+        self.assertAlmostEqual(float(batch[0].mean()), 0.1, places=5)
+        self.assertAlmostEqual(float(batch[1].mean()), 0.2, places=5)
+        self.assertAlmostEqual(float(batch[2].mean()), 0.3, places=5)
+        report = json.loads(result[1])
+        self.assertEqual([item["slot"] for item in report["order"]], ["control_pack0", "control_pack2", "control_pack10"])
+        self.assertEqual(result[2], 3)
+        self.assertEqual((result[3], result[4]), (6, 8))
+
+    def test_pose_control_batch_builder_rejects_mismatched_dimensions(self):
+        def pack(height, width):
+            return {
+                "openpose": torch.zeros((1, height, width, 3)),
+                "manifest": {"width": width, "height": height, "passes": ["openpose"]},
+            }
+
+        with self.assertRaisesRegex(ValueError, "dimensions"):
+            control_companions.CharacterDesignerPoseControlBatchBuilder.execute(
+                control_packs={"control_pack0": pack(8, 6), "control_pack1": pack(9, 6)},
+                pass_type="openpose",
+            )
+
+    def test_pose_control_mapping_and_resize_helpers(self):
+        self.assertEqual(sheet_nodes._pose_control_index({"pose": "neutral"}, 7, "canonical_pose_order"), 0)
+        self.assertEqual(sheet_nodes._pose_control_index({"pose": "neutral"}, 7, "repeat_first"), 0)
+        self.assertEqual(sheet_nodes._pose_control_index({"pose": "neutral"}, 7, "cell_order"), 7)
+        self.assertIn("aligned control map", sheet_nodes._pose_control_prompt_clause(1, "front"))
+        self.assertIn("<ref_image_1>", sheet_nodes._pose_control_prompt_clause(1, "front"))
+        self.assertIn("never use the control image to add a head or face", sheet_nodes._pose_control_prompt_clause(0, "feet"))
+        combined = sheet_nodes._prompt_with_references("base prompt", 1, "front", 1)
+        self.assertIn("Visual identity reference", combined)
+        self.assertIn("Structural pose control reference", combined)
+        resized = sheet_nodes._resize_pose_control_image(torch.zeros((1, 20, 10, 3)), 32, 32)
+        self.assertEqual(tuple(resized.shape), (1, 32, 32, 3))
+
+    def test_pose_reference_encoder_resolution_and_fit(self):
+        class Tokenizer:
+            pass
+
+        class Krea2Tokenizer:
+            def tokenize_with_weights(self, text, return_word_ids=False, images=[], llama_template=None):
+                return {}
+
+        class Clip:
+            tokenizer = Tokenizer()
+
+        class KreaClip:
+            tokenizer = Krea2Tokenizer()
+
+        self.assertEqual(sheet_nodes._resolve_pose_reference_encoder(Clip(), "auto"), "text_only")
+        self.assertEqual(sheet_nodes._resolve_pose_reference_encoder(KreaClip(), "auto"), "krea2_edit")
+        self.assertEqual(sheet_nodes._resolve_pose_reference_encoder(Clip(), "multimodal"), "multimodal")
+        fitted = sheet_nodes._fit_image_area(torch.zeros((1, 1024, 768, 3)), 384 * 384)
+        self.assertLessEqual(int(fitted.shape[1]) * int(fitted.shape[2]), 384 * 384 + 384)
+        self.assertEqual(tuple(fitted.shape[0:1]) + tuple(fitted.shape[3:4]), (1, 3))
+
+    def test_pose_control_schema_is_pose_planner_only_and_appended(self):
+        pose_schema = sheet_nodes.CharacterDesignerPoseSheetPlanner.define_schema().kwargs
+        expression_schema = sheet_nodes.CharacterDesignerExpressionSheetPlanner.define_schema().kwargs
+
+        def names(schema):
+            return [item[2][0] for item in schema["inputs"] if len(item) > 2 and item[2]]
+
+        pose_names = names(pose_schema)
+        expression_names = names(expression_schema)
+        self.assertIn("pose_control_images", pose_names)
+        self.assertIn("pose_control_net", pose_names)
+        self.assertIn("pose_control_method", pose_names)
+        self.assertIn("pose_control_map_mode", pose_names)
+        self.assertLess(pose_names.index("batch_reference_end_percent"), pose_names.index("pose_control_method"))
+        self.assertLess(pose_names.index("pose_control_method"), pose_names.index("pose_control_map_mode"))
+        self.assertLess(pose_names.index("pose_control_map_mode"), pose_names.index("pose_control_strength"))
+        self.assertNotIn("pose_control_map_mode", expression_names)
+        control_schema = control_companions.CharacterDesignerPoseControlBatchBuilder.define_schema().kwargs
+        self.assertEqual(control_schema["node_id"], "CharacterDesignerPoseControlBatchBuilder")
+
     def test_expression_transfer_widgets_append_after_existing_batch_widgets(self):
         expression_schema = sheet_nodes.CharacterDesignerExpressionSheetPlanner.define_schema().kwargs
         pose_schema = sheet_nodes.CharacterDesignerPoseSheetPlanner.define_schema().kwargs
@@ -732,6 +848,47 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertNotIn("batch_expression_mode", pose_names)
         self.assertNotIn("transfer_crop_factor", pose_names)
         self.assertNotIn("captured_expression_json", pose_names)
+
+    def test_poser_controlled_gui_workflow_is_clean_and_browser_compatible(self):
+        repo = Path(__file__).resolve().parents[1]
+        workflow = json.loads((repo / "workflows" / "CharacterDesigner_PoserControlledBatch_Krea2.json").read_text(encoding="utf-8"))
+        self.assertEqual(set(workflow.get("extra", {})), {"ds"})
+        self.assertEqual(len(workflow["nodes"]), 11)
+        self.assertEqual(workflow["last_node_id"], max(node["id"] for node in workflow["nodes"]))
+        self.assertEqual(workflow["last_link_id"], max(link[0] for link in workflow["links"]))
+        self.assertEqual([link[0] for link in workflow["links"]], sorted(link[0] for link in workflow["links"]))
+        for node in workflow["nodes"]:
+            self.assertNotIn("widgets_values_named", node)
+            self.assertNotIn("ue_properties", node.get("properties") or {})
+            self.assertNotIn("extensions", node)
+            self.assertNotIn("ndSuperSelectorEnabled", node)
+            self.assertNotIn("ndPowerEnabled", node)
+            self.assertTrue(node.get("title"))
+
+        def bounds(node):
+            x, y = node["pos"]
+            width, height = node.get("size") or [0, 0]
+            return x, y, x + width, y + height
+
+        for index, first in enumerate(workflow["nodes"]):
+            ax1, ay1, ax2, ay2 = bounds(first)
+            for second in workflow["nodes"][index + 1:]:
+                bx1, by1, bx2, by2 = bounds(second)
+                overlap = max(0, min(ax2, bx2) - max(ax1, bx1)) * max(0, min(ay2, by2) - max(ay1, by1))
+                self.assertEqual(overlap, 0, f"nodes {first['id']} and {second['id']} overlap")
+
+        nodes = {node["type"]: node for node in workflow["nodes"] if node["type"] not in {"CharacterDesigner3DPoser", "SaveImage"}}
+        self.assertEqual(nodes["UNETLoader"]["widgets_values"][0], "Krea 2\\krea2_turbo_fp8_scaled.safetensors")
+        self.assertEqual(nodes["LoraLoaderModelOnly"]["widgets_values"][0], "Krea 2\\krea2_turbo_openpose_controlnet.safetensors")
+        self.assertEqual(nodes["Krea2OstrisEditModelPatch"]["widgets_values"][0], True)
+        planner = nodes["CharacterDesignerPoseSheetPlanner"]
+        self.assertEqual(planner["widgets_values"][23:27], [1024, 1024, 912001, 10])
+        self.assertEqual(planner["widgets_values"][33], "reference")
+        self.assertEqual(planner["widgets_values"][38], "auto")
+        input_names = {entry.get("name") for node in workflow["nodes"] for entry in node.get("inputs") or []}
+        self.assertIn("control_packs.control_pack0", input_names)
+        self.assertIn("control_packs.control_pack1", input_names)
+        self.assertIn("control_packs.control_pack2", input_names)
 
     def test_opencv_runtime_dependency_is_declared(self):
         repo = Path(__file__).resolve().parents[1]
