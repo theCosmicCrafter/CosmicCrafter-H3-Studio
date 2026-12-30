@@ -775,6 +775,18 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
                 pass_type="openpose",
             )
 
+    def test_pose_control_batch_builder_accepts_color_id_derived_from_label_id_pass(self):
+        pack = {
+            "color_id": torch.full((1, 8, 6, 3), 0.4),
+            "manifest": {"width": 6, "height": 8, "passes": ["label_id", "openpose"]},
+        }
+        result = control_companions.CharacterDesignerPoseControlBatchBuilder.execute(
+            control_packs={"control_pack0": pack},
+            pass_type="color_id",
+        )
+        self.assertEqual(tuple(result[0].shape), (1, 8, 6, 3))
+        self.assertAlmostEqual(float(result[0].mean()), 0.4, places=5)
+
     def test_pose_control_mapping_and_resize_helpers(self):
         self.assertEqual(sheet_nodes._pose_control_index({"pose": "neutral"}, 7, "canonical_pose_order"), 0)
         self.assertEqual(sheet_nodes._pose_control_index({"pose": "neutral"}, 7, "repeat_first"), 0)

@@ -218,7 +218,8 @@ class CharacterDesignerPoseControlBatchBuilder(io.ComfyNode):
                 raise ValueError(f"{slot} is not a Character Designer control_pack; connect the control_pack output from Character Designer | 3D Poser")
             manifest = control_pack.get("manifest") or {}
             passes = manifest.get("passes", [])
-            if isinstance(passes, list) and passes and pass_type not in passes:
+            required_source_passes = {"label_id", "color_id"} if pass_type == "color_id" else {pass_type}
+            if isinstance(passes, list) and passes and not required_source_passes.intersection(str(item) for item in passes):
                 raise ValueError(f"{slot} does not contain the requested {pass_type!r} pass; available passes: {', '.join(str(item) for item in passes)}")
             frame = control_pack.get(pass_type)
             if frame is None or not torch.is_tensor(frame) or len(frame.shape) != 4 or int(frame.shape[0]) != 1:
