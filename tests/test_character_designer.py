@@ -791,6 +791,11 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertEqual(sheet_nodes._pose_control_index({"pose": "neutral"}, 7, "canonical_pose_order"), 0)
         self.assertEqual(sheet_nodes._pose_control_index({"pose": "neutral"}, 7, "repeat_first"), 0)
         self.assertEqual(sheet_nodes._pose_control_index({"pose": "neutral"}, 7, "cell_order"), 7)
+        sheet_nodes._validate_cell_order_pose_control_count(2, 2)
+        with self.assertRaisesRegex(ValueError, "exactly one control image per cell"):
+            sheet_nodes._validate_cell_order_pose_control_count(3, 2)
+        with self.assertRaisesRegex(ValueError, "exactly one control image per cell"):
+            sheet_nodes._validate_cell_order_pose_control_count(1, 2)
         self.assertIn("aligned control map", sheet_nodes._pose_control_prompt_clause(1, "front"))
         self.assertIn("<ref_image_1>", sheet_nodes._pose_control_prompt_clause(1, "front"))
         self.assertIn("never use the control image to add a head or face", sheet_nodes._pose_control_prompt_clause(0, "feet"))

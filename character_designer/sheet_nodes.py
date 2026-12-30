@@ -630,6 +630,11 @@ def _pose_control_batch_count(images: Any) -> int:
     return int(images.shape[0])
 
 
+def _validate_cell_order_pose_control_count(control_count: int, cell_count: int) -> None:
+    if int(control_count) != int(cell_count):
+        raise ValueError(f"cell_order pose control received {int(control_count)} image(s) for {int(cell_count)} planned cell(s); connect exactly one control image per cell or use repeat_first/canonical_pose_order")
+
+
 def _pose_control_index(cell: dict[str, Any], cell_index: int, mode: str) -> int:
     if mode == "repeat_first":
         return 0
@@ -791,8 +796,8 @@ def _render_cells_internally(model: Any, clip: Any, vae: Any, cells: list[dict[s
             raise ValueError(f"pose_control_method={active_pose_control_method} requires pose_control_net to be connected")
         if pose_control_count < 1:
             raise ValueError("pose control requires pose_control_images to be connected")
-        if active_pose_control_mode == "cell_order" and pose_control_count < len(cells):
-            raise ValueError(f"cell_order pose control received {pose_control_count} image(s) for {len(cells)} planned cell(s); connect one control image per cell or use repeat_first")
+        if active_pose_control_mode == "cell_order":
+            _validate_cell_order_pose_control_count(pose_control_count, len(cells))
         if active_pose_control_mode == "canonical_pose_order":
             required_indices = [_pose_control_index(cell, index, active_pose_control_mode) for index, cell in enumerate(cells)]
             if required_indices and max(required_indices) >= pose_control_count:
