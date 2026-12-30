@@ -9,7 +9,6 @@ when all three are present they can batch-render the selected cells internally.
 
 from __future__ import annotations
 
-import inspect
 import json
 import math
 import os
@@ -492,15 +491,6 @@ def _fit_image_area(image: torch.Tensor, max_pixels: int, snap: int = 1) -> torc
     return samples.movedim(1, -1).clamp(0, 1).contiguous()
 
 
-def _clip_supports_image_tokens(clip: Any) -> bool:
-    try:
-        tokenize = clip.tokenizer.tokenize_with_weights
-        parameters = inspect.signature(tokenize).parameters
-        return "images" in parameters
-    except Exception:
-        return False
-
-
 def _resolve_pose_reference_encoder(clip: Any, requested: str) -> str:
     requested = str(requested or "auto").strip().lower()
     if requested != "auto":
@@ -795,7 +785,7 @@ def _render_cells_internally(model: Any, clip: Any, vae: Any, cells: list[dict[s
         raise ValueError(f"Unknown pose_reference_encoder {requested_pose_reference_encoder!r}; choose one of: {', '.join(sorted(valid_pose_reference_encoders))}")
     active_pose_reference_encoder = _resolve_pose_reference_encoder(clip, requested_pose_reference_encoder)
     pose_control_indices: list[int] = []
-    pose_control_reference_latent_cache: dict[int, Any] = {}
+    pose_control_reference_latent_cache: dict[tuple[int, int, int], Any] = {}
     if active_pose_control_method != "off":
         if active_pose_control_method in {"controlnet", "both"} and pose_control_net is None:
             raise ValueError(f"pose_control_method={active_pose_control_method} requires pose_control_net to be connected")
@@ -838,9 +828,10 @@ def _render_cells_internally(model: Any, clip: Any, vae: Any, cells: list[dict[s
                 raise ValueError(f"pose control image index {control_index} is outside the connected {pose_control_count}-image batch for cell {index + 1}")
             aligned_control_image = _resize_pose_control_image(pose_control_images[control_index:control_index + 1, :, :, :3], render_width, render_height)
             if active_pose_control_method in {"reference", "both"}:
-                if control_index not in pose_control_reference_latent_cache:
-                    pose_control_reference_latent_cache[control_index] = vae.encode(aligned_control_image)
-                active_references.append(pose_control_reference_latent_cache[control_index])
+                cache_key = (control_index, render_width, render_height)
+                if cache_key not in pose_control_reference_latent_cache:
+                    pose_control_reference_latent_cache[cache_key] = vae.encode(aligned_control_image)
+                active_references.append(pose_control_reference_latent_cache[cache_key])
                 active_reference_frames.append(aligned_control_image)
                 structural_reference_active = True
             if active_pose_control_method in {"controlnet", "both"}:
@@ -849,7 +840,7 @@ def _render_cells_internally(model: Any, clip: Any, vae: Any, cells: list[dict[s
         pose_reference_index = len(active_references) - 1 if structural_reference_active else None
         render_prompt = _prompt_with_references(prompt, identity_reference_count, cell.get("view"), pose_reference_index)
         vl_reference_frames = active_reference_frames if len(active_reference_frames) == len(active_references) else []
-        if vl_reference_frames:
+        if vl_reference_frames and active_pose_reference_encoder != "text_only":
             negative = _encode_clip_text(clip, cell_negative_prompt, vl_reference_frames, active_pose_reference_encoder)
         reference_method = "index_timestep_zero" if active_pose_reference_encoder == "krea2_edit" else None
         positive = _with_reference_latents(

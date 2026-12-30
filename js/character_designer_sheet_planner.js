@@ -546,6 +546,10 @@ function makeDetailPanel(node, type, layout, cells) {
     controls.append(control("Sheet store name", textInput(node, "sheet_name", false, "pose_sheet"), true));
     body.append(controls, el("div", "cdsp-hint", "These fields write the canonical widgets directly; saved workflows and graph execution use the same values."));
   } else {
+    const finiteNumber = (value, fallback) => {
+      const num = Number(value);
+      return Number.isFinite(num) ? num : fallback;
+    };
     controls.append(control("Reference style", makeSelect([["plain_roles", "Plain roles"], ["h3_tags", "H3 picture tags"], ["none", "None"]], widgetValue(node, "reference_style", "plain_roles"), value => setWidget(node, "reference_style", value)), true));
     controls.append(control("Prompt style", makeSelect([["model_agnostic", "Model agnostic"], ["h3_structured", "H3 structured"]], widgetValue(node, "prompt_style", "model_agnostic"), value => setWidget(node, "prompt_style", value)), true));
     controls.append(checkboxControl("Embed negative in positive", widgetValue(node, "embed_negative_in_prompt", false) === true, value => setWidget(node, "embed_negative_in_prompt", value)), true);
@@ -558,13 +562,13 @@ function makeDetailPanel(node, type, layout, cells) {
     controls.append(control("Scheduler", makeSelect(widgetOptions(node, "batch_scheduler", [["simple", "simple"]]), widgetValue(node, "batch_scheduler", "simple"), value => setWidget(node, "batch_scheduler", value))));
     controls.append(control("Seed behavior", makeSelect([["fixed", "Fixed noise · identity continuity"], ["per_cell", "Per-cell noise · more variation"]], widgetValue(node, "batch_seed_mode", "fixed"), value => setWidget(node, "batch_seed_mode", value)), true));
     controls.append(control("Identity references", makeSelect([["off", "Off"], ["user", "Connected reference images"], ["first_cell", "Reuse first generated cell"], ["user_and_first_cell", "Connected images + first cell"]], widgetValue(node, "batch_reference_mode", "off"), value => setWidget(node, "batch_reference_mode", value)), true));
-    controls.append(control("Reference release", numberInput(Number(widgetValue(node, "batch_reference_end_percent", 1)) || 1, 0.05, 1, 0.05, value => setWidget(node, "batch_reference_end_percent", value)), true));
+    controls.append(control("Reference release", numberInput(finiteNumber(widgetValue(node, "batch_reference_end_percent", 1), 1), 0.05, 1, 0.05, value => setWidget(node, "batch_reference_end_percent", value)), true));
     if (type !== "expression") {
       controls.append(control("Pose control method", makeSelect([["auto", "Auto · ControlNet if connected, otherwise reference"], ["controlnet", "ControlNet only"], ["reference", "Visual reference only"], ["both", "ControlNet + visual reference"], ["off", "Off"]], widgetValue(node, "pose_control_method", "auto"), value => setWidget(node, "pose_control_method", value)), true));
       controls.append(control("Pose control mapping", makeSelect([["auto", "Auto · connected controls in cell order"], ["cell_order", "Cell order"], ["repeat_first", "Repeat first control"], ["canonical_pose_order", "Canonical 13-pose order"], ["off", "Off"]], widgetValue(node, "pose_control_map_mode", "auto"), value => setWidget(node, "pose_control_map_mode", value)), true));
-      controls.append(control("Pose control strength", numberInput(Number(widgetValue(node, "pose_control_strength", 1)) || 1, 0, 2, 0.05, value => setWidget(node, "pose_control_strength", value))));
-      controls.append(control("Control start", numberInput(Number(widgetValue(node, "pose_control_start_percent", 0)) || 0, 0, 1, 0.05, value => setWidget(node, "pose_control_start_percent", value))));
-      controls.append(control("Control end", numberInput(Number(widgetValue(node, "pose_control_end_percent", 1)) || 1, 0, 1, 0.05, value => setWidget(node, "pose_control_end_percent", value))));
+      controls.append(control("Pose control strength", numberInput(finiteNumber(widgetValue(node, "pose_control_strength", 1), 1), 0, 2, 0.05, value => setWidget(node, "pose_control_strength", value))));
+      controls.append(control("Control start", numberInput(finiteNumber(widgetValue(node, "pose_control_start_percent", 0), 0), 0, 1, 0.05, value => setWidget(node, "pose_control_start_percent", value))));
+      controls.append(control("Control end", numberInput(finiteNumber(widgetValue(node, "pose_control_end_percent", 1), 1), 0, 1, 0.05, value => setWidget(node, "pose_control_end_percent", value))));
       controls.append(control("Pose reference encoder", makeSelect([["auto", "Auto · exact adapter format when detected"], ["text_only", "Text-only references"], ["multimodal", "Generic multimodal references"], ["krea2_edit", "Krea2 edit reference format"]], widgetValue(node, "pose_reference_encoder", "auto"), value => setWidget(node, "pose_reference_encoder", value)), true));
     }
     if (type === "expression") {

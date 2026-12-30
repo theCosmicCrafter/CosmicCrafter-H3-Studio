@@ -890,6 +890,19 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertIn("control_packs.control_pack1", input_names)
         self.assertIn("control_packs.control_pack2", input_names)
 
+    def test_pose_control_ui_preserves_zero_and_latent_cache_keys_by_dimensions(self):
+        repo = Path(__file__).resolve().parents[1]
+        planner_js = (repo / "js" / "character_designer_sheet_planner.js").read_text(encoding="utf-8")
+        self.assertNotIn('Number(widgetValue(node, "pose_control_strength", 1)) || 1', planner_js)
+        self.assertNotIn('Number(widgetValue(node, "pose_control_end_percent", 1)) || 1', planner_js)
+        self.assertIn('finiteNumber(widgetValue(node, "pose_control_strength", 1), 1)', planner_js)
+        self.assertIn('finiteNumber(widgetValue(node, "pose_control_end_percent", 1), 1)', planner_js)
+
+        sheet_src = (repo / "character_designer" / "sheet_nodes.py").read_text(encoding="utf-8")
+        self.assertIn("cache_key = (control_index, render_width, render_height)", sheet_src)
+        self.assertIn('if vl_reference_frames and active_pose_reference_encoder != "text_only":', sheet_src)
+        self.assertNotIn("def _clip_supports_image_tokens", sheet_src)
+
     def test_opencv_runtime_dependency_is_declared(self):
         repo = Path(__file__).resolve().parents[1]
         dependency = "opencv-python-headless>=4.8,<6"
