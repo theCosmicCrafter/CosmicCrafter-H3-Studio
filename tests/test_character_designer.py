@@ -516,6 +516,29 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertAlmostEqual(conditioned[1][1]["start_percent"], 0.35 + 1e-5)
         self.assertEqual(conditioned[1][1]["end_percent"], 1.0)
 
+    def test_reference_release_switches_vision_conditioning_to_text_only_after_cutoff(self):
+        vision_tensor = torch.zeros(1, 1)
+        text_tensor = torch.ones(1, 1)
+        vision_cond = [[vision_tensor, {"pooled_output": "vision"}]]
+        text_cond = [[text_tensor, {"pooled_output": "text"}]]
+        refs = [torch.ones(1, 4, 2, 2)]
+        conditioned = sheet_nodes._with_reference_latents(
+            vision_cond,
+            refs,
+            0.35,
+            "index_timestep_zero",
+            post_release_conditioning=text_cond,
+        )
+        self.assertEqual(len(conditioned), 2)
+        self.assertIs(conditioned[0][0], vision_tensor)
+        self.assertIn("reference_latents", conditioned[0][1])
+        self.assertEqual(conditioned[0][1]["end_percent"], 0.35)
+        self.assertIs(conditioned[1][0], text_tensor)
+        self.assertEqual(conditioned[1][1]["pooled_output"], "text")
+        self.assertNotIn("reference_latents", conditioned[1][1])
+        self.assertNotIn("reference_latents_method", conditioned[1][1])
+        self.assertAlmostEqual(conditioned[1][1]["start_percent"], 0.35 + 1e-5)
+
     def test_reference_image_encoding_uses_each_batch_item_in_order(self):
         class FakeVae:
             def encode(self, image):
@@ -917,7 +940,7 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
 
         sheet_src = (repo / "character_designer" / "sheet_nodes.py").read_text(encoding="utf-8")
         self.assertIn("cache_key = (control_index, render_width, render_height)", sheet_src)
-        self.assertIn('if vl_reference_frames and active_pose_reference_encoder != "text_only":', sheet_src)
+        self.assertIn('vision_reference_conditioning_active = bool(vl_reference_frames) and active_pose_reference_encoder != "text_only"', sheet_src)
         self.assertNotIn("def _clip_supports_image_tokens", sheet_src)
 
     def test_opencv_runtime_dependency_is_declared(self):

@@ -571,7 +571,27 @@ def _conditioning_set_values_with_timestep_range(conditioning: Any, values: dict
     return out
 
 
-def _with_reference_latents(conditioning: Any, reference_latents: list[Any], end_percent: float = 1.0, reference_method: str | None = None) -> Any:
+def _conditioning_clip_to_timestep_range(conditioning: Any, values: dict[str, Any], start_percent: float, end_percent: float, strip_values: tuple[str, ...] = ()) -> Any:
+    """Clip conditioning entries to one timestep range without emitting complementary ranges."""
+    out: list[Any] = []
+    for entry in conditioning:
+        cond_start = float(entry[1].get("start_percent", 0.0))
+        cond_end = float(entry[1].get("end_percent", 1.0))
+        intersect_start = max(float(start_percent), cond_start)
+        intersect_end = min(float(end_percent), cond_end)
+        if intersect_start >= intersect_end:
+            continue
+        data = entry[1].copy()
+        for key in strip_values:
+            data.pop(key, None)
+        data.update(values)
+        data["start_percent"] = intersect_start
+        data["end_percent"] = intersect_end
+        out.append([entry[0], data])
+    return out
+
+
+def _with_reference_latents(conditioning: Any, reference_latents: list[Any], end_percent: float = 1.0, reference_method: str | None = None, post_release_conditioning: Any = None) -> Any:
     if not reference_latents:
         return conditioning
     values = {"reference_latents": list(reference_latents)}
@@ -580,7 +600,18 @@ def _with_reference_latents(conditioning: Any, reference_latents: list[Any], end
     end = max(0.0, min(1.0, float(end_percent)))
     if end >= 1.0:
         return _conditioning_set_values(conditioning, values)
-    return _conditioning_set_values_with_timestep_range(conditioning, values, 0.0, end)
+    if post_release_conditioning is None:
+        return _conditioning_set_values_with_timestep_range(conditioning, values, 0.0, end)
+    eps = 1e-5
+    early = _conditioning_clip_to_timestep_range(conditioning, values, 0.0, end)
+    late = _conditioning_clip_to_timestep_range(
+        post_release_conditioning,
+        {},
+        end + eps,
+        1.0,
+        strip_values=("reference_latents", "reference_latents_method"),
+    )
+    return early + late
 
 
 def _encode_reference_images(vae: Any, images: Any) -> list[Any]:
@@ -845,16 +876,34 @@ def _render_cells_internally(model: Any, clip: Any, vae: Any, cells: list[dict[s
         pose_reference_index = len(active_references) - 1 if structural_reference_active else None
         render_prompt = _prompt_with_references(prompt, identity_reference_count, cell.get("view"), pose_reference_index)
         vl_reference_frames = active_reference_frames if len(active_reference_frames) == len(active_references) else []
-        if vl_reference_frames and active_pose_reference_encoder != "text_only":
-            negative = _encode_clip_text(clip, cell_negative_prompt, vl_reference_frames, active_pose_reference_encoder)
+        vision_reference_conditioning_active = bool(vl_reference_frames) and active_pose_reference_encoder != "text_only"
+        negative_text = negative
+        negative_reference = negative_text
+        if vision_reference_conditioning_active:
+            negative_reference = _encode_clip_text(clip, cell_negative_prompt, vl_reference_frames, active_pose_reference_encoder)
         reference_method = "index_timestep_zero" if active_pose_reference_encoder == "krea2_edit" else None
+        positive_reference = _encode_clip_text(
+            clip,
+            render_prompt,
+            vl_reference_frames if vision_reference_conditioning_active else None,
+            active_pose_reference_encoder,
+        )
+        release_reference_conditioning = bool(active_references) and float(reference_end_percent) < 1.0
+        positive_text = _encode_clip_text(clip, prompt) if release_reference_conditioning else positive_reference
         positive = _with_reference_latents(
-            _encode_clip_text(clip, render_prompt, vl_reference_frames, active_pose_reference_encoder),
+            positive_reference,
             active_references,
             reference_end_percent,
             reference_method,
+            positive_text if release_reference_conditioning else None,
         )
-        negative = _with_reference_latents(negative, active_references, reference_end_percent, reference_method)
+        negative = _with_reference_latents(
+            negative_reference,
+            active_references,
+            reference_end_percent,
+            reference_method,
+            negative_text if release_reference_conditioning else None,
+        )
         if control_image is not None:
             positive, negative = _apply_pose_controlnet(
                 positive,
