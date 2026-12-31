@@ -3045,7 +3045,8 @@
         // displacement maps toward the mannequin's anatomical left; from behind
         // the projection is mirrored.
         var facing = String(estimate.facing || "front");
-        var lateralSign = facing === "back" ? -1 : 1;
+        var shouldersProjectReversed = !!(ls && rs && ls[0] < rs[0]);
+        var lateralSign = shouldersProjectReversed || facing === "back" ? -1 : 1;
         var toWorldTarget = function (pt, fallbackZ) {
             var dx = (pt[0] - hMidX) * pxToWorld;
             var dy = (hMidY - pt[1]) * pxToWorld;

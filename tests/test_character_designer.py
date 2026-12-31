@@ -1565,7 +1565,8 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
 
         for pose_name in ("A-Pose", "T-Pose", "Contrapposto", "Arms Crossed", "Hand Through Hair", "Lying"):
             self.assertIn(f'"{pose_name}"', rig_src)
-        self.assertIn("lateralSign = facing === \"back\" ? -1 : 1", rig_src)
+        self.assertIn("shouldersProjectReversed = !!(ls && rs && ls[0] < rs[0])", rig_src)
+        self.assertIn("lateralSign = shouldersProjectReversed || facing === \"back\" ? -1 : 1", rig_src)
         self.assertIn("ctx.left, dx * lateralSign", rig_src)
         self.assertIn("poses_sheet_13", app_src)
         self.assertIn("hand-through-hair", app_src)
