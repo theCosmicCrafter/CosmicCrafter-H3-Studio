@@ -1601,6 +1601,53 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertEqual(set(normalized["frames"][1]["passes"]), {"openpose"})
         self.assertEqual(normalized["complete_passes"], ["openpose"])
 
+    def test_sheet_pack_color_ids_use_stable_union_palette(self):
+        import base64
+        import io
+        from PIL import Image
+        poser_mod = importlib.import_module("h3studio_test.character_designer.poser_node")
+        Poser = poser_mod.CharacterDesigner3DPoser
+        def label_png(label):
+            buf = io.BytesIO()
+            Image.new("RGB", (8, 8), (label, 0, 0)).save(buf, format="PNG")
+            return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+        decoded = Poser.decode_sheet_pack({"schema": "character-designer-sheet-pack/v1", "frames": [
+            {"id": "one", "passes": {"label_id": label_png(1)}},
+            {"id": "two", "passes": {"label_id": label_png(2)}},
+        ]}, False, 8, 8)
+        first = decoded["passes"]["color_id"][0, 0, 0].tolist()
+        second = decoded["passes"]["color_id"][1, 0, 0].tolist()
+        self.assertEqual([round(v * 255) for v in first], list(Poser.fallback_palette(0)))
+        self.assertEqual([round(v * 255) for v in second], list(Poser.fallback_palette(1)))
+
+    def test_node_sheet_pack_mode_does_not_use_fallback_pack_availability(self):
+        import base64
+        import io
+        from PIL import Image
+        poser_mod = importlib.import_module("h3studio_test.character_designer.poser_node")
+        Poser = poser_mod.CharacterDesigner3DPoser
+        buf = io.BytesIO()
+        Image.new("RGB", (8, 8), (20, 40, 60)).save(buf, format="PNG")
+        b64 = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+        node_id = "test-node-pack-availability-separation"
+        pack = {"schema": "character-designer-sheet-pack/v1", "frames": [{"id": "front", "passes": {"openpose": b64}}]}
+        try:
+            Poser.store_sheet_pack("", pack, revision=1)
+            Poser.store_node_state(node_id, b64, "", {}, None, "sheet_pack", revision=2)
+            with Poser._state_lock:
+                self.assertEqual(Poser.control_modes[node_id], "single_pose")
+        finally:
+            with Poser._state_lock:
+                Poser.latest_sheet_pack = {}
+                Poser.latest_control_mode = "single_pose"
+                Poser.poses.pop(node_id, None)
+                Poser.scene_metadata.pop(node_id, None)
+                Poser.control_bundles.pop(node_id, None)
+                Poser.sheet_packs.pop(node_id, None)
+                Poser.control_modes.pop(node_id, None)
+                Poser.state_revisions.pop("", None)
+                Poser.state_revisions.pop(node_id, None)
+
     def test_sheet_pack_decode_skips_incomplete_passes(self):
         import base64
         import io
