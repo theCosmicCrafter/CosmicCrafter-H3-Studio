@@ -393,7 +393,7 @@ function readSelection(node, config) {
   return normalizeSelectionKeys(splitKeys(widgetValue(node, config.customWidget, "")), config.items, Boolean(config.allowExtra), true);
 }
 function writeSelection(node, config, keys) {
-  const normalized = normalizeSelectionKeys(keys, config.items, Boolean(config.allowExtra));
+  const normalized = normalizeSelectionKeys(keys, config.items, Boolean(config.allowExtra), true);
   const preset = findPreset(normalized, config.presets);
   if (preset !== "custom") setWidget(node, config.setWidget, preset);
   else {

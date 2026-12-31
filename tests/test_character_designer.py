@@ -2026,6 +2026,7 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertIn("projectionYawRad", rig_src)
         self.assertIn("VIEW_VARIANT_AXIS", planner_js)
         self.assertIn("preserveOrder", planner_js)
+        self.assertIn("normalizeSelectionKeys(keys, config.items, Boolean(config.allowExtra), true)", planner_js)
         self.assertIn("activeControlMode = \"single_pose\"", app_src)
         self.assertIn("from_control", planner_js)
         self.assertIn("splitControlLabels", planner_js)
