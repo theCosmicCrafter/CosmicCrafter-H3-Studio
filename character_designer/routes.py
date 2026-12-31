@@ -19,7 +19,31 @@ from .poser_node import CharacterDesigner3DPoser
 
 base_dir = os.path.dirname(os.path.realpath(__file__))
 _REGISTERED = False
+_RETRY_SCHEDULED = False
 _MAX_GLB_BYTES = 256 * 1024 * 1024
+
+
+def _schedule_registration_retry():
+    global _RETRY_SCHEDULED
+    if _RETRY_SCHEDULED:
+        return
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        try:
+            loop = asyncio.get_event_loop()
+        except RuntimeError:
+            return
+    if loop.is_closed():
+        return
+    _RETRY_SCHEDULED = True
+
+    def attempt_register():
+        global _RETRY_SCHEDULED
+        _RETRY_SCHEDULED = False
+        register()
+
+    loop.call_later(0.5, attempt_register)
 
 
 def register() -> bool:
@@ -36,6 +60,7 @@ def register() -> bool:
 
     instance = getattr(server.PromptServer, "instance", None)
     if instance is None:
+        _schedule_registration_retry()
         return False
 
     app = instance.app
