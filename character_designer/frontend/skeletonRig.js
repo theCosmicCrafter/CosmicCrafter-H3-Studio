@@ -3040,20 +3040,29 @@
         var pxToWorld = (0.52 * ctx.scale) / torsoPx;
         var hipWorld = boneWorldPosition(findSkeletonBone("hips")) || poseTargetPoint(ctx, [0, 0.9, 0]);
 
-        // COCO keypoint names are anatomical. Image-x is a projection of the
-        // body's lateral axis in front/rear views, but mostly of the forward
-        // axis in profile. Split it by the estimated yaw instead of using the
-        // nearly overlapping shoulder x order, which is noise in side photos.
-        var projectionYawRad = THREE.MathUtils.degToRad(Math.max(-180, Math.min(180, Number(estimate.yaw_deg) || 0)));
+        // COCO keypoint names are anatomical. Image-x and camera depth project
+        // differently onto body axes as the person turns. Split both by estimated
+        // yaw; widely separated reversed shoulders indicate a rear three-quarter
+        // view, while nearly overlapping shoulders in profiles are left as noise.
+        var projectionYawDeg = Math.max(-180, Math.min(180, Number(estimate.yaw_deg) || 0));
+        var shoulderSpanRatio = ls && rs ? (ls[0] - rs[0]) / torsoPx : 0;
+        if (Math.abs(shoulderSpanRatio) >= 0.2 && shoulderSpanRatio < 0 && Math.abs(projectionYawDeg) < 90) {
+            var rearSign = projectionYawDeg < 0 ? -1 : 1;
+            projectionYawDeg = rearSign * (180 - Math.abs(projectionYawDeg));
+        }
+        var projectionYawRad = THREE.MathUtils.degToRad(projectionYawDeg);
         var lateralWeight = Math.cos(projectionYawRad);
         var forwardWeight = Math.sin(projectionYawRad);
+        var depthLateralWeight = -Math.sin(projectionYawRad);
+        var depthForwardWeight = Math.cos(projectionYawRad);
         var toWorldTarget = function (pt, fallbackZ) {
             var dx = (pt[0] - hMidX) * pxToWorld;
             var dy = (hMidY - pt[1]) * pxToWorld;
+            var zWorld = (fallbackZ || 0) * ctx.scale;
             return hipWorld.clone()
-                .addScaledVector(ctx.left, dx * lateralWeight)
+                .addScaledVector(ctx.left, dx * lateralWeight + zWorld * depthLateralWeight)
                 .addScaledVector(ctx.up, dy)
-                .addScaledVector(ctx.forward, dx * forwardWeight + (fallbackZ || 0) * ctx.scale);
+                .addScaledVector(ctx.forward, dx * forwardWeight + zWorld * depthForwardWeight);
         };
 
         var hipsBone = findSkeletonBone("hips");
