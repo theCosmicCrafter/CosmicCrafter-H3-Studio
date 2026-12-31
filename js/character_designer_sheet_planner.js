@@ -401,6 +401,9 @@ function writeSelection(node, config, keys) {
     setWidget(node, config.customWidget, normalized.join(","));
   }
 }
+function deferPlannerRender(node) {
+  setTimeout(() => node._cdspRender?.(), 0);
+}
 function selectionCount(node, type) {
   if (type === "expression") return readSelection(node, selectionConfig(type)).length;
   const mode = widgetValue(node, "sheet_mode", "pose_sheet");
@@ -523,7 +526,7 @@ function makeCardSection(node, type, kind, title, compact) {
     labelInput.spellcheck = false;
     labelInput.addEventListener("change", () => {
       setWidget(node, "custom_poses", labelInput.value);
-      node._cdspRender?.();
+      deferPlannerRender(node);
     });
     section.append(labelInput, el("div", "cdsp-hint", "Labels are preserved in order and matched to the connected control frames. Leave blank to resolve the control batch count when the backend executes."));
     return section;
@@ -569,7 +572,7 @@ function makeCardSection(node, type, kind, title, compact) {
       const current = readSelection(node, config).filter(k => canonicalSet.has(k));
       const typed = splitKeys(extraInput.value);
       writeSelection(node, config, [...current, ...typed]);
-      node._cdspRender?.();
+      deferPlannerRender(node);
     });
     extraBar.append(capBtn, extraInput);
     section.append(extraBar);
