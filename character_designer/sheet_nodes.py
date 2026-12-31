@@ -987,14 +987,17 @@ def _diffusion_component_digest(component: Any) -> str | None:
     if component is None:
         return None
     try:
-        if getattr(component, "current_hooks", None) is not None or getattr(component, "forced_hooks", None) is not None:
+        patch_owner = getattr(component, "patcher", None)
+        if patch_owner is None:
+            patch_owner = component
+        if getattr(patch_owner, "current_hooks", None) is not None or getattr(patch_owner, "forced_hooks", None) is not None:
             return None
-        additional_models = getattr(component, "additional_models", None)
+        additional_models = getattr(patch_owner, "additional_models", None)
         if additional_models:
             return None
 
         digest = hashlib.sha256()
-        model_options = getattr(component, "model_options", None)
+        model_options = getattr(patch_owner, "model_options", None)
         if model_options:
             digest.update(b"model_options")
             if not isinstance(model_options, dict) or not _digest_patch_value(model_options, digest):
@@ -1028,7 +1031,7 @@ def _diffusion_component_digest(component: Any) -> str | None:
                         return None
                     digest.update(sample)
         for patch_attr in ("patches", "object_patches", "weight_wrapper_patches"):
-            patches = getattr(component, patch_attr, None)
+            patches = getattr(patch_owner, patch_attr, None)
             if patches:
                 digest.update(patch_attr.encode("ascii"))
                 if not _digest_patch_value(patches, digest):
@@ -1932,10 +1935,13 @@ class CharacterDesignerPoseSheetPlanner(io.ComfyNode):
                     return {
                         "pose_prompt_override": "Keep the exact pose and limb positions shown in the connected 3D pose control reference for this camera angle.",
                     }
-                custom_label = custom_control_labels[index] if index < len(custom_control_labels) else f"Control Pose {index + 1}"
+                label_index = index
+                if str(sheet_mode or "").strip().lower() == "pose_view_matrix" and pose_keys:
+                    label_index = index % len(pose_keys)
+                custom_label = custom_control_labels[label_index] if label_index < len(custom_control_labels) else f"Control Pose {label_index + 1}"
                 if not pose_control_active:
-                    replacement_pose = f"{custom_label}." if index < len(custom_control_labels) else "Hold the body pose selected for this sheet cell."
-                elif index < len(custom_control_labels):
+                    replacement_pose = f"{custom_label}." if label_index < len(custom_control_labels) else "Hold the body pose selected for this sheet cell."
+                elif label_index < len(custom_control_labels):
                     replacement_pose = f"{custom_label} as described by the connected 3D pose control reference."
                 else:
                     replacement_pose = "Match the exact body pose, limb placement, and framing shown in the connected 3D pose control reference."

@@ -1200,6 +1200,16 @@ let autoSyncTimer = null;
 let autoSyncInFlight = false;
 let autoSyncQueued = false;
 
+function scheduleAutoSync(delay = 800) {
+    clearTimeout(autoSyncTimer);
+    autoSyncTimer = null;
+    if (!autoSyncEnabled) return;
+    autoSyncTimer = setTimeout(() => {
+        autoSyncTimer = null;
+        autoSyncScene();
+    }, delay);
+}
+
 async function autoSyncScene() {
     if (autoSyncInFlight) {
         autoSyncQueued = true;
@@ -1214,10 +1224,7 @@ async function autoSyncScene() {
         autoSyncInFlight = false;
         if (autoSyncQueued) {
             autoSyncQueued = false;
-            if (autoSyncEnabled) {
-                clearTimeout(autoSyncTimer);
-                autoSyncTimer = setTimeout(autoSyncScene, 0);
-            }
+            scheduleAutoSync(0);
         }
     }
 }
@@ -1228,9 +1235,7 @@ function markSceneDirty() {
         sceneEditRevision += 1;
         poseEstimateGeneration += 1;
     }
-    if (!autoSyncEnabled) return;
-    clearTimeout(autoSyncTimer);
-    autoSyncTimer = setTimeout(autoSyncScene, 800);
+    scheduleAutoSync(800);
 }
 
 window.CharacterDesignerSceneChanged = markSceneDirty;
@@ -1240,7 +1245,11 @@ if (autoSyncToggle) {
     autoSyncEnabled = autoSyncToggle.checked;
     autoSyncToggle.addEventListener("change", () => {
         autoSyncEnabled = autoSyncToggle.checked;
-        if (autoSyncEnabled) markSceneDirty();
+        if (autoSyncEnabled) scheduleAutoSync(0);
+        else {
+            clearTimeout(autoSyncTimer);
+            autoSyncTimer = null;
+        }
     });
 }
 
@@ -1490,6 +1499,8 @@ async function captureTurntableSheetPack(presetKey) {
     };
     const frames = [];
     let packObjects = [];
+    let restorePendingAutoSync = false;
+    let frameCaptureError = null;
 
     controlModeTrackingSuspended = true;
     try {
@@ -1580,6 +1591,9 @@ async function captureTurntableSheetPack(presetKey) {
                 }
             }
         }
+    } catch (err) {
+        frameCaptureError = err;
+        throw err;
     } finally {
         if (poseSteps) {
             if (savedPose) {
@@ -1595,67 +1609,77 @@ async function captureTurntableSheetPack(presetKey) {
         controls.update();
         renderForExport();
         controlModeTrackingSuspended = false;
+        restorePendingAutoSync = autoSyncTimer !== null || autoSyncQueued;
         clearTimeout(autoSyncTimer);
+        autoSyncTimer = null;
         for (let i = 0; i < 40 && autoSyncInFlight; i += 1) {
             await new Promise(resolve => setTimeout(resolve, 50));
         }
+        if (frameCaptureError && restorePendingAutoSync) scheduleAutoSync(0);
     }
 
-    if (autoSyncInFlight) {
-        throw new Error("A scene synchronization is still in flight; wait a moment and capture the Sheet Pack again");
-    }
-    if (sceneEditRevision !== captureBaseRevision) {
-        activeControlMode = "single_pose";
-        showStatus("Scene changed during Sheet Pack capture; using the current single pose instead.");
-        return;
-    }
-    sceneEditRevision += 1;
-    let captureRevision = sceneEditRevision;
-    if (!frames.length) {
-        showStatus("No frames captured for Sheet Pack.", "error");
-        return;
-    }
-    const node_id = await ensureNodeId();
-    const postSheetPack = async revision => {
-        const uploadRes = await fetch("/CharacterDesigner/SheetPack", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-                node_id,
-                state_revision: revision,
-                sheet_pack: {
-                    schema: "character-designer-sheet-pack/v1",
-                    preset: presetKey,
-                    width: targetWidth,
-                    height: targetHeight,
-                    objects: packObjects,
-                    frames,
-                },
-            }),
-        });
-        return { res: uploadRes, out: await uploadRes.json().catch(() => ({})) };
-    };
-    let upload = await postSheetPack(captureRevision);
-    if (upload.out.status === "stale" && sceneEditRevision === captureRevision) {
-        const serverRevision = Number(upload.out.state_revision);
-        if (Number.isFinite(serverRevision) && serverRevision >= 0) {
-            sceneEditRevision = Math.max(sceneEditRevision, Math.floor(serverRevision) + 1);
-            captureRevision = sceneEditRevision;
-            upload = await postSheetPack(captureRevision);
+    let captureSucceeded = false;
+    try {
+        if (autoSyncInFlight) {
+            throw new Error("A scene synchronization is still in flight; wait a moment and capture the Sheet Pack again");
         }
+        if (sceneEditRevision !== captureBaseRevision) {
+            activeControlMode = "single_pose";
+            showStatus("Scene changed during Sheet Pack capture; using the current single pose instead.");
+            return;
+        }
+        sceneEditRevision += 1;
+        let captureRevision = sceneEditRevision;
+        if (!frames.length) {
+            showStatus("No frames captured for Sheet Pack.", "error");
+            return;
+        }
+        const node_id = await ensureNodeId();
+        const postSheetPack = async revision => {
+            const uploadRes = await fetch("/CharacterDesigner/SheetPack", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    node_id,
+                    state_revision: revision,
+                    sheet_pack: {
+                        schema: "character-designer-sheet-pack/v1",
+                        preset: presetKey,
+                        width: targetWidth,
+                        height: targetHeight,
+                        objects: packObjects,
+                        frames,
+                    },
+                }),
+            });
+            return { res: uploadRes, out: await uploadRes.json().catch(() => ({})) };
+        };
+        let upload = await postSheetPack(captureRevision);
+        if (upload.out.status === "stale" && sceneEditRevision === captureRevision) {
+            const serverRevision = Number(upload.out.state_revision);
+            if (Number.isFinite(serverRevision) && serverRevision >= 0) {
+                sceneEditRevision = Math.max(sceneEditRevision, Math.floor(serverRevision) + 1);
+                captureRevision = sceneEditRevision;
+                upload = await postSheetPack(captureRevision);
+            }
+        }
+        const res = upload.res;
+        const out = upload.out;
+        if (!res.ok || (out.status !== "success" && out.status !== "stale")) {
+            throw new Error(out.message || "Sheet pack upload failed");
+        }
+        if (out.status === "stale" || sceneEditRevision !== captureRevision) {
+            activeControlMode = "single_pose";
+            showStatus("Scene changed during Sheet Pack capture; using the current single pose instead.");
+            return;
+        }
+        sceneEditRevision += 1;
+        await sendMemoryToNode("sheet_pack");
+        captureSucceeded = true;
+        showStatus(`Captured ${frames.length}-view Sheet Pack (${presetKey})!`);
+    } finally {
+        if (!captureSucceeded && restorePendingAutoSync) scheduleAutoSync(0);
     }
-    const res = upload.res;
-    const out = upload.out;
-    if (!res.ok || (out.status !== "success" && out.status !== "stale")) {
-        throw new Error(out.message || "Sheet pack upload failed");
-    }
-    if (out.status === "stale" || sceneEditRevision !== captureRevision) {
-        activeControlMode = "single_pose";
-        showStatus("Scene changed during Sheet Pack capture; using the current single pose instead.");
-        return;
-    }
-    await sendMemoryToNode("sheet_pack");
-    showStatus(`Captured ${frames.length}-view Sheet Pack (${presetKey})!`);
 }
 
 const btnCapturePack = document.getElementById("btn-capture-sheet-pack");

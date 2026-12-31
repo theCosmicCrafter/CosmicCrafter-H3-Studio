@@ -153,6 +153,62 @@ class CharacterDesigner3DPoser(io.ComfyNode):
         return clean
 
     @classmethod
+    def _reclaim_sheet_pack_space_locked(cls, node_id, projected_total, max_bytes):
+        """Evict inactive/orphaned then oldest other packs so a fresh capture can fit.
+
+        The pack being replaced is never evicted here; it is subtracted by the caller and
+        remains untouched until the replacement is accepted. Evicting another node's pack
+        also drops that node back to single-pose mode so execution cannot use stale memory.
+        """
+        if projected_total <= int(max_bytes):
+            return projected_total
+
+        def evict_node_pack(key):
+            nonlocal projected_total
+            pack = cls.sheet_packs.pop(key, None)
+            if not isinstance(pack, dict):
+                return
+            projected_total -= cls.sheet_pack_bytes(pack)
+            if key in cls.poses or key in cls.scene_metadata or key in cls.control_bundles:
+                cls.control_modes[key] = "single_pose"
+            else:
+                cls.control_modes.pop(key, None)
+
+        def evict_latest_pack():
+            nonlocal projected_total
+            if not isinstance(cls.latest_sheet_pack, dict) or not cls.latest_sheet_pack:
+                return
+            projected_total -= cls.sheet_pack_bytes(cls.latest_sheet_pack)
+            cls.latest_sheet_pack = {}
+            cls.latest_control_mode = "single_pose"
+
+        inactive_keys = []
+        active_keys = []
+        for key in list(cls.sheet_packs.keys()):
+            if key == node_id:
+                continue
+            orphan = key not in cls.poses and key not in cls.scene_metadata and key not in cls.control_bundles
+            inactive = cls.control_modes.get(key) != "sheet_pack"
+            (inactive_keys if inactive or orphan else active_keys).append(key)
+
+        for key in inactive_keys:
+            if projected_total <= int(max_bytes):
+                return projected_total
+            evict_node_pack(key)
+
+        if node_id and projected_total > int(max_bytes) and cls.latest_control_mode != "sheet_pack":
+            evict_latest_pack()
+
+        for key in active_keys:
+            if projected_total <= int(max_bytes):
+                return projected_total
+            evict_node_pack(key)
+
+        if node_id and projected_total > int(max_bytes):
+            evict_latest_pack()
+        return projected_total
+
+    @classmethod
     def try_store_sheet_pack(cls, node_id, sheet_pack, max_bytes, revision=None):
         """Atomically store a normalized pack only when it is current and fits the memory budget."""
         clean = cls.normalize_sheet_pack(sheet_pack)
@@ -169,6 +225,8 @@ class CharacterDesigner3DPoser(io.ComfyNode):
             if clean_bytes > int(max_bytes):
                 return clean, False, "memory_limit"
             projected_total = cls.cache_bytes() - cls.sheet_pack_bytes(previous) + clean_bytes
+            if projected_total > int(max_bytes):
+                projected_total = cls._reclaim_sheet_pack_space_locked(node_id, projected_total, int(max_bytes))
             if projected_total > int(max_bytes):
                 return clean, False, "memory_limit"
             if node_id:

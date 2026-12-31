@@ -408,7 +408,7 @@ function selectionCount(node, type) {
   const views = readSelection(node, selectionConfig(type, "view")).length;
   if (mode === "pose_sheet") {
     const activeView = readSelection(node, selectionConfig(type, "view"))[0] || "front";
-    return (VIEW_VARIANT_AXIS[activeView] || "single") === "pose" ? poses : 1;
+    return (VIEW_VARIANT_AXIS[activeView] || "single") === "pose" ? poses : (poses ? 1 : 0);
   }
   if (mode === "view_sheet") return views;
   return poses * views;
@@ -429,6 +429,7 @@ function cellDescriptors(node, type) {
   if (mode === "pose_sheet") {
     const activeView = views[0] || "front";
     const fromControl = widgetValue(node, "pose_set", "") === "from_control";
+    if (!poses.length) return [];
     if ((VIEW_VARIANT_AXIS[activeView] || "single") !== "pose") {
       if (fromControl) {
         return [{ key: "neutral", iconKind: "view", label: `${poses[0] || "Control Pose 1"} · ${viewLabel(activeView)}`, id: "control-1" }];
@@ -437,8 +438,12 @@ function cellDescriptors(node, type) {
     }
     return poses.map((key, index) => ({ key, iconKind: "pose", label: poseLabel(key), id: fromControl ? `control-${index + 1}` : `${activeView}-${key}-neutral` }));
   }
-  if (mode === "view_sheet") return views.map(key => ({ key, iconKind: "view", label: viewLabel(key), id: `${key}-neutral-neutral` }));
   const fromControl = widgetValue(node, "pose_set", "") === "from_control";
+  if (mode === "view_sheet") {
+    return views.map((key, index) => fromControl
+      ? { key, iconKind: "view", label: `${poses[index] || `Control Pose ${index + 1}`} · ${viewLabel(key)}`, id: `control-${index + 1}` }
+      : { key, iconKind: "view", label: viewLabel(key), id: `${key}-neutral-neutral` });
+  }
   const cells = [];
   let controlIndex = 0;
   for (const view of views) for (const pose of poses) {

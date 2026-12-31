@@ -1468,6 +1468,9 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertGreater(float(color_batch[0, 0, 0, 0]), 0.99)
 
         recapture_id = "test-rejected-recapture-preserves-pack"
+        with Poser._state_lock:
+            Poser.sheet_packs.clear()
+            Poser.latest_sheet_pack = {}
         original_pack = {"schema": "character-designer-sheet-pack/v1", "frames": [{"id": "front", "passes": {"openpose": b64}}]}
         stored, accepted, _ = Poser.try_store_sheet_pack(recapture_id, original_pack, 10**9)
         self.assertTrue(accepted)
@@ -1500,6 +1503,37 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertEqual([item["frame_id"] for item in report["order"]], ["front", "left", "side", "back"])
         Poser.clear_sheet_pack(node_id)
         Poser.clear_sheet_pack(pack_only_id)
+
+    def test_sheet_pack_memory_limit_reclaims_other_packs(self):
+        poser_mod = importlib.import_module("h3studio_test.character_designer.poser_node")
+        Poser = poser_mod.CharacterDesigner3DPoser
+        old_id = "test-memory-old-pack-node"
+        new_id = "test-memory-new-pack-node"
+        fake_image = "data:image/png;base64," + ("A" * 512)
+        pack = {"schema": "character-designer-sheet-pack/v1", "frames": [{"id": "front", "passes": {"openpose": fake_image}}]}
+        try:
+            Poser.store_node_state(old_id, "pose", "", {}, None, "single_pose")
+            Poser.store_sheet_pack(old_id, pack)
+            max_bytes = Poser.cache_bytes()
+            _, accepted, reason = Poser.try_store_sheet_pack(new_id, pack, max_bytes)
+            self.assertTrue(accepted)
+            self.assertEqual(reason, "")
+            with Poser._state_lock:
+                self.assertNotIn(old_id, Poser.sheet_packs)
+                self.assertEqual(Poser.control_modes.get(old_id), "single_pose")
+                self.assertIn(new_id, Poser.sheet_packs)
+        finally:
+            Poser.clear_sheet_pack(old_id)
+            Poser.clear_sheet_pack(new_id)
+            with Poser._state_lock:
+                Poser.poses.pop(old_id, None)
+                Poser.poses.pop(new_id, None)
+                Poser.scene_metadata.pop(old_id, None)
+                Poser.scene_metadata.pop(new_id, None)
+                Poser.control_bundles.pop(old_id, None)
+                Poser.control_bundles.pop(new_id, None)
+                Poser.control_modes.pop(old_id, None)
+                Poser.control_modes.pop(new_id, None)
 
     def test_expression_engine_offload_and_restore(self):
         eng_mod = importlib.import_module("h3studio_test.character_designer.expression_engine.engine")
@@ -1770,6 +1804,20 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
             current_hooks = object()
 
         self.assertIsNone(sheet_nodes._diffusion_component_digest(Hooked(1.0)))
+
+        class Patcher:
+            def __init__(self, strength):
+                self.patches = {"lora": ("weight", strength)}
+
+        class WrappedClip(Component):
+            def __init__(self, strength):
+                super().__init__(1.0)
+                self.patcher = Patcher(strength)
+
+        self.assertNotEqual(
+            sheet_nodes._diffusion_component_digest(WrappedClip(0.5)),
+            sheet_nodes._diffusion_component_digest(WrappedClip(0.75)),
+        )
         digests, missing = sheet_nodes._diffusion_component_cache_settings(Component(1.0), Component(2.0), Component(3.0))
         self.assertEqual(missing, "")
         self.assertTrue(all(digests.values()))
@@ -1974,6 +2022,20 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertEqual(restored.cells[0].pose_prompt_override, "Match the seated controlled pose.")
         self.assertEqual(restored.cells[0].pose_label_override, "Captured seated pose")
 
+    def test_from_control_matrix_labels_repeat_per_view(self):
+        out = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(
+            character_description="A test character",
+            sheet_mode="pose_view_matrix",
+            pose_set="from_control",
+            custom_poses="Seated;Arms Raised",
+            view_set="custom",
+            custom_views="front,back",
+            pose_control_images=torch.zeros((4, 16, 16, 3), dtype=torch.float32),
+        )
+        cells = json.loads(out[1])["cells"]
+        self.assertEqual([cell["id"] for cell in cells], ["control-1", "control-2", "control-3", "control-4"])
+        self.assertEqual([cell["caption"] for cell in cells], ["Seated", "Arms Raised", "Seated", "Arms Raised"])
+
     def test_from_control_labels_accept_semicolons(self):
         out = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(
             character_description="A test character",
@@ -2021,11 +2083,15 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertIn("_cdspHost", planner_js)
         self.assertIn("pose_name", app_src)
         self.assertIn("postSheetPack", app_src)
+        self.assertIn("scheduleAutoSync", app_src)
+        self.assertIn("restorePendingAutoSync", app_src)
         self.assertIn("sceneEditRevision !== sendRevision", app_src)
-        self.assertIn("autoSyncTimer = setTimeout(autoSyncScene, 0)", app_src)
+        self.assertIn("scheduleAutoSync(0)", app_src)
         self.assertIn("projectionYawRad", rig_src)
         self.assertIn("VIEW_VARIANT_AXIS", planner_js)
         self.assertIn("id: \"control-1\"", planner_js)
+        self.assertIn("poses ? 1 : 0", planner_js)
+        self.assertIn("Control Pose ${index + 1}", planner_js)
         self.assertIn("preserveOrder", planner_js)
         self.assertIn("normalizeSelectionKeys(keys, config.items, Boolean(config.allowExtra), true)", planner_js)
         self.assertIn("activeControlMode = \"single_pose\"", app_src)
