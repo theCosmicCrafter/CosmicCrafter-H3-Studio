@@ -349,10 +349,10 @@ function layoutRects(count, state) {
       row = Math.floor(slot / columns);
     } else if (state.layout === "turnaround") { col = position; row = 0; }
     else { col = position % columns; row = Math.floor(position / columns); }
-    const x = pad + Math.round(col * (colW + gap));
-    const y = pad + Math.round(row * (rowH + gap));
-    const w = Math.round(colW * colSpan + gap * (colSpan - 1));
-    let h = Math.round(rowH * rowSpan + gap * (rowSpan - 1));
+    const x = pad + roundHalfEven(col * (colW + gap));
+    const y = pad + roundHalfEven(row * (rowH + gap));
+    const w = roundHalfEven(colW * colSpan + gap * (colSpan - 1));
+    let h = roundHalfEven(rowH * rowSpan + gap * (rowSpan - 1));
     if (captionBand) h -= captionBand;
     rects.push([x, y, Math.max(32, w), Math.max(32, h)]);
   }
@@ -593,6 +593,7 @@ function makeLayoutPreview(node, type, layout, cells) {
     cell.type = "button";
     cell.setAttribute("aria-pressed", selectedIdx === index ? "true" : "false");
     cell.setAttribute("aria-label", `Inspect preview cell ${index + 1}: ${(cells[index] || {}).label || `Cell ${index + 1}`}`);
+    cell.dataset.cdspCellIndex = String(index);
     Object.assign(cell.style, {
       left: `${rect[0] / sheetW * 100}%`, top: `${rect[1] / sheetH * 100}%`,
       width: `${rect[2] / sheetW * 100}%`, height: `${(rect[3] + captionBand) / sheetH * 100}%`,
@@ -604,8 +605,10 @@ function makeLayoutPreview(node, type, layout, cells) {
     if (captionBand > 0) cell.append(el("i", "cdsp-caption"));
     cell.append(el("span", "", descriptor.label || `Cell ${index + 1}`));
     cell.addEventListener("click", () => {
+      const hadFocus = document.activeElement === cell;
       node._cdspSelectedPreviewIndex = node._cdspSelectedPreviewIndex === index ? -1 : index;
       node._cdspRender?.();
+      if (hadFocus) node._cdspHost?.querySelector(`[data-cdsp-cell-index="${index}"]`)?.focus();
     });
     preview.append(cell);
   });
@@ -877,6 +880,7 @@ function installPlannerUI(node, type) {
     }
   };
   wrapWidgetCallbacks();
+  node._cdspHost = host;
   node._cdspRender = () => renderIfNeeded(true);
   renderIfNeeded(true);
 

@@ -87,21 +87,38 @@ class CharacterDesigner3DPoser(io.ComfyNode):
         return str(node_id or "")
 
     @classmethod
-    def _accept_revision_locked(cls, node_id, revision):
-        """Return whether a browser state write is current under the state lock."""
+    def _normalized_revision(cls, revision):
         if revision is None:
-            return True
+            return None
         try:
             revision = int(revision)
         except (TypeError, ValueError):
-            return True
-        if revision < 0:
+            return None
+        return revision if revision >= 0 else None
+
+    @classmethod
+    def _is_revision_current_locked(cls, node_id, revision):
+        revision = cls._normalized_revision(revision)
+        if revision is None:
             return True
         key = cls._revision_key(node_id)
+        return revision >= int(cls.state_revisions.get(key, -1))
+
+    @classmethod
+    def _commit_revision_locked(cls, node_id, revision):
+        revision = cls._normalized_revision(revision)
+        if revision is None:
+            return
+        key = cls._revision_key(node_id)
         current = int(cls.state_revisions.get(key, -1))
-        if revision < current:
-            return False
         cls.state_revisions[key] = max(current, revision)
+
+    @classmethod
+    def _accept_revision_locked(cls, node_id, revision):
+        """Return whether a browser state write is current under the state lock."""
+        if not cls._is_revision_current_locked(node_id, revision):
+            return False
+        cls._commit_revision_locked(node_id, revision)
         return True
 
     @classmethod
@@ -142,7 +159,7 @@ class CharacterDesigner3DPoser(io.ComfyNode):
         if not clean:
             return {}, False, "invalid"
         with cls._state_lock:
-            if not cls._accept_revision_locked(node_id, revision):
+            if not cls._is_revision_current_locked(node_id, revision):
                 return clean, False, "stale"
             if node_id:
                 previous = cls.sheet_packs.get(node_id) or {}
@@ -160,6 +177,7 @@ class CharacterDesigner3DPoser(io.ComfyNode):
             else:
                 cls.latest_sheet_pack = clean
                 cls.latest_control_mode = "sheet_pack"
+            cls._commit_revision_locked(node_id, revision)
         return clean, True, ""
 
     @classmethod
@@ -332,7 +350,7 @@ class CharacterDesigner3DPoser(io.ComfyNode):
 
         control = cls.decode_control_bundle(bundle_raw, flip_horizontal, actual_width, actual_height)
         control["manifest"]["control_mode"] = "sheet_pack" if control_mode == "sheet_pack" else "single_pose"
-        decoded_pack = cls.decode_sheet_pack(sheet_pack_raw, flip_horizontal, actual_width, actual_height)
+        decoded_pack = cls.decode_sheet_pack(sheet_pack_raw, flip_horizontal, actual_width, actual_height) if control_mode == "sheet_pack" else None
         if decoded_pack is not None:
             control["sheet_pack"] = decoded_pack
             control["manifest"]["sheet_pack_count"] = decoded_pack["count"]
@@ -439,6 +457,7 @@ class CharacterDesigner3DPoser(io.ComfyNode):
                 "id": str(frame.get("id") or f"frame_{idx + 1}"),
                 "label": str(frame.get("label") or f"Angle {idx + 1}"),
                 "angle_deg": float(frame.get("angle_deg") or 0.0),
+                "pose_name": str(frame.get("pose_name") or ""),
                 "passes": clean_passes,
             })
         if not clean_frames:

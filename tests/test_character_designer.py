@@ -1824,7 +1824,14 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         ]})
         Poser.store_node_state(node_id, b64, "", {"schema": "character-designer-scene/v1"}, None)
         Poser.hidden = type("Hidden", (), {"unique_id": node_id})()
-        core = Poser.execute_core(False)
+        original_decode_sheet_pack = Poser.decode_sheet_pack
+        def fail_decode_sheet_pack(cls, *args, **kwargs):
+            raise AssertionError("inactive sheet pack should not be decoded")
+        Poser.decode_sheet_pack = classmethod(fail_decode_sheet_pack)
+        try:
+            core = Poser.execute_core(False)
+        finally:
+            Poser.decode_sheet_pack = original_decode_sheet_pack
         self.assertEqual(core["control_pack"]["manifest"]["control_mode"], "single_pose")
         # Simulate the real captured single-pose pass metadata that a normal Send carries.
         core["control_pack"]["manifest"]["passes"] = ["openpose"]
@@ -1852,6 +1859,12 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         }
         with self.assertRaisesRegex(ValueError, "active sheet pack does not contain"):
             Builder.execute(control_packs={"control_pack0": pack}, pass_type="normal")
+        incomplete_active = {
+            "manifest": {"control_mode": "sheet_pack", "passes": ["normal"]},
+            "normal": torch.zeros((1, 16, 16, 3), dtype=torch.float32),
+        }
+        with self.assertRaisesRegex(ValueError, "missing or incomplete"):
+            Builder.execute(control_packs={"control_pack0": incomplete_active}, pass_type="normal")
         pack["manifest"]["control_mode"] = "single_pose"
         out = Builder.execute(control_packs={"control_pack0": pack}, pass_type="normal")
         self.assertEqual(getattr(out, "args", out)[2], 1)
@@ -1868,10 +1881,16 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertEqual(Poser.current_state_revision(node_id), 5)
         self.assertFalse(Poser.store_node_state(node_id, b64, "", {}, None, "sheet_pack", revision=4))
         self.assertEqual(Poser.control_modes[node_id], "single_pose")
-        raw_pack = {"schema": "character-designer-sheet-pack/v1", "frames": [{"id": "front", "passes": {"openpose": b64}}]}
+        raw_pack = {"schema": "character-designer-sheet-pack/v1", "frames": [{"id": "front", "pose_name": "Attention", "passes": {"openpose": b64}}]}
         _, accepted, reason = Poser.try_store_sheet_pack(node_id, raw_pack, 10**9, revision=4)
         self.assertFalse(accepted)
         self.assertEqual(reason, "stale")
+        self.assertEqual(Poser.normalize_sheet_pack(raw_pack)["frames"][0]["pose_name"], "Attention")
+        _, accepted, reason = Poser.try_store_sheet_pack(node_id, raw_pack, 1, revision=7)
+        self.assertFalse(accepted)
+        self.assertEqual(reason, "memory_limit")
+        self.assertEqual(Poser.current_state_revision(node_id), 5)
+        self.assertTrue(Poser.store_node_state(node_id, b64, "", {}, None, "single_pose", revision=6))
         with Poser._state_lock:
             Poser.state_revisions.pop(node_id, None)
             Poser.poses.pop(node_id, None)
@@ -1904,8 +1923,8 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
             Poser.MAX_SHEET_PACK_DECODED_BYTES = old_limit
 
         with self.assertRaisesRegex(ValueError, "pixel safety limit"):
-            Poser.decode_pil("data:image/png;base64," + b64, max_pixels=1024)
-        background = Poser.decode_pil("data:image/png;base64," + b64, max_pixels=4096, resize_to=(16, 16))
+            Poser.decode_pil(b64, max_pixels=1024)
+        background = Poser.decode_pil(b64, max_pixels=4096, resize_to=(16, 16))
         self.assertEqual(background.size, (16, 16))
 
         indexed = Image.new("P", (64, 64))
@@ -1961,6 +1980,12 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertIn("state_revision: captureRevision", app_src)
         self.assertIn("retryStale", app_src)
         self.assertIn("restoredRevision", app_src)
+        self.assertIn("poseEstimateGeneration", app_src)
+        self.assertIn("captureBaseRevision", app_src)
+        self.assertIn("revisionChanged", app_src)
+        self.assertIn("rootInsideMesh", rig_src)
+        self.assertIn("_cdspHost", planner_js)
+        self.assertIn("pose_name", app_src)
         self.assertIn("activeControlMode = \"single_pose\"", app_src)
         self.assertIn("from_control", planner_js)
         self.assertIn("splitControlLabels", planner_js)

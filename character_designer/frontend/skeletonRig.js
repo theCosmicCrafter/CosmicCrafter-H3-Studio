@@ -393,8 +393,20 @@
         while (rootBone && rootBone.parent && rootBone.parent.isBone) {
             rootBone = rootBone.parent;
         }
-        if (rootBone && !rootBone.parent) {
-            skinnedMesh.add(rootBone);
+        var reparentRootBone = false;
+        if (rootBone) {
+            var rootInsideMesh = false;
+            for (var ancestor = rootBone.parent; ancestor; ancestor = ancestor.parent) {
+                if (ancestor === mesh) {
+                    rootInsideMesh = true;
+                    break;
+                }
+            }
+            if (!rootBone.parent) {
+                skinnedMesh.add(rootBone);
+            } else if (rootInsideMesh) {
+                reparentRootBone = true;
+            }
         }
         skinnedMesh.bind(skeleton);
 
@@ -402,6 +414,7 @@
         var parent = mesh.parent;
         if (parent) {
             parent.add(skinnedMesh);
+            if (reparentRootBone) skinnedMesh.attach(rootBone);
             parent.remove(mesh);
         }
 

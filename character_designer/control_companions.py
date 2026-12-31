@@ -243,6 +243,8 @@ class CharacterDesignerPoseControlBatchBuilder(io.ComfyNode):
             control_mode = str(manifest.get("control_mode") or "").strip().lower()
             sheet_pack_active = not control_mode or control_mode == "sheet_pack"
             sheet_pack_passes = sheet_pack.get("passes") if isinstance(sheet_pack, dict) else None
+            if control_mode == "sheet_pack" and (not isinstance(sheet_pack_passes, dict) or not sheet_pack_passes):
+                raise ValueError(f"{slot} is in sheet_pack mode, but its captured pack is missing or incomplete; recapture the Sheet Pack or send a single pose")
             if sheet_pack_active and isinstance(sheet_pack_passes, dict) and sheet_pack_passes and pass_type not in sheet_pack_passes:
                 raise ValueError(f"{slot} active sheet pack does not contain the requested {pass_type!r} pass; recapture including that pass or choose one of: {', '.join(sorted(str(name) for name in sheet_pack_passes))}")
             if sheet_pack_active and isinstance(sheet_pack_passes, dict) and pass_type in sheet_pack_passes:
@@ -265,6 +267,7 @@ class CharacterDesignerPoseControlBatchBuilder(io.ComfyNode):
                             "output_index": len(frames) - 1,
                             "frame_id": str(f_meta.get("id") or f"frame_{f_idx + 1}"),
                             "label": str(f_meta.get("label") or f"Angle {f_idx + 1}"),
+                            "pose_name": str(f_meta.get("pose_name") or ""),
                             "angle_deg": float(f_meta.get("angle_deg") or 0.0),
                             "width": shape[1],
                             "height": shape[0],

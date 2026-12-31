@@ -1120,10 +1120,12 @@ window.addEventListener("message", (event) => {
 let activeControlMode = "single_pose";
 let controlModeTrackingSuspended = false;
 let sceneEditRevision = 0;
+let poseEstimateGeneration = 0;
 
 async function sendMemoryToNode(controlMode = null, retryStale = true) {
     if (controlMode === "single_pose" || controlMode === "sheet_pack") activeControlMode = controlMode;
     const effectiveControlMode = controlMode || activeControlMode;
+    const sendRevision = sceneEditRevision;
     renderForExport();
     const dataURL = renderer.domElement.toDataURL("image/png");
     const node_id = await ensureNodeId();
@@ -1166,8 +1168,12 @@ async function sendMemoryToNode(controlMode = null, retryStale = true) {
     if (out.status === "stale") {
         const serverRevision = Number(out.state_revision);
         if (retryStale && Number.isFinite(serverRevision) && serverRevision >= 0) {
+            const revisionChanged = sceneEditRevision !== sendRevision;
             sceneEditRevision = Math.max(sceneEditRevision, Math.floor(serverRevision) + 1);
-            return sendMemoryToNode(controlMode, false);
+            if (controlMode === "sheet_pack" && revisionChanged && activeControlMode === "sheet_pack") {
+                throw new Error("Scene changed while the Sheet Pack send was stale; recapture or send the current pose");
+            }
+            return sendMemoryToNode(null, false);
         }
         throw new Error("Character Designer node has a newer scene state");
     }
@@ -1206,6 +1212,7 @@ function markSceneDirty() {
     if (!controlModeTrackingSuspended) {
         activeControlMode = "single_pose";
         sceneEditRevision += 1;
+        poseEstimateGeneration += 1;
     }
     if (!autoSyncEnabled) return;
     clearTimeout(autoSyncTimer);
@@ -1297,9 +1304,12 @@ async function matchPoseFromImageFile(file) {
         showStatus("Skeleton rig is not ready yet.", "error");
         return;
     }
+    poseEstimateGeneration += 1;
+    const estimateGeneration = poseEstimateGeneration;
     showStatus(`Estimating pose from '${file.name}'...`);
     try {
         const dataUrl = await readFileAsDataURL(file);
+        if (estimateGeneration !== poseEstimateGeneration) return;
         const res = await fetch("/CharacterDesigner/EstimatePose", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -1309,6 +1319,7 @@ async function matchPoseFromImageFile(file) {
         if (!res.ok || data.status !== "success") {
             throw new Error(data.message || "Pose estimation failed");
         }
+        if (estimateGeneration !== poseEstimateGeneration) return;
         if (!data.found) {
             showStatus("No person pose detected in that image.", "error");
             return;
@@ -1432,6 +1443,7 @@ async function captureTurntableSheetPack(presetKey) {
     }
     const poseSteps = SHEET_POSE_PACKS[presetKey] || null;
     const angles = TURNTABLE_PRESETS[presetKey] || TURNTABLE_PRESETS.turnaround_6;
+    const captureBaseRevision = sceneEditRevision;
     const savedPos = camera.position.clone();
     const savedTarget = controls.target.clone();
     const savedFov = camera.fov;
@@ -1577,6 +1589,11 @@ async function captureTurntableSheetPack(presetKey) {
 
     if (autoSyncInFlight) {
         throw new Error("A scene synchronization is still in flight; wait a moment and capture the Sheet Pack again");
+    }
+    if (sceneEditRevision !== captureBaseRevision) {
+        activeControlMode = "single_pose";
+        showStatus("Scene changed during Sheet Pack capture; using the current single pose instead.");
+        return;
     }
     sceneEditRevision += 1;
     const captureRevision = sceneEditRevision;
