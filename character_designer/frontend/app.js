@@ -1506,6 +1506,7 @@ async function captureTurntableSheetPack(presetKey) {
     let frameCaptureError = null;
 
     controlModeTrackingSuspended = true;
+    controls.clearDeltas?.();
     try {
         if (poseSteps) {
             if (!window.SkeletonRig?.applyBuiltinPose) {
@@ -1609,6 +1610,7 @@ async function captureTurntableSheetPack(presetKey) {
         controls.target.copy(savedTarget);
         camera.fov = savedFov;
         camera.updateProjectionMatrix();
+        controls.clearDeltas?.();
         controls.update();
         renderForExport();
         controlModeTrackingSuspended = false;

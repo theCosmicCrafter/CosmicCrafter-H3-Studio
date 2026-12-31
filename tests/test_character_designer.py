@@ -2271,6 +2271,7 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertIn('out.control_mode === "single_pose"', app_src)
         self.assertIn('await sendMemoryToNode("single_pose")', app_src)
         self.assertIn('sceneEditRevision === sendRevision', app_src)
+        self.assertIn('controls.clearDeltas?.()', app_src)
         self.assertIn('-frame Sheet Pack', app_src)
         self.assertIn('state_revision: sceneEditRevision', app_src)
         self.assertIn("sceneEditRevision !== sendRevision", app_src)

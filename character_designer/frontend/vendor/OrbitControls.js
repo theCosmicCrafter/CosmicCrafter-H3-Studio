@@ -136,6 +136,14 @@
 
 			}; // this method is exposed, but perhaps it would be better if we can make it private...
 
+			this.clearDeltas = function () {
+
+				sphericalDelta.set( 0, 0, 0 );
+				panOffset.set( 0, 0, 0 );
+				scale = 1;
+				state = STATE.NONE;
+
+			};
 
 			this.update = function () {
 
