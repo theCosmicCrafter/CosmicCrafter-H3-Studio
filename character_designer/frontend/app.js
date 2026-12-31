@@ -1109,7 +1109,7 @@ window.addEventListener("message", (event) => {
 // SEND TO NODE MEMORY
 // ============================================================
 let activeControlMode = "single_pose";
-window.CharacterDesignerUseSinglePoseControl = () => { activeControlMode = "single_pose"; };
+let controlModeTrackingSuspended = false;
 
 async function sendMemoryToNode(controlMode = null) {
     if (controlMode === "single_pose" || controlMode === "sheet_pack") activeControlMode = controlMode;
@@ -1182,6 +1182,7 @@ async function autoSyncScene() {
 }
 
 function markSceneDirty() {
+    if (!controlModeTrackingSuspended) activeControlMode = "single_pose";
     if (!autoSyncEnabled) return;
     clearTimeout(autoSyncTimer);
     autoSyncTimer = setTimeout(autoSyncScene, 800);
@@ -1440,6 +1441,7 @@ async function captureTurntableSheetPack(presetKey) {
     const frames = [];
     let packObjects = [];
 
+    controlModeTrackingSuspended = true;
     try {
         if (poseSteps) {
             if (!window.SkeletonRig?.applyBuiltinPose) {
@@ -1542,6 +1544,7 @@ async function captureTurntableSheetPack(presetKey) {
         camera.updateProjectionMatrix();
         controls.update();
         renderForExport();
+        controlModeTrackingSuspended = false;
         clearTimeout(autoSyncTimer);
         for (let i = 0; i < 40 && autoSyncInFlight; i += 1) {
             await new Promise(resolve => setTimeout(resolve, 50));
