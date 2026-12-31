@@ -2320,14 +2320,14 @@ input[type="text"]::placeholder {
 
 .dock-btn--photo {
     border-color: rgba(56, 189, 248, 0.35);
-    color: #bae6fd;
+    color: var(--cyan);
 }
 .dock-btn--photo:hover {
     background: rgba(56, 189, 248, 0.16);
 }
 .dock-btn--pack {
     border-color: rgba(45, 212, 191, 0.4);
-    color: #99f6e4;
+    color: var(--green);
 }
 .dock-btn--pack:hover {
     background: rgba(45, 212, 191, 0.16);

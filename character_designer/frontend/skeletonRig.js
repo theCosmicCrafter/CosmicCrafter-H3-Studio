@@ -3042,10 +3042,39 @@
         if (!estimate || !estimate.keypoints || skeletonBones.length === 0) {
             return { ok: false, reason: "No skeleton or keypoints available" };
         }
+        var evidenceNames = [
+            "nose", "left_shoulder", "right_shoulder", "left_hip", "right_hip",
+            "left_elbow", "right_elbow", "left_wrist", "right_wrist",
+            "left_knee", "right_knee", "left_ankle", "right_ankle"
+        ];
+        var usableEvidence = evidenceNames.filter(function (name) {
+            var pt = estimate.keypoints[name];
+            return Array.isArray(pt) && pt.length >= 3 && Number(pt[2]) >= 0.25;
+        }).length;
+        if (usableEvidence < 2) {
+            return { ok: false, reason: "No usable pose keypoints detected" };
+        }
         var ctx = measurePoseSkeleton();
         if (!ctx) {
             return { ok: false, reason: "Pose matching requires the standard mannequin rig" };
         }
+        var previousBoneStates = skeletonBones.map(function (bone) {
+            return {
+                bone: bone,
+                position: bone.position.clone(),
+                quaternion: bone.quaternion.clone(),
+                scale: bone.scale.clone()
+            };
+        });
+        var restorePreviousPose = function () {
+            previousBoneStates.forEach(function (state) {
+                state.bone.position.copy(state.position);
+                state.bone.quaternion.copy(state.quaternion);
+                state.bone.scale.copy(state.scale);
+            });
+            forceSkeletonUpdate();
+            updateSkeletonVisualization();
+        };
         resetAllBones();
         ctx = measurePoseSkeleton() || ctx;
         var imageWidth = Number(estimate.width) || 0;
@@ -3103,13 +3132,16 @@
 
         var hipsBone = findSkeletonBone("hips");
         var yawRad = projectionYawRad;
+        var torsoAdjusted = false;
         if (hipsBone && Math.abs(yawRad) > 0.03) {
             applyWorldRotationDelta(hipsBone, new THREE.Quaternion().setFromAxisAngle(ctx.up, yawRad));
+            torsoAdjusted = true;
         }
         var spineBone = findSkeletonBone("spine") || findSkeletonBone("chest");
         var leanRad = THREE.MathUtils.degToRad(Math.max(-30, Math.min(30, Number(estimate.torso_lean_deg) || 0)));
         if (spineBone && Math.abs(leanRad) > 0.02) {
             applyWorldRotationDelta(spineBone, new THREE.Quaternion().setFromAxisAngle(ctx.forward, -leanRad * 0.6));
+            torsoAdjusted = true;
         }
         ctx = measurePoseSkeleton() || ctx;
 
@@ -3141,14 +3173,20 @@
         solveLimb("thigh_r", "shin_r", "foot_r", "right_knee", "right_ankle", poseDirection(ctx, [-0.1, 0.0, 1.0]), 0.04);
 
         var headBone = findSkeletonBone("head");
+        var headAdjusted = false;
         if (headBone && hasKp("nose", 0.35)) {
             var noseOffset = (kps.nose[0] - sMidX) * 2.2;
             var headYaw = Math.max(-0.55, Math.min(0.55, -noseOffset));
             if (Math.abs(headYaw) > 0.03) {
                 applyWorldRotationDelta(headBone, new THREE.Quaternion().setFromAxisAngle(ctx.up, headYaw));
+                headAdjusted = true;
             }
         }
 
+        if (appliedLimbs === 0 && !torsoAdjusted && !headAdjusted) {
+            restorePreviousPose();
+            return { ok: false, reason: "The detected pose did not contain enough usable body keypoints" };
+        }
         forceSkeletonUpdate();
         updateSkeletonVisualization();
         if (typeof window.CharacterDesignerSceneChanged === "function") {

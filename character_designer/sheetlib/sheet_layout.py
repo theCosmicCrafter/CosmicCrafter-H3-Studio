@@ -67,6 +67,26 @@ def caption_band_height(layout: SheetLayoutSpec, canvas: tuple[int, int] | None 
     return max(_CAPTION_BAND, min(48, int(round(_CAPTION_BAND * max(1.0, short / 1536.0)))))
 
 
+def effective_caption_band(
+    cells: Sequence[SheetCell],
+    layout: SheetLayoutSpec,
+    canvas: tuple[int, int],
+) -> int:
+    """Caption band constrained so it cannot consume the minimum image height."""
+    base = caption_band_height(layout, canvas)
+    if not base:
+        return 0
+    pad = max(0, int(layout.padding or 0))
+    gap = max(0, int(layout.gap or 0))
+    content_h = max(_MIN_CELL_PX, int(canvas[1]) - 2 * pad)
+    if layout.layout == "custom":
+        rows = _custom_slots(cells)[1]
+    else:
+        rows = _grid_slots(cells, layout)[1]
+    row_h = (content_h - gap * (rows - 1)) / max(1, rows)
+    return max(0, min(base, int(row_h - _MIN_CELL_PX)))
+
+
 def _grid_slots(cells: Sequence[SheetCell], layout: SheetLayoutSpec) -> tuple[int, int]:
     """``(total_columns, rows)`` for a layout.
 
@@ -124,7 +144,7 @@ def layout_rects(
     if count == 0:
         return (sheet_w, sheet_h), []
 
-    band = caption_band_height(layout, (sheet_w, sheet_h))
+    band = effective_caption_band(cells, layout, (sheet_w, sheet_h))
 
     if layout.layout == "custom":
         columns, rows = _custom_slots(cells)
@@ -257,7 +277,7 @@ def compose_sheet(
     (sheet_w, sheet_h), rects = layout_rects(cells, layout)
     bg_rgb = _parse_color(layout.background)
     fg_rgb = _caption_color(bg_rgb)
-    band = caption_band_height(layout, (sheet_w, sheet_h))
+    band = effective_caption_band(cells, layout, (sheet_w, sheet_h))
     sheet = Image.new("RGB", (sheet_w, sheet_h), bg_rgb)
     draw = ImageDraw.Draw(sheet)
     for position, rect in enumerate(rects):
@@ -410,6 +430,7 @@ __all__ = [
     "CANVAS_ALIGN",
     "array_to_image",
     "caption_band_height",
+    "effective_caption_band",
     "compose_from_arrays",
     "compose_sheet",
     "frame_sharpness",

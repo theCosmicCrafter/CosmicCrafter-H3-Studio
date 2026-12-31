@@ -1028,6 +1028,17 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertEqual(sheet_layout._caption_color((255, 255, 255)), (24, 26, 32))
         self.assertEqual(sheet_layout._caption_color((16, 16, 20)), (232, 232, 238))
 
+        dense_cells = [sheet_nodes.SheetCell(id=f"c{index}") for index in range(64)]
+        dense_layout = sheet_nodes.SheetLayoutSpec(
+            layout="grid", short_edge=4096, aspect="1:1", columns=1, padding=24, gap=0, captions=True
+        )
+        canvas, rects = sheet_layout.layout_rects(dense_cells, dense_layout)
+        band = sheet_layout.effective_caption_band(dense_cells, dense_layout, canvas)
+        self.assertEqual(canvas, (4096, 4096))
+        self.assertEqual(band, 31)
+        self.assertEqual(rects[0][3], 32)
+        self.assertLessEqual(rects[0][3] + band, 63)
+
     def test_scheduled_reference_latents_decouple_identity_and_pose_ranges(self):
         base_cond = [[torch.zeros(1, 1), {"pooled_output": "x"}]]
         id_ref = [torch.ones(1, 4, 2, 2)]

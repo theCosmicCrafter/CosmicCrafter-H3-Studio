@@ -397,10 +397,6 @@ window.addEventListener("pointerdown", (e) => {
     if (intersects.length > 0) {
         dragTarget = activeItem.root;
         dragVertical = e.shiftKey;
-        if (!dragVertical && Math.abs(camera.position.y - dragTarget.position.y) < 0.01) {
-            dragTarget = null;
-            return;
-        }
         isDragging = true;
         controls.enabled = false;
         dragStartPosition.copy(dragTarget.position);
