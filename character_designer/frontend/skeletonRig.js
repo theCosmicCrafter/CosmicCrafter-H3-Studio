@@ -3040,20 +3040,20 @@
         var pxToWorld = (0.52 * ctx.scale) / torsoPx;
         var hipWorld = boneWorldPosition(findSkeletonBone("hips")) || poseTargetPoint(ctx, [0, 0.9, 0]);
 
-        // COCO keypoint names are anatomical. In a front-facing photo the
-        // person's anatomical left appears on viewer-right, so positive image-x
-        // displacement maps toward the mannequin's anatomical left; from behind
-        // the projection is mirrored.
-        var facing = String(estimate.facing || "front");
-        var shouldersProjectReversed = !!(ls && rs && ls[0] < rs[0]);
-        var lateralSign = shouldersProjectReversed || facing === "back" ? -1 : 1;
+        // COCO keypoint names are anatomical. Image-x is a projection of the
+        // body's lateral axis in front/rear views, but mostly of the forward
+        // axis in profile. Split it by the estimated yaw instead of using the
+        // nearly overlapping shoulder x order, which is noise in side photos.
+        var projectionYawRad = THREE.MathUtils.degToRad(Math.max(-180, Math.min(180, Number(estimate.yaw_deg) || 0)));
+        var lateralWeight = Math.cos(projectionYawRad);
+        var forwardWeight = Math.sin(projectionYawRad);
         var toWorldTarget = function (pt, fallbackZ) {
             var dx = (pt[0] - hMidX) * pxToWorld;
             var dy = (hMidY - pt[1]) * pxToWorld;
             return hipWorld.clone()
-                .addScaledVector(ctx.left, dx * lateralSign)
+                .addScaledVector(ctx.left, dx * lateralWeight)
                 .addScaledVector(ctx.up, dy)
-                .addScaledVector(ctx.forward, (fallbackZ || 0) * ctx.scale);
+                .addScaledVector(ctx.forward, dx * forwardWeight + (fallbackZ || 0) * ctx.scale);
         };
 
         var hipsBone = findSkeletonBone("hips");
