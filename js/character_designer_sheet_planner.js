@@ -424,6 +424,7 @@ function cellDescriptors(node, type) {
   const mode = widgetValue(node, "sheet_mode", "pose_sheet");
   const poses = readSelection(node, selectionConfig(type, "pose"));
   const views = readSelection(node, selectionConfig(type, "view"));
+  const explicitControlLabels = splitControlLabels(widgetValue(node, "custom_poses", ""));
   const poseLabel = key => POSES.find(x => x.key === key)?.label || key;
   const viewLabel = key => VIEWS.find(x => x.key === key)?.label || key;
   if (mode === "pose_sheet") {
@@ -448,7 +449,8 @@ function cellDescriptors(node, type) {
   let controlIndex = 0;
   for (const view of views) for (const pose of poses) {
     controlIndex += 1;
-    cells.push({ key: view, pose, iconKind: "view", label: `${viewLabel(view)} · ${poseLabel(pose)}`, id: fromControl ? `control-${controlIndex}` : `${view}-${pose}-neutral` });
+    const generatedControlLabel = fromControl && !explicitControlLabels.length ? `Control Pose ${controlIndex}` : poseLabel(pose);
+    cells.push({ key: view, pose, iconKind: "view", label: `${viewLabel(view)} · ${generatedControlLabel}`, id: fromControl ? `control-${controlIndex}` : `${view}-${pose}-neutral` });
   }
   return cells;
 }
