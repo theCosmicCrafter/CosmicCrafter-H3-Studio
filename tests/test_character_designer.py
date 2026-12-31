@@ -1372,6 +1372,13 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         status = Poser.describe_node_state(pack_only_id)
         self.assertFalse(status["has_pose"])
         self.assertEqual(status["sheet_pack_frames"], 1)
+        cache_with_orphan_pack = Poser.cache_bytes()
+        Poser.clear_sheet_pack(pack_only_id)
+        self.assertGreater(cache_with_orphan_pack, Poser.cache_bytes())
+        Poser.store_sheet_pack(
+            pack_only_id,
+            {"schema": "character-designer-sheet-pack/v1", "preset": "one", "frames": [{"id": "front", "passes": {"openpose": b64}}]},
+        )
         self.assertEqual((w, h), (64, 64))
         report = json.loads(report_json)
         self.assertEqual([item["frame_id"] for item in report["order"]], ["front", "left", "side", "back"])

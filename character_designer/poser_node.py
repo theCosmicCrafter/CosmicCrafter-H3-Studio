@@ -67,10 +67,13 @@ class CharacterDesigner3DPoser(io.ComfyNode):
     @classmethod
     def cache_bytes(cls):
         with cls._state_lock:
-            total = 0
+            total = len(cls.latest_pose_b64) + len(cls.latest_bg_b64)
+            total += cls.control_bundle_bytes(cls.latest_control_bundle)
+            total += cls.sheet_pack_bytes(cls.latest_sheet_pack)
             for node_id, (pose, bg) in cls.poses.items():
                 total += len(pose) + len(bg) + cls.control_bundle_bytes(cls.control_bundles.get(node_id))
-                total += cls.sheet_pack_bytes(cls.sheet_packs.get(node_id))
+            for pack in cls.sheet_packs.values():
+                total += cls.sheet_pack_bytes(pack)
             return total
 
     @classmethod

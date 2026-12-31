@@ -192,7 +192,10 @@ def register() -> bool:
             stored = CharacterDesigner3DPoser.store_sheet_pack(node_id, sheet_pack)
             if not stored:
                 return web.json_response({"status": "error", "message": "sheet_pack contained no valid image passes"}, status=400)
-            if CharacterDesigner3DPoser.sheet_pack_bytes(stored) > CharacterDesigner3DPoser.MAX_POSE_CACHE_BYTES:
+            if (
+                CharacterDesigner3DPoser.sheet_pack_bytes(stored) > CharacterDesigner3DPoser.MAX_POSE_CACHE_BYTES
+                or CharacterDesigner3DPoser.cache_bytes() > CharacterDesigner3DPoser.MAX_POSE_CACHE_BYTES
+            ):
                 CharacterDesigner3DPoser.clear_sheet_pack(node_id)
                 return web.json_response({"status": "error", "message": "sheet_pack payload exceeds memory limit"}, status=413)
             return web.json_response({
