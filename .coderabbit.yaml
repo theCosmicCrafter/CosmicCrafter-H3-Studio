@@ -9,3 +9,4 @@ reviews:
     enabled: true
     drafts: false
     incremental_review: true
+    pause_after_reviewed_commits: 0
