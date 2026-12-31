@@ -2904,7 +2904,7 @@
                     var applyBtn = document.createElement("button");
                     applyBtn.className = "plp-btn plp-apply";
                     applyBtn.textContent = "Apply";
-                    applyBtn.addEventListener("click", function() { applyBuiltinPose(pName); });
+                    applyBtn.addEventListener("click", function() { window.CharacterDesignerUseSinglePoseControl?.(); applyBuiltinPose(pName); });
                     li.appendChild(nameSpan);
                     li.appendChild(applyBtn);
                     pList.appendChild(li);
@@ -2927,7 +2927,7 @@
                 var applyBtn = document.createElement("button");
                 applyBtn.className = "plp-btn plp-apply";
                 applyBtn.textContent = "Apply";
-                applyBtn.addEventListener("click", function() { applyPose(pName); });
+                applyBtn.addEventListener("click", function() { window.CharacterDesignerUseSinglePoseControl?.(); applyPose(pName); });
                 var delBtn = document.createElement("button");
                 delBtn.className = "plp-btn plp-del";
                 delBtn.textContent = "X";

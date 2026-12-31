@@ -1108,7 +1108,12 @@ window.addEventListener("message", (event) => {
 // ============================================================
 // SEND TO NODE MEMORY
 // ============================================================
-async function sendMemoryToNode(controlMode = "single_pose") {
+let activeControlMode = "single_pose";
+window.CharacterDesignerUseSinglePoseControl = () => { activeControlMode = "single_pose"; };
+
+async function sendMemoryToNode(controlMode = null) {
+    if (controlMode === "single_pose" || controlMode === "sheet_pack") activeControlMode = controlMode;
+    const effectiveControlMode = controlMode || activeControlMode;
     renderForExport();
     const dataURL = renderer.domElement.toDataURL("image/png");
     const node_id = await ensureNodeId();
@@ -1141,7 +1146,7 @@ async function sendMemoryToNode(controlMode = "single_pose") {
             background_base64: currentBgBase64,
             scene: backendSceneMetadata,
             control_bundle: controlBundle,
-            control_mode: controlMode,
+            control_mode: effectiveControlMode,
             node_id: node_id
         })
     });
@@ -1288,7 +1293,7 @@ async function matchPoseFromImageFile(file) {
             showStatus(applied?.reason || "Could not apply estimated pose.", "error");
             return;
         }
-        await sendMemoryToNode();
+        await sendMemoryToNode("single_pose");
         showStatus(`Pose matched (${applied.facing}, ${applied.applied_limbs} limbs)`);
     } catch (err) {
         showStatus(err?.message || "Photo-to-pose failed.", "error");
@@ -1606,6 +1611,7 @@ if (btnConfirmClear && modal) {
         }
         refreshSceneGraph();
 
+        activeControlMode = "single_pose";
         fetch("/CharacterDesigner/ClearGLB", { method: "POST" }).catch(() => {});
         ensureNodeId().then((node_id) => fetch("/CharacterDesigner/ClearSheetPack", {
             method: "POST",
