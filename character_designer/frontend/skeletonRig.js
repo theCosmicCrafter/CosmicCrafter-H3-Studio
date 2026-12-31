@@ -3040,12 +3040,17 @@
         var pxToWorld = (0.52 * ctx.scale) / torsoPx;
         var hipWorld = boneWorldPosition(findSkeletonBone("hips")) || poseTargetPoint(ctx, [0, 0.9, 0]);
 
+        // COCO keypoint names are anatomical. In a front-facing photo the
+        // person's anatomical left appears on viewer-right, so positive image-x
+        // displacement maps toward the mannequin's anatomical left; from behind
+        // the projection is mirrored.
+        var facing = String(estimate.facing || "front");
+        var lateralSign = facing === "back" ? -1 : 1;
         var toWorldTarget = function (pt, fallbackZ) {
-            // In image coords: +x is viewer-right (-ctx.left), -y is up (+ctx.up)
             var dx = (pt[0] - hMidX) * pxToWorld;
             var dy = (hMidY - pt[1]) * pxToWorld;
             return hipWorld.clone()
-                .addScaledVector(ctx.left, -dx)
+                .addScaledVector(ctx.left, dx * lateralSign)
                 .addScaledVector(ctx.up, dy)
                 .addScaledVector(ctx.forward, (fallbackZ || 0) * ctx.scale);
         };
