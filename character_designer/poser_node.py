@@ -359,11 +359,52 @@ class CharacterDesigner3DPoser(io.ComfyNode):
             })
         if not clean_frames:
             return {}
+        clean_objects = []
+        raw_objects = pack.get("objects")
+        if isinstance(raw_objects, list):
+            for index, entry in enumerate(raw_objects[:254]):
+                if not isinstance(entry, dict):
+                    continue
+                try:
+                    label = int(entry.get("label", index + 1))
+                except (TypeError, ValueError):
+                    continue
+                clean_objects.append({
+                    key: entry.get(key)
+                    for key in ("index", "label", "id", "name", "root_name", "asset_id", "color")
+                    if key in entry
+                } | {"label": label})
         return {
             "schema": "character-designer-sheet-pack/v1",
             "preset": str(pack.get("preset") or "custom"),
+            "objects": clean_objects,
             "frames": clean_frames,
         }
+
+    @classmethod
+    def color_id_from_label_tensor(cls, label_tensor, object_entries=None):
+        """Build one RGB color-ID frame from a [1,H,W,3] label-ID tensor."""
+        if not torch.is_tensor(label_tensor) or label_tensor.ndim != 4 or int(label_tensor.shape[0]) < 1:
+            return None
+        labels = np.rint(label_tensor[0, :, :, 0].detach().cpu().numpy() * 255.0).astype(np.int32)
+        entries = [entry for entry in (object_entries or []) if isinstance(entry, dict)]
+        if not entries:
+            unique = sorted(int(value) for value in np.unique(labels) if value > 0)
+            entries = [{"label": value} for value in unique]
+        height, width = int(label_tensor.shape[1]), int(label_tensor.shape[2])
+        color_arr = np.zeros((height, width, 3), dtype=np.uint8)
+        used = 0
+        for fallback_index, entry in enumerate(entries):
+            try:
+                label = int(entry.get("label", fallback_index + 1))
+            except (TypeError, ValueError):
+                continue
+            color = cls.parse_hex_color(entry.get("color"), cls.fallback_palette(fallback_index))
+            color_arr[labels == label] = color
+            used += 1
+        if not used:
+            return torch.zeros((1, height, width, 3), dtype=torch.float32)
+        return torch.from_numpy(color_arr.astype(np.float32) / 255.0)[None,].float()
 
     @classmethod
     def decode_sheet_pack(cls, raw_pack, flip, width, height):
@@ -379,7 +420,7 @@ class CharacterDesigner3DPoser(io.ComfyNode):
                 "label": frame["label"],
                 "angle_deg": frame["angle_deg"],
             })
-            for pass_name in ("openpose", "depth", "normal", "shaded_mesh"):
+            for pass_name in ("openpose", "depth", "normal", "shaded_mesh", "label_id"):
                 encoded = frame["passes"].get(pass_name)
                 if not encoded:
                     continue
@@ -397,6 +438,13 @@ class CharacterDesigner3DPoser(io.ComfyNode):
             for name, tensors in pass_lists.items()
             if len(tensors) == len(frames_meta)
         }
+        if "label_id" in passes:
+            color_frames = [
+                cls.color_id_from_label_tensor(passes["label_id"][index:index + 1], pack.get("objects") or [])
+                for index in range(len(frames_meta))
+            ]
+            if all(torch.is_tensor(frame) for frame in color_frames):
+                passes["color_id"] = torch.cat(color_frames, dim=0).clamp(0, 1).contiguous()
         if not passes:
             return None
         return {

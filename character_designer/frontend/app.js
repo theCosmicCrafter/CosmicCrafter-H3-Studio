@@ -1417,6 +1417,7 @@ async function captureTurntableSheetPack(presetKey) {
     const size = box.getSize(new THREE.Vector3());
     const baseDist = Math.max(2.4, Math.max(size.x, size.y, size.z) * 2.45);
     const frames = [];
+    let packObjects = [];
 
     try {
         if (poseSteps) {
@@ -1442,6 +1443,7 @@ async function captureTurntableSheetPack(presetKey) {
                     height: targetHeight,
                 });
                 if (bundle?.passes) {
+                    if (!packObjects.length && Array.isArray(bundle.objects)) packObjects = bundle.objects;
                     frames.push({
                         id: step.id,
                         label: step.pose,
@@ -1452,6 +1454,7 @@ async function captureTurntableSheetPack(presetKey) {
                             depth: bundle.passes.depth,
                             normal: bundle.passes.normal,
                             shaded_mesh: bundle.passes.shaded_mesh,
+                            label_id: bundle.passes.label_id,
                         },
                     });
                 }
@@ -1485,6 +1488,7 @@ async function captureTurntableSheetPack(presetKey) {
                     height: targetHeight,
                 });
                 if (bundle?.passes) {
+                    if (!packObjects.length && Array.isArray(bundle.objects)) packObjects = bundle.objects;
                     frames.push({
                         id: step.id,
                         label: step.label,
@@ -1494,6 +1498,7 @@ async function captureTurntableSheetPack(presetKey) {
                             depth: bundle.passes.depth,
                             normal: bundle.passes.normal,
                             shaded_mesh: bundle.passes.shaded_mesh,
+                            label_id: bundle.passes.label_id,
                         },
                     });
                 }
@@ -1530,6 +1535,7 @@ async function captureTurntableSheetPack(presetKey) {
                 preset: presetKey,
                 width: targetWidth,
                 height: targetHeight,
+                objects: packObjects,
                 frames,
             },
         }),

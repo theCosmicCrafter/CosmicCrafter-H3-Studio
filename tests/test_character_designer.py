@@ -1400,6 +1400,26 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertEqual((decoded_native["width"], decoded_native["height"]), (64, 64))
         self.assertEqual(tuple(decoded_native["passes"]["openpose"].shape), (1, 64, 64, 3))
 
+        label_img = Image.new("RGB", (64, 64), (1, 0, 0))
+        label_buf = io.BytesIO()
+        label_img.save(label_buf, format="PNG")
+        label_b64 = "data:image/png;base64," + base64.b64encode(label_buf.getvalue()).decode("ascii")
+        decoded_color = Poser.decode_sheet_pack(
+            {
+                "schema": "character-designer-sheet-pack/v1",
+                "objects": [{"label": 1, "name": "figure", "color": "#ff0000"}],
+                "frames": [{"id": "front", "passes": {"label_id": label_b64}}],
+            },
+            False,
+            64,
+            64,
+        )
+        self.assertIn("color_id", decoded_color["passes"])
+        color_out = Builder.execute(control_packs={"control_pack0": {"manifest": {}, "sheet_pack": decoded_color}}, pass_type="color_id")
+        color_batch, _, color_count, _, _ = getattr(color_out, "args", color_out)
+        self.assertEqual(color_count, 1)
+        self.assertGreater(float(color_batch[0, 0, 0, 0]), 0.99)
+
         pack_only_id = "test-sheet-pack-status-node"
         Poser.store_sheet_pack(
             pack_only_id,
