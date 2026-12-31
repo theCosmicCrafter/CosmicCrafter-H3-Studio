@@ -9,6 +9,7 @@ when all three are present they can batch-render the selected cells internally.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
@@ -890,7 +891,33 @@ def _decode_sampled_latent(vae: Any, samples: Any) -> torch.Tensor:
     return images
 
 
-def _save_cell_to_store(image: torch.Tensor, cell: dict[str, Any], sheet_name: str, cell_index: int) -> str:
+def _stable_cache_json(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=str)
+
+
+def _tensor_cache_digest(tensor: Any) -> str | None:
+    if not torch.is_tensor(tensor):
+        return None
+    digest = hashlib.sha256()
+    digest.update(str(tuple(int(dim) for dim in tensor.shape)).encode("utf-8"))
+    digest.update(str(tensor.dtype).encode("utf-8"))
+    arr = tensor.detach().to(device="cpu", dtype=torch.float32).contiguous().numpy()
+    digest.update(arr.tobytes())
+    return digest.hexdigest()
+
+
+def _cell_cache_fingerprint(kind: str, cell: dict[str, Any], cell_index: int, settings: dict[str, Any]) -> str:
+    payload = {
+        "schema": "character-designer-cell-cache/v1",
+        "kind": kind,
+        "cell_index": int(cell_index),
+        "cell": cell,
+        "settings": settings,
+    }
+    return hashlib.sha256(_stable_cache_json(payload).encode("utf-8")).hexdigest()
+
+
+def _save_cell_to_store(image: torch.Tensor, cell: dict[str, Any], sheet_name: str, cell_index: int, cache_fingerprint: str | None = None) -> str:
     """Persist one rendered cell image and manifest into output/CharacterDesignerSheets."""
     safe_sheet = _safe_path_component(sheet_name or cell.get("sheet_name") or cell.get("sheet_type") or "character_sheet")
     store_dir = _cell_store_dir(safe_sheet)
@@ -901,6 +928,7 @@ def _save_cell_to_store(image: torch.Tensor, cell: dict[str, Any], sheet_name: s
     height, width = int(image.shape[1]), int(image.shape[2])
     manifest = {
         "schema": SCHEMA,
+        "cache_fingerprint": cache_fingerprint,
         "sheet_name": safe_sheet,
         "cell_index": int(cell_index),
         "id": str(cell.get("id") or f"cell-{cell_index + 1}"),
@@ -918,8 +946,8 @@ def _save_cell_to_store(image: torch.Tensor, cell: dict[str, Any], sheet_name: s
     return path
 
 
-def _try_load_cached_cell(cell: dict[str, Any], sheet_name: str, cell_index: int, expected_hw: tuple[int, int] | None = None) -> torch.Tensor | None:
-    """Return a cached [1,H,W,3] tensor from the sheet store if it matches cell id and size."""
+def _try_load_cached_cell(cell: dict[str, Any], sheet_name: str, cell_index: int, expected_hw: tuple[int, int] | None = None, expected_fingerprint: str | None = None) -> torch.Tensor | None:
+    """Return a cached [1,H,W,3] tensor when it matches the cell id, size, and render fingerprint."""
     safe_sheet = _safe_path_component(sheet_name or cell.get("sheet_name") or cell.get("sheet_type") or "character_sheet")
     store_dir = _cell_store_dir(safe_sheet)
     identity_path = _cell_store_manifest_path(store_dir, cell_index, cell)
@@ -935,6 +963,8 @@ def _try_load_cached_cell(cell: dict[str, Any], sheet_name: str, cell_index: int
         filename = os.path.basename(str(saved_manifest.get("filename") or ""))
         image_path = os.path.join(store_dir, filename)
         if saved_id != expected_id or not filename or not os.path.exists(image_path):
+            return None
+        if expected_fingerprint is not None and str(saved_manifest.get("cache_fingerprint") or "") != expected_fingerprint:
             return None
         with Image.open(image_path) as pil:
             arr = np.asarray(pil.convert("RGB"), dtype=np.float32) / 255.0
@@ -1016,6 +1046,32 @@ def _render_cells_internally(model: Any, clip: Any, vae: Any, cells: list[dict[s
             if required_indices and max(required_indices) >= pose_control_count:
                 raise ValueError(f"canonical_pose_order requires control images in canonical 13-pose order through index {max(required_indices)}, but received {pose_control_count} image(s)")
         # Control references are encoded after crop/resize alignment inside the cell loop.
+    cache_settings = {
+        "render_width": render_width,
+        "render_height": render_height,
+        "negative_prompt": str(negative_prompt or ""),
+        "seed": int(seed),
+        "steps": int(steps),
+        "cfg": float(cfg),
+        "sampler": str(sampler_name),
+        "scheduler": str(scheduler),
+        "seed_mode": str(seed_mode),
+        "reference_mode": reference_mode,
+        "reference_end_percent": float(reference_end_percent),
+        "reference_images_digest": _tensor_cache_digest(reference_images) if reference_mode in {"user", "user_and_first_cell"} else None,
+        "pose_control_method": active_pose_control_method,
+        "pose_control_mode": active_pose_control_mode,
+        "pose_control_strength": float(pose_control_strength),
+        "pose_control_start_percent": float(pose_control_start_percent),
+        "pose_control_end_percent": float(pose_control_end_percent),
+        "pose_reference_encoder": active_pose_reference_encoder,
+        "pose_control_images_digest": _tensor_cache_digest(pose_control_images) if active_pose_control_method != "off" else None,
+    }
+    cache_resume_enabled = active_pose_control_method not in {"controlnet", "both"}
+    cache_fingerprints = [
+        _cell_cache_fingerprint("pose_sheet", cell, index, cache_settings)
+        for index, cell in enumerate(cells)
+    ]
     started = time.time()
     cached_cell_count = 0
     rendered_cell_count = 0
@@ -1024,8 +1080,8 @@ def _render_cells_internally(model: Any, clip: Any, vae: Any, cells: list[dict[s
     disable_pbar = not comfy.utils.PROGRESS_BAR_ENABLED
     for index, cell in enumerate(cells):
         comfy.model_management.throw_exception_if_processing_interrupted()
-        if cache_mode == "resume_and_save":
-            cached_image = _try_load_cached_cell(cell, sheet_name, index, expected_hw=(render_height, render_width))
+        if cache_mode == "resume_and_save" and cache_resume_enabled:
+            cached_image = _try_load_cached_cell(cell, sheet_name, index, expected_hw=(render_height, render_width), expected_fingerprint=cache_fingerprints[index])
             if cached_image is not None:
                 frames.append(cached_image)
                 cached_cell_count += 1
@@ -1156,7 +1212,7 @@ def _render_cells_internally(model: Any, clip: Any, vae: Any, cells: list[dict[s
         frames.append(image)
         rendered_cell_count += 1
         if cache_mode in {"save_cells", "resume_and_save"}:
-            _save_cell_to_store(image, cell, sheet_name, index)
+            _save_cell_to_store(image, cell, sheet_name, index, cache_fingerprint=cache_fingerprints[index])
         if (
             not self_references
             and reference_mode in {"first_cell", "user_and_first_cell"}
@@ -1171,6 +1227,8 @@ def _render_cells_internally(model: Any, clip: Any, vae: Any, cells: list[dict[s
         "batch_render": True,
         "cell_count": len(frames),
         "batch_cache_mode": cache_mode,
+        "cache_resume_enabled": bool(cache_resume_enabled),
+        "cache_resume_disabled_reason": "controlnet_state_not_fingerprintable" if not cache_resume_enabled else "",
         "cached_cell_count": cached_cell_count,
         "rendered_cell_count": rendered_cell_count,
         "requested_width": int(width),
@@ -1426,11 +1484,37 @@ def _render_expression_transfer_sheet(model: Any, clip: Any, vae: Any, cells: li
     source_mode = str(transfer_source or "generated_neutral").strip().lower()
     if source_mode not in {"generated_neutral", "connected_reference"}:
         raise ValueError("transfer_source must be generated_neutral or connected_reference")
+    cache_settings = {
+        "width": int(width),
+        "height": int(height),
+        "negative_prompt": str(negative_prompt or ""),
+        "seed": int(seed),
+        "steps": int(steps),
+        "cfg": float(cfg),
+        "sampler": str(sampler_name),
+        "scheduler": str(scheduler),
+        "seed_mode": str(seed_mode),
+        "reference_mode": str(reference_mode or "off"),
+        "reference_end_percent": float(reference_end_percent),
+        "reference_images_digest": _tensor_cache_digest(reference_images),
+        "transfer_source": source_mode,
+        "transfer_strength": float(transfer_strength),
+        "transfer_crop_factor": float(transfer_crop_factor),
+        "transfer_style_index": int(transfer_style_index),
+        "transfer_refine_mode": refine_mode,
+        "transfer_refine_denoise": float(transfer_refine_denoise),
+        "captured_expression": captured_expression_json,
+        "anchor_cells": anchor_cells or [],
+    }
+    cache_fingerprints = [
+        _cell_cache_fingerprint("expression_transfer", cell, index, cache_settings)
+        for index, cell in enumerate(cells)
+    ]
     cached_frames: dict[int, torch.Tensor] = {}
     missing_indices: list[int] = []
     if cache_mode == "resume_and_save":
         for index, cell in enumerate(cells):
-            cached = _try_load_cached_cell(cell, sheet_name, index)
+            cached = _try_load_cached_cell(cell, sheet_name, index, expected_fingerprint=cache_fingerprints[index])
             if cached is not None:
                 cached_frames[index] = cached
             else:
@@ -1495,7 +1579,7 @@ def _render_expression_transfer_sheet(model: Any, clip: Any, vae: Any, cells: li
             frame = rendered_batch[local_pos:local_pos + 1]
             cached_frames[cell_idx] = frame
             if cache_mode in {"save_cells", "resume_and_save"}:
-                _save_cell_to_store(frame, cells[cell_idx], sheet_name, cell_idx)
+                _save_cell_to_store(frame, cells[cell_idx], sheet_name, cell_idx, cache_fingerprint=cache_fingerprints[cell_idx])
                 saved_cell_count += 1
     else:
         anchor_report["source"] = "resumed_all_cells_from_disk_cache"

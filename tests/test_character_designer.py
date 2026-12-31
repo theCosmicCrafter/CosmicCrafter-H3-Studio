@@ -1124,6 +1124,17 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
                 self.assertEqual(rep2["cached_cell_count"], 2)
                 self.assertEqual(rep2["rendered_cell_count"], 0)
                 self.assertEqual(len(sample_calls), 0)
+
+                changed_cells = [dict(cell, prompt=cell["prompt"] + " changed") for cell in cells]
+                sample_calls.clear()
+                batch3, rep3 = sheet_nodes._render_cells_internally(
+                    object(), FakeClip(), FakeVae(), changed_cells, "neg", 32, 32, 10, 2, 1.0, "euler", "simple", "fixed",
+                    reference_images=ref_3d, reference_mode="user", sheet_name="cache_test", batch_cache_mode="resume_and_save",
+                )
+                self.assertEqual(tuple(batch3.shape), (2, 32, 32, 3))
+                self.assertEqual(rep3["cached_cell_count"], 0)
+                self.assertEqual(rep3["rendered_cell_count"], 2)
+                self.assertEqual(len(sample_calls), 2)
         finally:
             sheet_nodes._output_directory = orig_out_dir
             for k, v in prev_modules.items():
