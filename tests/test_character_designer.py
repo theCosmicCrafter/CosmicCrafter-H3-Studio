@@ -1429,10 +1429,14 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
             "openpose": torch.zeros((1, 32, 32, 3), dtype=torch.float32),
         }
         mixed_out = Builder.execute(control_packs={"control_pack0": core["control_pack"], "control_pack1": live_small}, pass_type="openpose")
-        mixed_batch, _, mixed_count, mixed_w, mixed_h = getattr(mixed_out, "args", mixed_out)
+        mixed_batch, mixed_report_json, mixed_count, mixed_w, mixed_h = getattr(mixed_out, "args", mixed_out)
         self.assertEqual(mixed_count, 5)
         self.assertEqual(tuple(mixed_batch.shape), (5, 64, 64, 3))
         self.assertEqual((mixed_w, mixed_h), (64, 64))
+        mixed_report = json.loads(mixed_report_json)
+        live_report = mixed_report["order"][-1]
+        self.assertEqual((live_report["width"], live_report["height"]), (64, 64))
+        self.assertEqual((live_report["source_width"], live_report["source_height"]), (32, 32))
 
         decoded_native = Poser.decode_sheet_pack(
             {"schema": "character-designer-sheet-pack/v1", "frames": [{"id": "front", "passes": {"openpose": b64}}]},
@@ -1865,6 +1869,13 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         }
         with self.assertRaisesRegex(ValueError, "missing or incomplete"):
             Builder.execute(control_packs={"control_pack0": incomplete_active}, pass_type="normal")
+        invalid_batch_active = {
+            "manifest": {"control_mode": "sheet_pack", "passes": ["normal"]},
+            "normal": torch.zeros((1, 16, 16, 3), dtype=torch.float32),
+            "sheet_pack": {"frames": [{"id": "front"}], "passes": {"normal": torch.zeros((0, 16, 16, 3), dtype=torch.float32)}},
+        }
+        with self.assertRaisesRegex(ValueError, "not a non-empty IMAGE batch"):
+            Builder.execute(control_packs={"control_pack0": invalid_batch_active}, pass_type="normal")
         turntable_pack = {
             "manifest": {"control_mode": "turntable_pack", "passes": ["openpose"]},
             "turntable_pack": pack["sheet_pack"],
@@ -1963,6 +1974,18 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertEqual(restored.cells[0].pose_prompt_override, "Match the seated controlled pose.")
         self.assertEqual(restored.cells[0].pose_label_override, "Captured seated pose")
 
+    def test_from_control_labels_accept_semicolons(self):
+        out = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(
+            character_description="A test character",
+            pose_set="from_control",
+            custom_poses="Seated; Arms Raised",
+            pose_control_images=torch.zeros((2, 16, 16, 3), dtype=torch.float32),
+        )
+        cells = json.loads(out[1])["cells"]
+        self.assertEqual(len(cells), 2)
+        self.assertEqual(cells[0]["caption"], "Seated")
+        self.assertEqual(cells[1]["caption"], "Arms Raised")
+
     def test_frontend_hardening_regressions_present(self):
         repo = Path(__file__).resolve().parents[1]
         rig_src = (repo / "character_designer" / "frontend" / "skeletonRig.js").read_text(encoding="utf-8")
@@ -1988,7 +2011,7 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertIn("controlModeTrackingSuspended", app_src)
         self.assertIn("sceneEditRevision += 1", app_src)
         self.assertIn("state_revision: sceneEditRevision", app_src)
-        self.assertIn("state_revision: captureRevision", app_src)
+        self.assertIn("state_revision: revision", app_src)
         self.assertIn("retryStale", app_src)
         self.assertIn("restoredRevision", app_src)
         self.assertIn("poseEstimateGeneration", app_src)
@@ -1997,6 +2020,12 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertIn("rootInsideMesh", rig_src)
         self.assertIn("_cdspHost", planner_js)
         self.assertIn("pose_name", app_src)
+        self.assertIn("postSheetPack", app_src)
+        self.assertIn("sceneEditRevision !== sendRevision", app_src)
+        self.assertIn("autoSyncTimer = setTimeout(autoSyncScene, 0)", app_src)
+        self.assertIn("projectionYawRad", rig_src)
+        self.assertIn("VIEW_VARIANT_AXIS", planner_js)
+        self.assertIn("preserveOrder", planner_js)
         self.assertIn("activeControlMode = \"single_pose\"", app_src)
         self.assertIn("from_control", planner_js)
         self.assertIn("splitControlLabels", planner_js)

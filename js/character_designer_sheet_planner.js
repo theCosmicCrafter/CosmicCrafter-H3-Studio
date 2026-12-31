@@ -20,6 +20,15 @@ const VIEWS = [
   ["breasts", "Breasts"], ["groin", "Groin"], ["butt", "Butt"],
 ].map(([key, label]) => ({ key, label }));
 
+const VIEW_VARIANT_AXIS = {
+  front: "pose", "three-quarter": "pose", "three-quarter-right": "pose", profile: "pose",
+  "profile-left": "pose", "profile-right": "pose", "three-quarter-back": "pose", back: "pose",
+  "high-angle": "pose", "low-angle": "pose", "over-shoulder": "pose",
+  face: "expression", portrait: "expression", "portrait-three-quarter": "expression",
+  "face-profile": "expression", "face-profile-left": "expression", "face-profile-right": "expression",
+  "face-three-quarter": "expression", eyes: "expression", mouth: "expression",
+};
+
 const EXPRESSIONS = [
   ["neutral", "Neutral"], ["smile", "Smile"], ["smirk", "Smirk"], ["frown", "Frown"],
   ["anger", "Anger"], ["fear", "Fear"], ["surprised", "Surprised"], ["embarrassed", "Embarrassed"],
@@ -103,13 +112,14 @@ function splitControlLabels(value) {
 function sameKeys(a, b) {
   return a.length === b.length && a.every((value, index) => value === b[index]);
 }
-function normalizeSelectionKeys(keys, canonical, allowExtra = false) {
+function normalizeSelectionKeys(keys, canonical, allowExtra = false, preserveOrder = false) {
   const seen = new Set();
   const deduped = [];
   for (const key of keys) {
     if (key && !seen.has(key)) { seen.add(key); deduped.push(key); }
   }
   const canonicalSet = new Set(canonical.map(x => x.key));
+  if (preserveOrder) return allowExtra ? deduped : deduped.filter(key => canonicalSet.has(key));
   const ordered = canonical.map(x => x.key).filter(key => seen.has(key));
   if (!allowExtra) return ordered;
   for (const key of deduped) if (!canonicalSet.has(key)) ordered.push(key);
@@ -380,7 +390,7 @@ function readSelection(node, config) {
     return labels.length ? labels : ["Control Pose 1"];
   }
   if (preset !== "custom" && config.presets[preset]) return [...config.presets[preset]];
-  return normalizeSelectionKeys(splitKeys(widgetValue(node, config.customWidget, "")), config.items, Boolean(config.allowExtra));
+  return normalizeSelectionKeys(splitKeys(widgetValue(node, config.customWidget, "")), config.items, Boolean(config.allowExtra), true);
 }
 function writeSelection(node, config, keys) {
   const normalized = normalizeSelectionKeys(keys, config.items, Boolean(config.allowExtra));
@@ -396,7 +406,10 @@ function selectionCount(node, type) {
   const mode = widgetValue(node, "sheet_mode", "pose_sheet");
   const poses = readSelection(node, selectionConfig(type, "pose")).length;
   const views = readSelection(node, selectionConfig(type, "view")).length;
-  if (mode === "pose_sheet") return poses;
+  if (mode === "pose_sheet") {
+    const activeView = readSelection(node, selectionConfig(type, "view"))[0] || "front";
+    return (VIEW_VARIANT_AXIS[activeView] || "single") === "pose" ? poses : 1;
+  }
   if (mode === "view_sheet") return views;
   return poses * views;
 }
@@ -416,6 +429,9 @@ function cellDescriptors(node, type) {
   if (mode === "pose_sheet") {
     const activeView = views[0] || "front";
     const fromControl = widgetValue(node, "pose_set", "") === "from_control";
+    if ((VIEW_VARIANT_AXIS[activeView] || "single") !== "pose") {
+      return [{ key: "neutral", iconKind: "view", label: `${poseLabel("neutral")} · ${viewLabel(activeView)}`, id: `${activeView}-neutral-neutral` }];
+    }
     return poses.map((key, index) => ({ key, iconKind: "pose", label: poseLabel(key), id: fromControl ? `control-${index + 1}` : `${activeView}-${key}-neutral` }));
   }
   if (mode === "view_sheet") return views.map(key => ({ key, iconKind: "view", label: viewLabel(key), id: `${key}-neutral-neutral` }));
