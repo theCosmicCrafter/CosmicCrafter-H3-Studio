@@ -372,6 +372,7 @@ class CharacterDesigner3DPoser(io.ComfyNode):
             return None
         frames_meta = []
         pass_lists = {}
+        source_size = None
         for frame in pack["frames"]:
             frames_meta.append({
                 "id": frame["id"],
@@ -383,10 +384,14 @@ class CharacterDesigner3DPoser(io.ComfyNode):
                 if not encoded:
                     continue
                 img = cls.decode_pil(encoded, flip)
-                if img.size != (width, height):
-                    img = img.resize((width, height), Image.Resampling.BILINEAR)
+                if source_size is None:
+                    source_size = img.size
+                elif img.size != source_size:
+                    raise ValueError("sheet_pack frames must share one capture size; recapture the pack instead of mixing resolutions")
                 arr = np.array(img).astype(np.float32) / 255.0
                 pass_lists.setdefault(pass_name, []).append(torch.from_numpy(arr)[None,])
+        if source_size is not None:
+            width, height = source_size
         passes = {
             name: torch.cat(tensors, dim=0).clamp(0, 1).contiguous()
             for name, tensors in pass_lists.items()

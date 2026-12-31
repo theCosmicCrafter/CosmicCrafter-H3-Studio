@@ -1391,6 +1391,15 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertEqual(tuple(batch_tensor.shape), (4, 64, 64, 3))
         self.assertEqual(count, 4)
 
+        decoded_native = Poser.decode_sheet_pack(
+            {"schema": "character-designer-sheet-pack/v1", "frames": [{"id": "front", "passes": {"openpose": b64}}]},
+            False,
+            128,
+            32,
+        )
+        self.assertEqual((decoded_native["width"], decoded_native["height"]), (64, 64))
+        self.assertEqual(tuple(decoded_native["passes"]["openpose"].shape), (1, 64, 64, 3))
+
         pack_only_id = "test-sheet-pack-status-node"
         Poser.store_sheet_pack(
             pack_only_id,
