@@ -810,6 +810,17 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertEqual(tuple(result[0].shape), (1, 8, 6, 3))
         self.assertAlmostEqual(float(result[0].mean()), 0.4, places=5)
 
+    def test_pose_control_batch_builder_rejects_uncaptured_fallback_pack(self):
+        pack = {
+            "openpose": torch.zeros((1, 8, 6, 3)),
+            "manifest": {"width": 6, "height": 8, "available": False, "passes": []},
+        }
+        with self.assertRaisesRegex(ValueError, "no captured control passes"):
+            control_companions.CharacterDesignerPoseControlBatchBuilder.execute(
+                control_packs={"control_pack0": pack},
+                pass_type="openpose",
+            )
+
     def test_pose_control_mapping_and_resize_helpers(self):
         self.assertEqual(sheet_nodes._pose_control_index({"pose": "neutral"}, 7, "canonical_pose_order"), 0)
         self.assertEqual(sheet_nodes._pose_control_index({"pose": "neutral"}, 7, "repeat_first"), 0)

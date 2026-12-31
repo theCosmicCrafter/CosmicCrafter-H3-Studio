@@ -219,7 +219,9 @@ class CharacterDesignerPoseControlBatchBuilder(io.ComfyNode):
             manifest = control_pack.get("manifest") or {}
             passes = manifest.get("passes", [])
             required_source_passes = {"label_id", "color_id"} if pass_type == "color_id" else {pass_type}
-            if isinstance(passes, list) and passes and not required_source_passes.intersection(str(item) for item in passes):
+            if isinstance(passes, list) and not passes:
+                raise ValueError(f"{slot} has no captured control passes; pose the Poser node and click Send to node before queueing")
+            if isinstance(passes, list) and not required_source_passes.intersection(str(item) for item in passes):
                 raise ValueError(f"{slot} does not contain the requested {pass_type!r} pass; available passes: {', '.join(str(item) for item in passes)}")
             frame = control_pack.get(pass_type)
             if frame is None or not torch.is_tensor(frame) or len(frame.shape) != 4 or int(frame.shape[0]) != 1:
