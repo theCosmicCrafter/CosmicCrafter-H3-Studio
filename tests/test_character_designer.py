@@ -1587,6 +1587,34 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         normalized = Poser.normalize_sheet_pack(valid_pack)
         self.assertEqual(len(normalized["frames"]), 2)
         self.assertEqual(set(normalized["frames"][1]["passes"]), {"openpose"})
+        self.assertEqual(normalized["complete_passes"], ["openpose"])
+
+    def test_sheet_pack_decode_skips_incomplete_passes(self):
+        import base64
+        import io
+        from PIL import Image
+        poser_mod = importlib.import_module("h3studio_test.character_designer.poser_node")
+        Poser = poser_mod.CharacterDesigner3DPoser
+        buf = io.BytesIO()
+        Image.new("RGB", (16, 16), (20, 40, 60)).save(buf, format="PNG")
+        image = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+        pack = {"schema": "character-designer-sheet-pack/v1", "frames": [
+            {"id": "front", "passes": {"openpose": image, "depth": image}},
+            {"id": "back", "passes": {"openpose": image}},
+        ]}
+        decoded_names = []
+        original_decode_pil = Poser.decode_pil
+        def tracking_decode(cls, encoded, *args, **kwargs):
+            decoded_names.append(encoded)
+            return original_decode_pil(encoded, *args, **kwargs)
+        Poser.decode_pil = classmethod(tracking_decode)
+        try:
+            decoded = Poser.decode_sheet_pack(pack, False, 16, 16)
+        finally:
+            Poser.decode_pil = original_decode_pil
+        self.assertIsNotNone(decoded)
+        self.assertEqual(sorted(decoded["passes"]), ["openpose"])
+        self.assertEqual(len(decoded_names), 2)
 
     def test_sheet_pack_memory_limit_reclaims_other_packs(self):
         poser_mod = importlib.import_module("h3studio_test.character_designer.poser_node")

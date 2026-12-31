@@ -590,6 +590,7 @@ class CharacterDesigner3DPoser(io.ComfyNode):
             "preset": str(pack.get("preset") or "custom"),
             "objects": clean_objects,
             "frames": clean_frames,
+            "complete_passes": sorted(complete_passes),
         }
 
     @classmethod
@@ -623,6 +624,7 @@ class CharacterDesigner3DPoser(io.ComfyNode):
         if not pack:
             return None
         frame_count = len(pack["frames"])
+        shared_passes = set(pack.get("complete_passes") or SHEET_PACK_PASS_KEYS)
         frames_meta = []
         pass_tensors = {}
         pass_frame_counts = {}
@@ -646,6 +648,8 @@ class CharacterDesigner3DPoser(io.ComfyNode):
                 "pose_name": frame.get("pose_name") or "",
             })
             for pass_name in SHEET_PACK_PASS_KEYS:
+                if pass_name not in shared_passes:
+                    continue
                 encoded = frame["passes"].get(pass_name)
                 if not encoded:
                     continue
