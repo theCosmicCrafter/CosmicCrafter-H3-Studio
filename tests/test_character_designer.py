@@ -2249,6 +2249,8 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertIn("scheduleAutoSync", app_src)
         self.assertIn("restorePendingAutoSync", app_src)
         self.assertIn('out.control_mode === "single_pose"', app_src)
+        self.assertIn('await sendMemoryToNode("single_pose")', app_src)
+        self.assertIn('-frame Sheet Pack', app_src)
         self.assertIn("sceneEditRevision !== sendRevision", app_src)
         self.assertIn("scheduleAutoSync(0)", app_src)
         self.assertIn("projectionYawRad", rig_src)

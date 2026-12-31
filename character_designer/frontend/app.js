@@ -1628,6 +1628,7 @@ async function captureTurntableSheetPack(presetKey) {
         }
         if (sceneEditRevision !== captureBaseRevision) {
             activeControlMode = "single_pose";
+            await sendMemoryToNode("single_pose");
             showStatus("Scene changed during Sheet Pack capture; using the current single pose instead.");
             return;
         }
@@ -1673,13 +1674,14 @@ async function captureTurntableSheetPack(presetKey) {
         }
         if (out.status === "stale" || sceneEditRevision !== captureRevision) {
             activeControlMode = "single_pose";
+            await sendMemoryToNode("single_pose");
             showStatus("Scene changed during Sheet Pack capture; using the current single pose instead.");
             return;
         }
         sceneEditRevision += 1;
         await sendMemoryToNode("sheet_pack");
         captureSucceeded = true;
-        showStatus(`Captured ${frames.length}-view Sheet Pack (${presetKey})!`);
+        showStatus(`Captured ${frames.length}-frame Sheet Pack (${presetKey})!`);
     } finally {
         if (!captureSucceeded && restorePendingAutoSync) scheduleAutoSync(0);
     }
