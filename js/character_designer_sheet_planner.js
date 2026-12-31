@@ -587,12 +587,15 @@ function makePresetControl(node, type, kind) {
     const option = document.createElement("option"); option.value = value; option.textContent = label; select.append(option);
   }
   select.value = widgetValue(node, config.setWidget, "custom");
+  select.dataset.cdspPresetKind = `${type}-${kind}`;
   select.addEventListener("change", () => {
+    const hadFocus = document.activeElement === select;
     const value = select.value;
     if (value === "from_control") setWidget(node, config.setWidget, value);
     else if (value !== "custom" && config.presets[value]) writeSelection(node, config, config.presets[value]);
     else setWidget(node, config.setWidget, "custom");
     node._cdspRender?.();
+    if (hadFocus) node._cdspHost?.querySelector(`select[data-cdsp-preset-kind="${type}-${kind}"]`)?.focus();
   });
   return select;
 }
@@ -773,13 +776,16 @@ function renderPlanner(root, node, type) {
     const viewConfig = selectionConfig(type, "view");
     const activeView = readSelection(node, viewConfig)[0] || "front";
     const viewSelect = makeSelect(VIEWS.map(v => [v.key, `View: ${v.label}`]), activeView, value => {
+      const hadFocus = document.activeElement === viewSelect;
       if (value === "front") setWidget(node, "view_set", "front_only");
       else {
         setWidget(node, "view_set", "custom");
         setWidget(node, "custom_views", value);
       }
       node._cdspRender?.();
+      if (hadFocus) node._cdspHost?.querySelector('select[data-cdsp-active-view="true"]')?.focus();
     });
+    viewSelect.dataset.cdspActiveView = "true";
     viewSelect.className = "cdsp-preset";
     modeRow.append(viewSelect);
   }
