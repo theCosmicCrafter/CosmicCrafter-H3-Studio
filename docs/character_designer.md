@@ -54,7 +54,7 @@ The interface provides:
 - pose-sheet mode tabs for poses, views, and matrices;
 - preset dropdowns plus manual custom selection;
 - live selected-cell counts, including matrix cross-products;
-- an interactive cell inspector for per-cell pose/view/prompt metadata and optional per-cell seed overrides;
+- an interactive cell inspector for cell index, ID, planned pixel dimensions, and labels;
 - Layout, Style, Prompts, and Settings tabs that expose the canonical text, negative-prompt, reference, sheet-name, layout, dimension, caption, backdrop, composer-color, fit, prompt-serialization, and internal-batch controls without showing duplicate raw widgets;
 - an exact-geometry layout preview derived from the same rows, columns, padding, gaps, captions, and aspect calculations used by the backend compositor, with mannequin artwork as a visual guide;
 - batch disk-cache controls for long runs (`off`, `save_cells`, `resume_and_save`).

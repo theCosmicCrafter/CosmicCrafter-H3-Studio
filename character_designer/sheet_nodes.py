@@ -245,7 +245,7 @@ def _compact_caption(cell: SheetCell, cells: list[SheetCell]) -> str:
     if len(expressions) > 1:
         return cell.expression_label
     if len(poses) > 1:
-        return cell.pose_option.label
+        return cell.pose_label_override.strip() or cell.pose_option.label
     return cell.label
 
 
@@ -370,8 +370,11 @@ def _plan_execute(
     fit: str,
     prompt_style: str,
     embed_negative_in_prompt: bool,
+    cell_overrides: Any = None,
 ) -> io.NodeOutput:
     raw_cells = _make_cells(mode, pose_keys, view_keys, expression_keys)
+    if callable(cell_overrides):
+        raw_cells = [dict(cell, **(cell_overrides(index, cell) or {})) for index, cell in enumerate(raw_cells)]
     layout_spec = _layout_spec(layout, columns, short_edge, aspect, gap, padding, captions, background_color, fit)
     _spec, cells, cell_payload, layout_payload, sheet_prompt = _sheet_payload(
         sheet_type=sheet_type,
@@ -570,7 +573,7 @@ def _conditioning_set_values_with_timestep_range(conditioning: Any, values: dict
             out.append(entry)
             continue
         if intersect_start > cond_start:
-            out.extend(_conditioning_set_values([entry], {"start_percent": cond_start, "end_percent": intersect_start - eps}))
+            out.extend(_conditioning_set_values([entry], {"start_percent": cond_start, "end_percent": intersect_start}))
         ranged_values = dict(values)
         ranged_values.update({"start_percent": intersect_start, "end_percent": intersect_end})
         out.extend(_conditioning_set_values([entry], ranged_values))
@@ -637,7 +640,7 @@ def _with_scheduled_reference_latents(
             continue
         for pos, (a, b, refs) in enumerate(active_slices):
             s = a if pos == 0 else min(b, a + eps)
-            e = b if pos == len(active_slices) - 1 else max(s, b - eps)
+            e = b
             values: dict[str, Any] = {"start_percent": s, "end_percent": e}
             if refs:
                 values["reference_latents"] = refs
@@ -825,7 +828,7 @@ def _encode_scheduled_reference_conditioning(
     out: list[Any] = []
     for pos, (a, b, slice_id_refs, slice_id_frames, has_pose) in enumerate(slices):
         s = a if pos == 0 else min(b, a + eps)
-        e = b if pos == len(slices) - 1 else max(s, b - eps)
+        e = b
 
         slice_refs = list(slice_id_refs)
         slice_frames = list(slice_id_frames)
@@ -904,6 +907,145 @@ def _tensor_cache_digest(tensor: Any) -> str | None:
     arr = tensor.detach().to(device="cpu", dtype=torch.float32).contiguous().numpy()
     digest.update(arr.tobytes())
     return digest.hexdigest()
+
+
+def _sampled_tensor_bytes(tensor: Any, samples: int = 16) -> bytes | None:
+    if not torch.is_tensor(tensor):
+        return None
+    try:
+        flat = tensor.detach().reshape(-1)
+        if int(flat.numel()) < 1:
+            return b""
+        count = min(int(samples), int(flat.numel()))
+        indices = torch.linspace(0, int(flat.numel()) - 1, count, device=flat.device).round().long()
+        values = flat[indices].detach().cpu()
+        if values.is_complex():
+            values = torch.view_as_real(values)
+        if values.dtype not in {torch.float32, torch.float64}:
+            values = values.to(dtype=torch.float32)
+        return values.contiguous().numpy().tobytes()
+    except Exception:
+        return None
+
+
+def _digest_patch_value(value: Any, digest: Any, depth: int = 0) -> bool:
+    if depth > 5:
+        return False
+    if torch.is_tensor(value):
+        sample = _sampled_tensor_bytes(value)
+        if sample is None:
+            return False
+        digest.update(b"tensor")
+        digest.update(str(tuple(int(dim) for dim in value.shape)).encode("utf-8"))
+        digest.update(str(value.dtype).encode("utf-8"))
+        digest.update(sample)
+        return True
+    if isinstance(value, dict):
+        if len(value) > 4096:
+            return False
+        digest.update(b"dict")
+        for key in sorted(value.keys(), key=str):
+            digest.update(str(key).encode("utf-8", "replace"))
+            if not _digest_patch_value(value[key], digest, depth + 1):
+                return False
+        return True
+    if isinstance(value, (list, tuple)):
+        if len(value) > 256:
+            return False
+        digest.update(b"seq")
+        for item in value:
+            if not _digest_patch_value(item, digest, depth + 1):
+                return False
+        return True
+    if value is None or isinstance(value, (str, bytes, int, float, bool)):
+        digest.update(repr(value).encode("utf-8", "replace"))
+        return True
+    return False
+
+
+def _state_dict_owner(component: Any) -> Any | None:
+    candidates = [component]
+    for attr in ("model", "cond_stage_model", "first_stage_model"):
+        try:
+            candidates.append(getattr(component, attr, None))
+        except Exception:
+            pass
+    for candidate in candidates:
+        if candidate is not None and callable(getattr(candidate, "state_dict", None)):
+            return candidate
+    return None
+
+
+def _diffusion_component_digest(component: Any) -> str | None:
+    """Return a deterministic sampled identity digest for a Comfy diffusion component.
+
+    Full multi-GB weight hashes would defeat the cache they protect, so this hashes the
+    state-dict structure plus deterministic samples. Patch contents are included when they
+    are representable; hook/model-option state that cannot be fingerprinted makes the
+    component ineligible for disk-cache resume instead of risking stale reuse.
+    """
+    if component is None:
+        return None
+    try:
+        if getattr(component, "current_hooks", None) is not None or getattr(component, "forced_hooks", None) is not None:
+            return None
+        model_options = getattr(component, "model_options", None)
+        if isinstance(model_options, dict):
+            meaningful_options = {
+                key: value for key, value in model_options.items()
+                if key != "transformer_options" or value
+            }
+            if meaningful_options:
+                return None
+        additional_models = getattr(component, "additional_models", None)
+        if additional_models:
+            return None
+
+        digest = hashlib.sha256()
+        digest.update((type(component).__module__ + "." + type(component).__qualname__).encode("utf-8", "replace"))
+        owner = _state_dict_owner(component)
+        if owner is None:
+            return None
+        state = owner.state_dict()
+        keys = sorted(str(key) for key in state.keys())
+        digest.update(str(len(keys)).encode("ascii"))
+        if keys:
+            for key in keys:
+                tensor = state[key]
+                digest.update(key.encode("utf-8", "replace"))
+                if torch.is_tensor(tensor):
+                    digest.update(str(tuple(int(dim) for dim in tensor.shape)).encode("utf-8"))
+                    digest.update(str(tensor.dtype).encode("utf-8"))
+                else:
+                    digest.update(type(tensor).__qualname__.encode("utf-8", "replace"))
+            step = max(1, len(keys) // 128)
+            sampled_keys = keys[::step][:128]
+            for key in sampled_keys:
+                tensor = state[key]
+                if torch.is_tensor(tensor):
+                    sample = _sampled_tensor_bytes(tensor)
+                    if sample is None:
+                        return None
+                    digest.update(sample)
+        for patch_attr in ("patches", "object_patches", "weight_wrapper_patches"):
+            patches = getattr(component, patch_attr, None)
+            if patches:
+                digest.update(patch_attr.encode("ascii"))
+                if not _digest_patch_value(patches, digest):
+                    return None
+        return digest.hexdigest()
+    except Exception:
+        return None
+
+
+def _diffusion_component_cache_settings(model: Any, clip: Any, vae: Any) -> tuple[dict[str, Any], str]:
+    digests = {
+        "model": _diffusion_component_digest(model),
+        "clip": _diffusion_component_digest(clip),
+        "vae": _diffusion_component_digest(vae),
+    }
+    missing = [name for name, value in digests.items() if not value]
+    return digests, "+".join(missing)
 
 
 def _cell_cache_fingerprint(kind: str, cell: dict[str, Any], cell_index: int, settings: dict[str, Any]) -> str:
@@ -1046,7 +1188,13 @@ def _render_cells_internally(model: Any, clip: Any, vae: Any, cells: list[dict[s
             if required_indices and max(required_indices) >= pose_control_count:
                 raise ValueError(f"canonical_pose_order requires control images in canonical 13-pose order through index {max(required_indices)}, but received {pose_control_count} image(s)")
         # Control references are encoded after crop/resize alignment inside the cell loop.
+    first_reference_cell = next(
+        (cell for cell in cells if _use_reference_conditioning_for_view(cell.get("view"))),
+        None,
+    )
+    diffusion_component_digests, unfingerprintable_components = _diffusion_component_cache_settings(model, clip, vae)
     cache_settings = {
+        "diffusion_components": diffusion_component_digests,
         "render_width": render_width,
         "render_height": render_height,
         "negative_prompt": str(negative_prompt or ""),
@@ -1059,7 +1207,7 @@ def _render_cells_internally(model: Any, clip: Any, vae: Any, cells: list[dict[s
         "reference_mode": reference_mode,
         "reference_end_percent": float(reference_end_percent),
         "reference_images_digest": _tensor_cache_digest(reference_images) if reference_mode in {"user", "user_and_first_cell"} else None,
-        "first_cell_reference_source": cells[0] if reference_mode in {"first_cell", "user_and_first_cell"} and cells else None,
+        "first_cell_reference_source": first_reference_cell if reference_mode in {"first_cell", "user_and_first_cell"} else None,
         "pose_control_method": active_pose_control_method,
         "pose_control_mode": active_pose_control_mode,
         "pose_control_strength": float(pose_control_strength),
@@ -1068,7 +1216,12 @@ def _render_cells_internally(model: Any, clip: Any, vae: Any, cells: list[dict[s
         "pose_reference_encoder": active_pose_reference_encoder,
         "pose_control_images_digest": _tensor_cache_digest(pose_control_images) if active_pose_control_method != "off" else None,
     }
-    cache_resume_enabled = active_pose_control_method not in {"controlnet", "both"}
+    cache_resume_disabled_reason = ""
+    if active_pose_control_method in {"controlnet", "both"}:
+        cache_resume_disabled_reason = "controlnet_state_not_fingerprintable"
+    elif unfingerprintable_components:
+        cache_resume_disabled_reason = "diffusion_component_state_not_fingerprintable:" + unfingerprintable_components
+    cache_resume_enabled = not cache_resume_disabled_reason
     cache_fingerprints = [
         _cell_cache_fingerprint("pose_sheet", cell, index, cache_settings)
         for index, cell in enumerate(cells)
@@ -1229,7 +1382,7 @@ def _render_cells_internally(model: Any, clip: Any, vae: Any, cells: list[dict[s
         "cell_count": len(frames),
         "batch_cache_mode": cache_mode,
         "cache_resume_enabled": bool(cache_resume_enabled),
-        "cache_resume_disabled_reason": "controlnet_state_not_fingerprintable" if not cache_resume_enabled else "",
+        "cache_resume_disabled_reason": cache_resume_disabled_reason,
         "cached_cell_count": cached_cell_count,
         "rendered_cell_count": rendered_cell_count,
         "requested_width": int(width),
@@ -1489,7 +1642,15 @@ def _render_expression_transfer_sheet(model: Any, clip: Any, vae: Any, cells: li
     source_mode = str(transfer_source or "generated_neutral").strip().lower()
     if source_mode not in {"generated_neutral", "connected_reference"}:
         raise ValueError("transfer_source must be generated_neutral or connected_reference")
+    diffusion_required = source_mode == "generated_neutral" or refine_mode != "off"
+    if diffusion_required:
+        diffusion_component_digests, unfingerprintable_components = _diffusion_component_cache_settings(model, clip, vae)
+    else:
+        diffusion_component_digests, unfingerprintable_components = {"not_used": True}, ""
+    cache_resume_disabled_reason = "diffusion_component_state_not_fingerprintable:" + unfingerprintable_components if unfingerprintable_components else ""
+    cache_resume_enabled = not cache_resume_disabled_reason
     cache_settings = {
+        "diffusion_components": diffusion_component_digests,
         "width": int(width),
         "height": int(height),
         "negative_prompt": str(negative_prompt or ""),
@@ -1517,7 +1678,7 @@ def _render_expression_transfer_sheet(model: Any, clip: Any, vae: Any, cells: li
     ]
     cached_frames: dict[int, torch.Tensor] = {}
     missing_indices: list[int] = []
-    if cache_mode == "resume_and_save":
+    if cache_mode == "resume_and_save" and cache_resume_enabled:
         for index, cell in enumerate(cells):
             cached = _try_load_cached_cell(cell, sheet_name, index, expected_fingerprint=cache_fingerprints[index])
             if cached is not None:
@@ -1602,6 +1763,8 @@ def _render_expression_transfer_sheet(model: Any, clip: Any, vae: Any, cells: li
         "expression_render_mode": "transfer",
         "cell_count": len(cells),
         "batch_cache_mode": cache_mode,
+        "cache_resume_enabled": bool(cache_resume_enabled),
+        "cache_resume_disabled_reason": cache_resume_disabled_reason,
         "resumed_cell_count": resumed_cell_count,
         "rendered_cell_count": rendered_cell_count,
         "saved_cell_count": saved_cell_count,
@@ -1757,6 +1920,26 @@ class CharacterDesignerPoseSheetPlanner(io.ComfyNode):
             "custom": [],
         }
         view_keys = _choose_keys(view_set, view_presets, custom_views, set(VIEW_KEYS), "view keys")
+        control_pose_override = None
+        if is_from_control or (str(sheet_mode or "").strip().lower() == "view_sheet" and pose_control_active):
+            def control_pose_override(index, _cell):
+                if not is_from_control:
+                    return {
+                        "pose_prompt_override": "Keep the exact pose and limb positions shown in the connected 3D pose control reference for this camera angle.",
+                    }
+                custom_label = custom_control_labels[index] if index < len(custom_control_labels) else f"Control Pose {index + 1}"
+                if index < len(custom_control_labels):
+                    replacement_pose = f"{custom_label} as described by the connected 3D pose control reference."
+                else:
+                    replacement_pose = "Match the exact body pose, limb placement, and framing shown in the connected 3D pose control reference."
+                return {
+                    "id": f"control-{index + 1}",
+                    "pose": custom_label.lower().replace(" ", "-")[:48],
+                    "caption": custom_label,
+                    "pose_prompt_override": replacement_pose,
+                    "pose_label_override": custom_label,
+                }
+
         planned = _plan_execute(
             sheet_type="pose_sheet", mode=sheet_mode, name=str(sheet_name or "pose_sheet"), character_description=character_description,
             negative_prompt=negative_prompt, medium=medium, reference_roles=reference_roles, reference_style=reference_style,
@@ -1764,37 +1947,8 @@ class CharacterDesignerPoseSheetPlanner(io.ComfyNode):
             layout=layout, columns=columns, short_edge=short_edge, aspect=aspect, gap=gap, padding=padding,
             captions=captions, background=background, background_color=background_color, fit=fit,
             prompt_style=prompt_style, embed_negative_in_prompt=embed_negative_in_prompt,
+            cell_overrides=control_pose_override,
         )
-        if is_from_control or (str(sheet_mode or "").strip().lower() == "view_sheet" and pose_control_active):
-            neutral_pose_prompt = (
-                "Standing neutral with the weight even on both feet, arms relaxed at the sides, "
-                "hands open and clear of the body, chin level."
-            )
-            cells_doc = json.loads(planned[1])
-            for idx, cell in enumerate(cells_doc.get("cells", [])):
-                if is_from_control:
-                    custom_label = custom_control_labels[idx] if idx < len(custom_control_labels) else f"Control Pose {idx + 1}"
-                    replacement_pose = (
-                        custom_label
-                        if idx < len(custom_control_labels)
-                        else "Match the exact body pose, limb placement, and framing shown in the connected 3D pose control reference."
-                    )
-                    cell["pose"] = custom_label.lower().replace(" ", "-")[:48]
-                    cell["label"] = custom_label
-                    cell["caption"] = custom_label
-                    cell["id"] = f"control-{idx + 1}"
-                else:
-                    replacement_pose = "Keep the exact pose and limb positions shown in the connected 3D pose control reference for this camera angle."
-                prompt_text = str(cell.get("prompt") or "")
-                if neutral_pose_prompt in prompt_text:
-                    cell["prompt"] = prompt_text.replace(neutral_pose_prompt, replacement_pose)
-                else:
-                    cell["prompt"] = f"{prompt_text.rstrip()}\n{replacement_pose}".strip()
-            planned = io.NodeOutput(
-                planned[0],
-                json.dumps(cells_doc, ensure_ascii=False, sort_keys=True, separators=(",", ":")),
-                *planned[2:],
-            )
         pose_control_options = {
             "images": pose_control_images,
             "control_net": pose_control_net,

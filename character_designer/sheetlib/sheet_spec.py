@@ -1147,6 +1147,10 @@ class SheetCell:
     #: Latent continuation for this cell: ``inherit`` (the render setting), ``on`` or
     #: ``off``. The first cell of a sheet never continues - there is nothing before it.
     continuity: str = DEFAULT_CELL_CONTINUITY
+    #: Optional pose text supplied by an external control rig. It replaces the canonical
+    #: pose option in prompts while keeping the original key available for serialization.
+    pose_prompt_override: str = ""
+    pose_label_override: str = ""
 
     @property
     def view_option(self) -> SheetOption:
@@ -1173,7 +1177,7 @@ class SheetCell:
             return self.caption.strip()
         parts = [self.view_option.label]
         if self.view in ("front", "profile", "back"):
-            parts.append(self.pose_option.label)
+            parts.append(self.pose_label_override.strip() or self.pose_option.label)
         if self.view in ("face", "portrait", "portrait-three-quarter"):
             parts.append(self.expression_label)
         return " · ".join(parts)
@@ -3482,9 +3486,12 @@ def cell_shot_lines(
         # the same failure the expressions have, so it is answered the same way: the option's
         # ``aside`` is the version of the pose that framing can hold.
         option = cell.pose_option
-        lines.append(
-            option.aside if (option.aside and cell.view in NO_EYE_CONTACT_VIEWS) else option.prompt
-        )
+        if cell.pose_prompt_override.strip():
+            lines.append(cell.pose_prompt_override.strip())
+        else:
+            lines.append(
+                option.aside if (option.aside and cell.view in NO_EYE_CONTACT_VIEWS) else option.prompt
+            )
     if cell.view in FACE_FRAMINGS:
         if cell.expression not in _EXPRESSION_BY_KEY and cell.expression != "neutral":
             lines.append(

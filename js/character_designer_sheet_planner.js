@@ -97,6 +97,9 @@ function injectStyle() {
 function splitKeys(value) {
   return String(value || "").replace(/\n/g, ",").replace(/;/g, ",").split(",").map(x => x.trim().toLowerCase().replace(/\s+/g, "-")).filter(Boolean);
 }
+function splitControlLabels(value) {
+  return String(value || "").replace(/\n/g, ",").replace(/;/g, ",").split(",").map(x => x.trim()).filter(Boolean);
+}
 function sameKeys(a, b) {
   return a.length === b.length && a.every((value, index) => value === b[index]);
 }
@@ -365,6 +368,10 @@ function selectionConfig(type, kind) {
 }
 function readSelection(node, config) {
   const preset = widgetValue(node, config.setWidget, "custom");
+  if (config.setWidget === "pose_set" && preset === "from_control") {
+    const labels = splitControlLabels(widgetValue(node, config.customWidget, ""));
+    return labels.length ? labels : ["Control Pose 1"];
+  }
   if (preset !== "custom" && config.presets[preset]) return [...config.presets[preset]];
   return normalizeSelectionKeys(splitKeys(widgetValue(node, config.customWidget, "")), config.items, Boolean(config.allowExtra));
 }
@@ -401,7 +408,8 @@ function cellDescriptors(node, type) {
   const viewLabel = key => VIEWS.find(x => x.key === key)?.label || key;
   if (mode === "pose_sheet") {
     const activeView = views[0] || "front";
-    return poses.map(key => ({ key, iconKind: "pose", label: poseLabel(key), id: `${activeView}-${key}-neutral` }));
+    const fromControl = widgetValue(node, "pose_set", "") === "from_control";
+    return poses.map((key, index) => ({ key, iconKind: "pose", label: poseLabel(key), id: fromControl ? `control-${index + 1}` : `${activeView}-${key}-neutral` }));
   }
   if (mode === "view_sheet") return views.map(key => ({ key, iconKind: "view", label: viewLabel(key), id: `${key}-neutral-neutral` }));
   const cells = [];
@@ -468,6 +476,20 @@ function makeCardSection(node, type, kind, title, compact) {
   const section = el("div", "cdsp-section");
   const head = el("div", "cdsp-section-title");
   head.append(el("span", "", title), el("span", "", `${selected.length} selected`));
+  if (kind === "pose" && widgetValue(node, "pose_set", "") === "from_control") {
+    section.append(head);
+    const labelInput = document.createElement("textarea");
+    labelInput.value = widgetValue(node, "custom_poses", "");
+    labelInput.placeholder = "Control pose labels, one per line or comma-separated";
+    labelInput.rows = 4;
+    labelInput.spellcheck = false;
+    labelInput.addEventListener("change", () => {
+      setWidget(node, "custom_poses", labelInput.value);
+      node._cdspRender?.();
+    });
+    section.append(labelInput, el("div", "cdsp-hint", "Labels are preserved in order and matched to the connected control frames. Leave blank to resolve the control batch count when the backend executes."));
+    return section;
+  }
   const grid = el("div", `cdsp-grid${compact ? " compact" : ""}`);
   for (const item of config.items) {
     const card = el("button", `cdsp-card${selected.includes(item.key) ? " selected" : ""}`);
@@ -524,14 +546,15 @@ function makePresetControl(node, type, kind) {
     ? [["basic_6", "Basic · 6 expressions"], ["extended_12", "Extended · 12 expressions"], ["all_22", "All · 22 expressions"], ["custom", "Custom expressions"]]
     : kind === "view"
       ? [["front_only", "Front view only"], ["core_4_views", "Core · 4 views"], ["classic_13_views", "Classic · 13 views"], ["all_safe_views", "All safe views"], ["custom", "Custom views"]]
-      : [["all_13", "All · 13 poses"], ["basic_5", "Basic · 5 poses"], ["action_6", "Action · 6 poses"], ["custom", "Custom poses"]];
+      : [["all_13", "All · 13 poses"], ["basic_5", "Basic · 5 poses"], ["action_6", "Action · 6 poses"], ["from_control", "From connected control"], ["custom", "Custom poses"]];
   for (const [value, label] of presetLabels) {
     const option = document.createElement("option"); option.value = value; option.textContent = label; select.append(option);
   }
   select.value = widgetValue(node, config.setWidget, "custom");
   select.addEventListener("change", () => {
     const value = select.value;
-    if (value !== "custom" && config.presets[value]) writeSelection(node, config, config.presets[value]);
+    if (value === "from_control") setWidget(node, config.setWidget, value);
+    else if (value !== "custom" && config.presets[value]) writeSelection(node, config, config.presets[value]);
     else setWidget(node, config.setWidget, "custom");
     node._cdspRender?.();
   });
@@ -724,7 +747,10 @@ function renderPlanner(root, node, type) {
     if (type === "expression") writeSelection(node, selectionConfig(type), []);
     else {
       const mode = widgetValue(node, "sheet_mode", "pose_sheet");
-      if (mode !== "view_sheet") writeSelection(node, selectionConfig(type, "pose"), []);
+      if (mode !== "view_sheet") {
+        if (widgetValue(node, "pose_set", "") === "from_control") setWidget(node, "custom_poses", "");
+        else writeSelection(node, selectionConfig(type, "pose"), []);
+      }
       if (mode !== "pose_sheet") writeSelection(node, selectionConfig(type, "view"), []);
     }
     node._cdspRender?.();
@@ -822,6 +848,7 @@ function installPlannerUI(node, type) {
       renderIfNeeded(runForce);
     });
   };
+  host.addEventListener("focusout", () => scheduleRender(false));
   const wrapWidgetCallbacks = () => {
     for (const item of node.widgets || []) {
       if (!item || item === widgetInstance || item._cdspCallbackWrapped) continue;

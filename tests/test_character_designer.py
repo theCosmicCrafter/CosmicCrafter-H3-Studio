@@ -1082,6 +1082,10 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
 
         encode_calls = []
 
+        class FakeModel:
+            def state_dict(self):
+                return {"model.weight": torch.ones((2, 2))}
+
         class FakeClip:
             def tokenize(self, text, **kwargs):
                 encode_calls.append(text)
@@ -1090,9 +1094,15 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
             def encode_from_tokens_scheduled(self, tokens):
                 return [[torch.zeros(1, 1), {"text": tokens}]]
 
+            def state_dict(self):
+                return {"clip.weight": torch.ones((2, 2)) * 2}
+
         class FakeVae:
             def encode(self, image):
                 return torch.zeros((1, 4, 4, 4))
+
+            def state_dict(self):
+                return {"vae.weight": torch.ones((2, 2)) * 3}
 
             def decode(self, latent):
                 return torch.full((1, 32, 32, 3), 0.5)
@@ -1108,7 +1118,7 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
                 # 3D reference image + save_cells
                 ref_3d = torch.zeros((32, 32, 3))
                 batch1, rep1 = sheet_nodes._render_cells_internally(
-                    object(), FakeClip(), FakeVae(), cells, "neg", 32, 32, 10, 2, 1.0, "euler", "simple", "fixed",
+                    FakeModel(), FakeClip(), FakeVae(), cells, "neg", 32, 32, 10, 2, 1.0, "euler", "simple", "fixed",
                     reference_images=ref_3d, reference_mode="user", sheet_name="cache_test", batch_cache_mode="save_cells",
                 )
                 self.assertEqual(tuple(batch1.shape), (2, 32, 32, 3))
@@ -1121,7 +1131,7 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
                 # Resume: should skip both sampler calls
                 sample_calls.clear()
                 batch2, rep2 = sheet_nodes._render_cells_internally(
-                    object(), FakeClip(), FakeVae(), cells, "neg", 32, 32, 10, 2, 1.0, "euler", "simple", "fixed",
+                    FakeModel(), FakeClip(), FakeVae(), cells, "neg", 32, 32, 10, 2, 1.0, "euler", "simple", "fixed",
                     reference_images=ref_3d, reference_mode="user", sheet_name="cache_test", batch_cache_mode="resume_and_save",
                 )
                 self.assertEqual(tuple(batch2.shape), (2, 32, 32, 3))
@@ -1132,7 +1142,7 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
                 changed_cells = [dict(cell, prompt=cell["prompt"] + " changed") for cell in cells]
                 sample_calls.clear()
                 batch3, rep3 = sheet_nodes._render_cells_internally(
-                    object(), FakeClip(), FakeVae(), changed_cells, "neg", 32, 32, 10, 2, 1.0, "euler", "simple", "fixed",
+                    FakeModel(), FakeClip(), FakeVae(), changed_cells, "neg", 32, 32, 10, 2, 1.0, "euler", "simple", "fixed",
                     reference_images=ref_3d, reference_mode="user", sheet_name="cache_test", batch_cache_mode="resume_and_save",
                 )
                 self.assertEqual(tuple(batch3.shape), (2, 32, 32, 3))
@@ -1141,19 +1151,19 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
                 self.assertEqual(len(sample_calls), 2)
 
                 sheet_nodes._render_cells_internally(
-                    object(), FakeClip(), FakeVae(), cells, "neg", 32, 32, 10, 2, 1.0, "euler", "simple", "fixed",
+                    FakeModel(), FakeClip(), FakeVae(), cells, "neg", 32, 32, 10, 2, 1.0, "euler", "simple", "fixed",
                     reference_mode="first_cell", sheet_name="cache_first_cell_test", batch_cache_mode="save_cells",
                 )
                 sample_calls.clear()
                 _batch_fc, rep_fc = sheet_nodes._render_cells_internally(
-                    object(), FakeClip(), FakeVae(), cells, "neg", 32, 32, 10, 2, 1.0, "euler", "simple", "fixed",
+                    FakeModel(), FakeClip(), FakeVae(), cells, "neg", 32, 32, 10, 2, 1.0, "euler", "simple", "fixed",
                     reference_mode="first_cell", sheet_name="cache_first_cell_test", batch_cache_mode="resume_and_save",
                 )
                 self.assertEqual(rep_fc["cached_cell_count"], 2)
                 changed_first = [dict(cells[0], prompt=cells[0]["prompt"] + " identity change"), cells[1]]
                 sample_calls.clear()
                 _batch_fc2, rep_fc2 = sheet_nodes._render_cells_internally(
-                    object(), FakeClip(), FakeVae(), changed_first, "neg", 32, 32, 10, 2, 1.0, "euler", "simple", "fixed",
+                    FakeModel(), FakeClip(), FakeVae(), changed_first, "neg", 32, 32, 10, 2, 1.0, "euler", "simple", "fixed",
                     reference_mode="first_cell", sheet_name="cache_first_cell_test", batch_cache_mode="resume_and_save",
                 )
                 self.assertEqual(rep_fc2["cached_cell_count"], 0)
@@ -1675,6 +1685,8 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertIn("Seated on bench", cells_fc[1]["prompt"])
         self.assertNotIn("arms relaxed at the sides", cells_fc[1]["prompt"])
         self.assertNotIn("Seated on the floor", cells_fc[1]["prompt"])
+        self.assertIn("Seated on bench as described by the connected 3D pose control reference", plan_fc[0])
+        self.assertNotIn("arms relaxed at the sides", plan_fc[0])
 
         plan_vs = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(
             character_description="Elf warrior",
@@ -1688,6 +1700,136 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         for cell in cells_vs:
             self.assertNotIn("arms relaxed at the sides", cell["prompt"])
             self.assertIn("connected 3D pose control reference", cell["prompt"])
+
+    def test_diffusion_component_cache_identity_and_cutoff_boundaries(self):
+        class Component:
+            def __init__(self, value):
+                self.value = value
+
+            def state_dict(self):
+                return {"weight": torch.full((8, 8), self.value)}
+
+        digest_a = sheet_nodes._diffusion_component_digest(Component(1.0))
+        digest_b = sheet_nodes._diffusion_component_digest(Component(2.0))
+        self.assertTrue(digest_a)
+        self.assertNotEqual(digest_a, digest_b)
+
+        class Hooked(Component):
+            current_hooks = object()
+
+        self.assertIsNone(sheet_nodes._diffusion_component_digest(Hooked(1.0)))
+        digests, missing = sheet_nodes._diffusion_component_cache_settings(Component(1.0), Component(2.0), Component(3.0))
+        self.assertEqual(missing, "")
+        self.assertTrue(all(digests.values()))
+
+        base_cond = [[torch.zeros(1, 1), {"pooled_output": "x"}]]
+        conditioned = sheet_nodes._with_reference_latents(base_cond, [torch.ones(1, 4, 2, 2)], 0.35)
+        self.assertEqual(conditioned[0][1]["end_percent"], 0.35)
+        self.assertAlmostEqual(conditioned[1][1]["start_percent"], 0.35 + 1e-5)
+        active = [item for item in conditioned if item[1]["start_percent"] <= 0.35 <= item[1]["end_percent"]]
+        self.assertEqual(len(active), 1)
+
+    def test_pose_estimator_geometry_is_aspect_invariant(self):
+        pose_mod = importlib.import_module("h3studio_test.character_designer.pose_estimator")
+
+        def scaled_keypoints(aspect):
+            # Keep the same physical shoulder/torso distances while expressing them in
+            # independently normalized x/y image coordinates for this canvas aspect.
+            base = {
+                "nose": (0.50, 0.20, 0.95),
+                "left_eye": (0.51, 0.18, 0.90),
+                "right_eye": (0.49, 0.18, 0.90),
+                "left_shoulder": (0.55, 0.35, 0.95),
+                "right_shoulder": (0.45, 0.35, 0.95),
+                "left_hip": (0.53, 0.62, 0.90),
+                "right_hip": (0.47, 0.62, 0.90),
+            }
+            return {
+                name: [0.5 + (x - 0.5) / aspect, y, confidence]
+                for name, (x, y, confidence) in base.items()
+            }
+
+        square = pose_mod.analyze_pose_geometry(scaled_keypoints(1.0), 500, 500)
+        wide = pose_mod.analyze_pose_geometry(scaled_keypoints(2.0), 1000, 500)
+        tall = pose_mod.analyze_pose_geometry(scaled_keypoints(0.5), 500, 1000)
+        self.assertAlmostEqual(square["yaw_deg"], wide["yaw_deg"], places=4)
+        self.assertAlmostEqual(square["yaw_deg"], tall["yaw_deg"], places=4)
+        self.assertEqual(square["facing"], wide["facing"])
+        self.assertEqual(square["facing"], tall["facing"])
+
+    def test_explicit_single_pose_mode_overrides_retained_sheet_pack(self):
+        import base64
+        import io
+        from PIL import Image
+        poser_mod = importlib.import_module("h3studio_test.character_designer.poser_node")
+        comp_mod = importlib.import_module("h3studio_test.character_designer.control_companions")
+        Poser = poser_mod.CharacterDesigner3DPoser
+        Builder = comp_mod.CharacterDesignerPoseControlBatchBuilder
+
+        buf = io.BytesIO()
+        Image.new("RGB", (32, 32), (20, 40, 60)).save(buf, format="PNG")
+        b64 = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+        node_id = "test-explicit-mode-node"
+        Poser.store_sheet_pack(node_id, {"schema": "character-designer-sheet-pack/v1", "frames": [
+            {"id": "front", "passes": {"openpose": b64}},
+            {"id": "side", "passes": {"openpose": b64}},
+        ]})
+        Poser.store_node_state(node_id, b64, "", {"schema": "character-designer-scene/v1"}, None)
+        Poser.hidden = type("Hidden", (), {"unique_id": node_id})()
+        core = Poser.execute_core(False)
+        self.assertEqual(core["control_pack"]["manifest"]["control_mode"], "single_pose")
+        # Simulate the real captured single-pose pass metadata that a normal Send carries.
+        core["control_pack"]["manifest"]["passes"] = ["openpose"]
+        out = Builder.execute(control_packs={"control_pack0": core["control_pack"]}, pass_type="openpose")
+        batch_tensor, _report_json, count, _w, _h = getattr(out, "args", out)
+        self.assertEqual(count, 1)
+        self.assertEqual(tuple(batch_tensor.shape), (1, 32, 32, 3))
+
+    def test_frontend_hardening_regressions_present(self):
+        repo = Path(__file__).resolve().parents[1]
+        rig_src = (repo / "character_designer" / "frontend" / "skeletonRig.js").read_text(encoding="utf-8")
+        app_src = (repo / "character_designer" / "frontend" / "app.js").read_text(encoding="utf-8")
+        planner_js = (repo / "js" / "character_designer_sheet_planner.js").read_text(encoding="utf-8")
+        designer_js = (repo / "js" / "character_designer.js").read_text(encoding="utf-8")
+        engine_src = (repo / "character_designer" / "expression_engine" / "engine.py").read_text(encoding="utf-8")
+        routes_src = (repo / "character_designer" / "routes.py").read_text(encoding="utf-8")
+
+        self.assertIn("_ikReleaseActiveDrag", rig_src)
+        self.assertIn("if (_ikReleaseActiveDrag) _ikReleaseActiveDrag();", rig_src)
+        self.assertIn("Pose matching requires the standard mannequin rig", rig_src)
+        self.assertIn("imageAspect", rig_src)
+        self.assertIn("pt[0] * imageAspect", rig_src)
+        self.assertIn("fitDistance", app_src)
+        self.assertIn("camera.fov", app_src)
+        self.assertIn("captureAspect", app_src)
+        self.assertIn('sendMemoryToNode("sheet_pack")', app_src)
+        self.assertIn("control_mode: controlMode", app_src)
+        self.assertIn("from_control", planner_js)
+        self.assertIn("splitControlLabels", planner_js)
+        self.assertIn('host.addEventListener("focusout"', planner_js)
+        self.assertIn("Date.now()", designer_js)
+        self.assertIn("self.device = None", engine_src)
+        self.assertIn("weight_orig", engine_src)
+        self.assertIn('tempfile.mkstemp(prefix="last_loaded-"', routes_src)
+
+    def test_h3_structured_sheet_prompt_uses_control_pose_overrides(self):
+        fake_controls = torch.zeros((2, 64, 64, 3))
+        plan = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(
+            character_description="Elf warrior",
+            sheet_mode="pose_sheet",
+            pose_set="from_control",
+            custom_poses="Seated on bench, Arms Raised",
+            view_set="front_only",
+            pose_control_images=fake_controls,
+            prompt_style="h3_structured",
+            short_edge=512,
+        )
+        self.assertIn("Seated on bench as described by the connected 3D pose control reference", plan[0])
+        self.assertIn("Arms Raised as described by the connected 3D pose control reference", plan[0])
+        self.assertNotIn("arms relaxed at the sides", plan[0])
+        cells = json.loads(plan[1])["cells"]
+        self.assertEqual([cell["id"] for cell in cells], ["control-1", "control-2"])
+        self.assertEqual(cells[0]["caption"], "Seated on bench")
 
 
 if __name__ == "__main__":

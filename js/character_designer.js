@@ -57,7 +57,7 @@ app.registerExtension({
                 const iframe = document.createElement("iframe");
 
                 // Point to the native aiohttp static route registered in character_designer/routes.py
-                iframe.src = "/character_designer_ui/index.html?v=1";
+                iframe.src = `/character_designer_ui/index.html?v=${Date.now()}`;
                 Object.assign(iframe.style, {
                     width: "100%",
                     height: "100%",
