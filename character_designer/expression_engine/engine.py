@@ -163,10 +163,14 @@ class Nets:
 
     def to(self, device):
         """Move all five LivePortrait networks to *device* if needed."""
-        if self.device == device:
-            return self
+        device = torch.device(device)
+        self.device = None
         for net in self.m.values():
             net.to(device)
+            for module in net.modules():
+                cached_weight = getattr(module, "weight", None)
+                if torch.is_tensor(cached_weight) and hasattr(module, "weight_orig") and cached_weight.device != device:
+                    module.weight = cached_weight.to(device)
         self.device = device
         return self
 
@@ -314,9 +318,9 @@ class Engine:
     def face_detection(self, rgb):
         """Biggest YuNet face row, including landmarks, or None."""
         h, w = rgb.shape[:2]
-        bgr = cv2.cvtColor(np.ascontiguousarray(rgb), cv2.COLOR_RGB2BGR)
         with self._lock:
             det = self._detector()
+            bgr = cv2.cvtColor(np.ascontiguousarray(rgb), cv2.COLOR_RGB2BGR)
             det.setInputSize((w, h))
             _, faces = det.detect(bgr)
         if faces is None or not len(faces):
