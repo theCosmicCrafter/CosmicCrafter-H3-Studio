@@ -3531,7 +3531,7 @@ def cell_closing_lines(
     if spec.negative_prompt.strip():
         lines.append(f"Do not include: {spec.negative_prompt.strip()}.")
     detail_view = str(cell.view or "").strip().lower() in NO_HEAD_DETAIL_VIEWS
-    if cell.pose == "lying":
+    if cell.pose == "lying" and not cell.pose_prompt_override.strip():
         lines.append(
             f"Single person lying on {lying_surface_clause(spec)}, camera directly overhead, "
             f"no text, no watermark, no extra people. {light_clause_for_view(cell.view)}"

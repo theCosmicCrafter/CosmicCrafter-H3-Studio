@@ -244,6 +244,18 @@ class CharacterDesignerPlannerTest(unittest.TestCase):
         selected = sheet_nodes.CharacterDesignerCellPromptSelector.execute(result[1], cell_index=2)
         self.assertEqual(selected[5], cells["groin"]["negative_prompt"])
 
+    def test_pose_override_suppresses_canonical_lying_final_instruction(self):
+        spec_mod = importlib.import_module("h3studio_test.character_designer.sheetlib.sheet_spec")
+        parsed = spec_mod.parse_sheet_spec({"cells": [{
+            "id": "control-1",
+            "view": "front",
+            "pose": "lying",
+            "posePromptOverride": "Match the seated controlled pose.",
+        }]})
+        prompt = spec_mod.build_cell_prompt(parsed, parsed.cells[0])
+        self.assertIn("Match the seated controlled pose.", prompt)
+        self.assertNotIn("camera directly overhead", prompt)
+
     def test_lying_pose_prompt_uses_coherent_overhead_surface(self):
         result = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(
             character_description="A test character",
@@ -1359,7 +1371,7 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         g_back = pose_mod.analyze_pose_geometry(back_kps)
         self.assertEqual(g_back["facing"], "back")
 
-        if pose_mod.find_pose_model_path() is not None:
+        if os.environ.get("H3_RUN_LIVE_POSE_ESTIMATOR") == "1" and pose_mod.find_pose_model_path() is not None:
             sample_path = Path(r"F:\Comfy-Desktop\ComfyUI-Shared\input\vespera_front.png")
             if sample_path.is_file():
                 with Image.open(sample_path) as im:

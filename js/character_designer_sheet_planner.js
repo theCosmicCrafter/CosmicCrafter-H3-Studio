@@ -436,9 +436,9 @@ function cellDescriptors(node, type) {
     if (!poses.length) return [];
     if ((VIEW_VARIANT_AXIS[activeView] || "single") !== "pose") {
       if (fromControl) {
-        return [{ key: "neutral", iconKind: "view", label: `${poses[0] || "Control Pose 1"} · ${viewLabel(activeView)}`, id: "control-1" }];
+        return [{ key: activeView, iconKind: "view", label: `${poses[0] || "Control Pose 1"} · ${viewLabel(activeView)}`, id: "control-1" }];
       }
-      return [{ key: "neutral", iconKind: "view", label: `${poseLabel("neutral")} · ${viewLabel(activeView)}`, id: `${activeView}-neutral-neutral` }];
+      return [{ key: activeView, iconKind: "view", label: `${poseLabel("neutral")} · ${viewLabel(activeView)}`, id: `${activeView}-neutral-neutral` }];
     }
     return poses.map((key, index) => ({ key, iconKind: "pose", label: poseLabel(key), id: fromControl ? `control-${index + 1}` : `${activeView}-${key}-neutral` }));
   }
@@ -882,7 +882,7 @@ function installPlannerUI(node, type) {
   });
   const renderIfNeeded = force => {
     const active = document.activeElement;
-    if (!force && active && host.contains(active) && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)) return;
+    if (!force && active && host.contains(active)) return;
     const next = signature();
     if (force || next !== lastSignature) {
       lastSignature = next;
