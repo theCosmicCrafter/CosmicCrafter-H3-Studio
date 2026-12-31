@@ -79,10 +79,12 @@ const gltfLoader = new THREE.GLTFLoader();
 // ============================================================
 const sceneRegistry = [];
 let activeItem = null;   // registry object that is selected
+let poseEstimateGeneration = 0;
 
 function setActiveItem(item) {
     if (activeItem === item) return;
     activeItem = item;
+    poseEstimateGeneration += 1;
     window.dispatchEvent(new CustomEvent("characterDesigner:active-item-changed"));
 }
 
@@ -423,13 +425,16 @@ window.addEventListener("pointerdown", (e) => {
             // Normal placement stays on the ground plane through the object root:
             // horizontal mouse movement changes X/Z, including depth, without
             // accidentally lifting the character off the floor.
-            dragPlane.setFromNormalAndCoplanarPoint(worldUp, dragTarget.position);
+            dragPlane.setFromNormalAndCoplanarPoint(worldUp, intersects[0].point);
             dragOffset.set(0, 0, 0);
             if (!raycaster.ray.intersectPlane(dragPlane, planeIntersect)) {
-                dragTarget = null;
-                isDragging = false;
-                controls.enabled = true;
-                return;
+                dragPlane.setFromNormalAndCoplanarPoint(worldUp, dragTarget.position);
+                if (!raycaster.ray.intersectPlane(dragPlane, planeIntersect)) {
+                    dragTarget = null;
+                    isDragging = false;
+                    controls.enabled = true;
+                    return;
+                }
             }
             dragOffset.copy(planeIntersect).sub(dragTarget.position);
             dragOffset.y = 0;
@@ -1128,7 +1133,6 @@ window.addEventListener("message", (event) => {
 let activeControlMode = "single_pose";
 let controlModeTrackingSuspended = false;
 let sceneEditRevision = 0;
-let poseEstimateGeneration = 0;
 
 async function sendMemoryToNode(controlMode = null, retryStale = true) {
     if (controlMode === "single_pose" || controlMode === "sheet_pack") activeControlMode = controlMode;
