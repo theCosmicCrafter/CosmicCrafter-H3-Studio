@@ -1903,6 +1903,11 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         finally:
             Poser.MAX_SHEET_PACK_DECODED_BYTES = old_limit
 
+        with self.assertRaisesRegex(ValueError, "pixel safety limit"):
+            Poser.decode_pil("data:image/png;base64," + b64, max_pixels=1024)
+        background = Poser.decode_pil("data:image/png;base64," + b64, max_pixels=4096, resize_to=(16, 16))
+        self.assertEqual(background.size, (16, 16))
+
         parsed = spec_mod.parse_sheet_spec({"cells": [{
             "id": "control-1",
             "pose": "neutral",

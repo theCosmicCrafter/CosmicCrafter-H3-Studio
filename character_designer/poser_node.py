@@ -45,6 +45,7 @@ class CharacterDesigner3DPoser(io.ComfyNode):
     MAX_POSE_CACHE_BYTES = 128 * 1024 * 1024
     MAX_BASE64_CHARS = MAX_BASE64_CHARS
     MAX_IMAGE_PIXELS = 25_000_000
+    MAX_BACKGROUND_PIXELS = 64_000_000
     MAX_SHEET_PACK_DECODED_BYTES = 1536 * 1024 * 1024
 
     @classmethod
@@ -301,7 +302,12 @@ class CharacterDesigner3DPoser(io.ComfyNode):
         pose_tensor = cls.decode_image(pose_b64, flip_horizontal)
         actual_height, actual_width = int(pose_tensor.shape[1]), int(pose_tensor.shape[2])
         if bg_b64:
-            bg_img = cls.decode_pil(bg_b64, flip_horizontal)
+            bg_img = cls.decode_pil(
+                bg_b64,
+                flip_horizontal,
+                max_pixels=cls.MAX_BACKGROUND_PIXELS,
+                resize_to=(actual_width, actual_height),
+            )
             if bg_img.size != (actual_width, actual_height):
                 bg_img = bg_img.resize((actual_width, actual_height), Image.Resampling.LANCZOS)
             bg_tensor = torch.from_numpy(np.array(bg_img, dtype=np.float32) / 255.0).unsqueeze(0)
@@ -582,17 +588,28 @@ class CharacterDesigner3DPoser(io.ComfyNode):
         return re.sub('^data:image/.+;base64,', '', b64_str or "")
 
     @classmethod
-    def decode_pil(cls, b64_str, flip=False):
+    def decode_pil(cls, b64_str, flip=False, max_pixels=None, resize_to=None):
         if not isinstance(b64_str, str) or not b64_str:
             raise ValueError("missing image data")
         if len(b64_str) > MAX_BASE64_CHARS:
             raise ValueError("image payload exceeds the 100 million character safety limit")
+        pixel_limit = cls.MAX_IMAGE_PIXELS if max_pixels is None else int(max_pixels)
         image_data = base64.b64decode(cls.strip_image_prefix(b64_str), validate=True)
         with Image.open(BytesIO(image_data)) as source:
             width, height = source.size
-            if int(width) * int(height) > cls.MAX_IMAGE_PIXELS:
-                raise ValueError(f"image dimensions {width}x{height} exceed the {cls.MAX_IMAGE_PIXELS}-pixel safety limit")
-            img = source.convert("RGB").copy()
+            if int(width) * int(height) > pixel_limit:
+                raise ValueError(f"image dimensions {width}x{height} exceed the {pixel_limit}-pixel safety limit")
+            target_size = None
+            if resize_to is not None:
+                target_size = (max(1, int(resize_to[0])), max(1, int(resize_to[1])))
+            if target_size and (width, height) != target_size:
+                try:
+                    source.draft("RGB", target_size)
+                except Exception:
+                    pass
+                img = source.resize(target_size, Image.Resampling.LANCZOS).convert("RGB")
+            else:
+                img = source.convert("RGB").copy()
         if flip:
             img = img.transpose(Image.FLIP_LEFT_RIGHT)
         return img
