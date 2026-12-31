@@ -2121,6 +2121,20 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertEqual([cell["id"] for cell in cells], ["control-1", "control-2", "control-3", "control-4"])
         self.assertEqual([cell["caption"] for cell in cells], ["Seated", "Arms Raised", "Seated", "Arms Raised"])
 
+    def test_from_control_matrix_generated_labels_remain_unique(self):
+        out = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(
+            character_description="A test character",
+            sheet_mode="pose_view_matrix",
+            pose_set="from_control",
+            custom_poses="",
+            view_set="custom",
+            custom_views="front,back",
+            pose_control_method="off",
+        )
+        cells = json.loads(out[1])["cells"]
+        self.assertEqual([cell["id"] for cell in cells], ["control-1", "control-2"])
+        self.assertEqual([cell["caption"] for cell in cells], ["Control Pose 1", "Control Pose 2"])
+
     def test_from_control_labels_accept_semicolons(self):
         out = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(
             character_description="A test character",

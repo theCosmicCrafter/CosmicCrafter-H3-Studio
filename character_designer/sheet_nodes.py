@@ -1935,13 +1935,16 @@ class CharacterDesignerPoseSheetPlanner(io.ComfyNode):
                     return {
                         "pose_prompt_override": "Keep the exact pose and limb positions shown in the connected 3D pose control reference for this camera angle.",
                     }
+                matrix_mode = str(sheet_mode or "").strip().lower() == "pose_view_matrix"
                 label_index = index
-                if str(sheet_mode or "").strip().lower() == "pose_view_matrix" and pose_keys:
+                if matrix_mode and pose_keys:
                     label_index = index % len(pose_keys)
-                custom_label = custom_control_labels[label_index] if label_index < len(custom_control_labels) else f"Control Pose {label_index + 1}"
+                has_custom_label = label_index < len(custom_control_labels)
+                generated_index = index if matrix_mode else label_index
+                custom_label = custom_control_labels[label_index] if has_custom_label else f"Control Pose {generated_index + 1}"
                 if not pose_control_active:
-                    replacement_pose = f"{custom_label}." if label_index < len(custom_control_labels) else "Hold the body pose selected for this sheet cell."
-                elif label_index < len(custom_control_labels):
+                    replacement_pose = f"{custom_label}." if has_custom_label else "Hold the body pose selected for this sheet cell."
+                elif has_custom_label:
                     replacement_pose = f"{custom_label} as described by the connected 3D pose control reference."
                 else:
                     replacement_pose = "Match the exact body pose, limb placement, and framing shown in the connected 3D pose control reference."
