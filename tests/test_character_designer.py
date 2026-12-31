@@ -1326,6 +1326,22 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
             self.assertIn("found", res)
             self.assertIn("keypoints", res)
 
+    def test_pose_estimator_rejects_images_over_pixel_budget_before_decode(self):
+        import base64
+        import io
+        from PIL import Image
+        pose_mod = importlib.import_module("h3studio_test.character_designer.pose_estimator")
+        buf = io.BytesIO()
+        Image.new("RGB", (8, 8), (255, 255, 255)).save(buf, format="PNG")
+        encoded = base64.b64encode(buf.getvalue()).decode("ascii")
+        old_limit = pose_mod.MAX_POSE_ESTIMATE_PIXELS
+        pose_mod.MAX_POSE_ESTIMATE_PIXELS = 32
+        try:
+            with self.assertRaisesRegex(ValueError, "pose-estimation limit"):
+                pose_mod.estimate_pose_from_base64(encoded)
+        finally:
+            pose_mod.MAX_POSE_ESTIMATE_PIXELS = old_limit
+
     def test_poser_sheet_pack_expands_through_batch_builder(self):
         import base64
         import io

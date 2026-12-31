@@ -22,6 +22,11 @@ from PIL import Image, ImageOps
 
 _LOG = logging.getLogger("character_designer.pose_estimator")
 
+# Normalized keypoints do not benefit from extremely large source photos, but
+# decoding one can exhaust a ComfyUI worker. Keep the feature-specific pixel
+# budget explicit and checked before EXIF transpose/RGB conversion.
+MAX_POSE_ESTIMATE_PIXELS = 16_777_216
+
 COCO_NAMES = (
     "nose",
     "left_eye",
@@ -391,6 +396,13 @@ def estimate_pose_from_base64(image_b64: str, max_chars: int = 100_000_000) -> d
     raw_b64 = re.sub(r"^data:image/.+;base64,", "", image_b64.strip())
     image_bytes = base64.b64decode(raw_b64, validate=True)
     with Image.open(BytesIO(image_bytes)) as im:
+        width, height = im.size
+        pixels = int(width) * int(height)
+        if pixels > MAX_POSE_ESTIMATE_PIXELS:
+            raise ValueError(
+                f"image is {width}x{height} ({pixels / 1_000_000:.1f} MP), exceeding the "
+                f"{MAX_POSE_ESTIMATE_PIXELS / 1_000_000:.1f} MP pose-estimation limit; resize the photo first"
+            )
         im = ImageOps.exif_transpose(im)
         rgb = np.asarray(im.convert("RGB"), dtype=np.uint8)
     return estimate_pose_from_rgb(rgb)
