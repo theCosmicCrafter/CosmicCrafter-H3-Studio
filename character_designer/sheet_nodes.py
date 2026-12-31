@@ -1367,7 +1367,7 @@ def _expression_refinement_region_mask(image: torch.Tensor, expression: str) -> 
     return smooth.expand(1, height, width).contiguous(), "lower_face_preserve_eyes"
 
 
-def _refine_expression_images(model: Any, clip: Any, vae: Any, images: torch.Tensor, cells: list[dict[str, Any]], negative_prompt: str, width: int, height: int, seed: int, steps: int, cfg: float, sampler_name: str, scheduler: str, seed_mode: str, refine_mode: str, denoise: float) -> tuple[torch.Tensor, dict[str, Any]]:
+def _refine_expression_images(model: Any, clip: Any, vae: Any, images: torch.Tensor, cells: list[dict[str, Any]], negative_prompt: str, width: int, height: int, seed: int, steps: int, cfg: float, sampler_name: str, scheduler: str, seed_mode: str, refine_mode: str, denoise: float, cell_indices: list[int] | None = None) -> tuple[torch.Tensor, dict[str, Any]]:
     """Low-denoise image-to-image refinement for geometry-transferred expressions."""
     import comfy.model_management
     import comfy.sample
@@ -1388,9 +1388,13 @@ def _refine_expression_images(model: Any, clip: Any, vae: Any, images: torch.Ten
     skipped_indices: list[int] = []
     mask_modes: list[str] = []
     started = time.time()
-    for index, cell in enumerate(cells):
+    sheet_indices = list(cell_indices) if cell_indices is not None else list(range(len(cells)))
+    if len(sheet_indices) != len(cells):
+        raise ValueError("cell_indices must match the number of expression images being refined")
+    for local_index, cell in enumerate(cells):
+        index = int(sheet_indices[local_index])
         comfy.model_management.throw_exception_if_processing_interrupted()
-        source = resized[index:index + 1]
+        source = resized[local_index:local_index + 1]
         expression = str(cell.get("expression") or "neutral").strip().lower()
         should_refine = refine_mode == "all" or (refine_mode == "non_neutral" and expression != "neutral")
         if not should_refine:
@@ -1565,7 +1569,7 @@ def _render_expression_transfer_sheet(model: Any, clip: Any, vae: Any, cells: li
                 refine_w, refine_h = _aspect_preserving_refine_size(int(source.shape[2]), int(source.shape[1]), width, height, _latent_compression(model))
             rendered_batch, refinement_report = _refine_expression_images(
                 model, clip, vae, rendered_batch, missing_cells, negative_prompt, refine_w, refine_h, seed, steps, cfg,
-                sampler_name, scheduler, seed_mode, refine_mode, float(transfer_refine_denoise),
+                sampler_name, scheduler, seed_mode, refine_mode, float(transfer_refine_denoise), cell_indices=missing_indices,
             )
         else:
             refinement_report = {
