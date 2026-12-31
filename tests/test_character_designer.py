@@ -1865,6 +1865,12 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         }
         with self.assertRaisesRegex(ValueError, "missing or incomplete"):
             Builder.execute(control_packs={"control_pack0": incomplete_active}, pass_type="normal")
+        turntable_pack = {
+            "manifest": {"control_mode": "turntable_pack", "passes": ["openpose"]},
+            "turntable_pack": pack["sheet_pack"],
+        }
+        turntable_out = Builder.execute(control_packs={"control_pack0": turntable_pack}, pass_type="openpose")
+        self.assertEqual(getattr(turntable_out, "args", turntable_out)[2], 2)
         pack["manifest"]["control_mode"] = "single_pose"
         out = Builder.execute(control_packs={"control_pack0": pack}, pass_type="normal")
         self.assertEqual(getattr(out, "args", out)[2], 1)

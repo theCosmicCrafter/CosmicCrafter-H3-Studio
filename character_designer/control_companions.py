@@ -241,9 +241,10 @@ class CharacterDesignerPoseControlBatchBuilder(io.ComfyNode):
             manifest = control_pack.get("manifest") or {}
             sheet_pack = control_pack.get("sheet_pack") or control_pack.get("turntable_pack")
             control_mode = str(manifest.get("control_mode") or "").strip().lower()
-            sheet_pack_active = not control_mode or control_mode == "sheet_pack"
+            pack_control_modes = {"sheet_pack", "turntable_pack", "turntable"}
+            sheet_pack_active = not control_mode or control_mode in pack_control_modes
             sheet_pack_passes = sheet_pack.get("passes") if isinstance(sheet_pack, dict) else None
-            if control_mode == "sheet_pack" and (not isinstance(sheet_pack_passes, dict) or not sheet_pack_passes):
+            if control_mode in pack_control_modes and (not isinstance(sheet_pack_passes, dict) or not sheet_pack_passes):
                 raise ValueError(f"{slot} is in sheet_pack mode, but its captured pack is missing or incomplete; recapture the Sheet Pack or send a single pose")
             if sheet_pack_active and isinstance(sheet_pack_passes, dict) and sheet_pack_passes and pass_type not in sheet_pack_passes:
                 raise ValueError(f"{slot} active sheet pack does not contain the requested {pass_type!r} pass; recapture including that pass or choose one of: {', '.join(sorted(str(name) for name in sheet_pack_passes))}")
