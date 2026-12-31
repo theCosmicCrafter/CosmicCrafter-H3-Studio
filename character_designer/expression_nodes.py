@@ -9,6 +9,7 @@ import re
 import torch
 from comfy_api.latest import io
 
+from .expression_engine import engine as FE
 from .expression_transfer import captured_photo_recipe, parse_captured_expression, read_expression_frame, render_expression
 from .sheetlib.sheet_spec import EXPRESSION_KEYS
 
@@ -118,6 +119,7 @@ class CharacterDesignerExpressionPreset(io.ComfyNode):
             category="Character Designer/Sheets",
             description="Load a saved captured-expression preset for reuse in expression transfer or expression sheets.",
             search_aliases=["Character Designer", "expression preset", "captured expression", "facial capture"],
+            not_idempotent=True,
             inputs=[
                 io.Combo.Input("preset", options=presets or ["captured"], tooltip="Saved expression preset. Newly saved files may require refreshing node definitions or restarting ComfyUI."),
                 io.String.Input("preset_name", default="", optional=True, tooltip="Optional exact preset name override, useful when the saved preset is not yet present in the dropdown."),
@@ -130,7 +132,7 @@ class CharacterDesignerExpressionPreset(io.ComfyNode):
 
     @classmethod
     def execute(cls, preset="captured", preset_name="") -> io.NodeOutput:
-        requested = str(preset_name or preset or "").strip()
+        requested = str(preset_name or "").strip() or str(preset or "").strip()
         if not requested:
             raise ValueError("choose or enter a saved expression preset")
         payload, path = _load_preset(requested)
@@ -162,6 +164,7 @@ class CharacterDesignerExpressionTransfer(io.ComfyNode):
                 io.Float.Input("strength", default=1.0, min=0.0, max=2.0, step=0.05, round=0.01),
                 io.Float.Input("crop_factor", default=1.7, min=1.2, max=3.0, step=0.05, round=0.01, tooltip="Face crop context. Increase if hair or chin is clipped; decrease for a tighter face edit."),
                 io.String.Input("captured_expression_json", optional=True, force_input=True, tooltip="Connect expression_json from Character Designer | Expression Capture when expression is 'captured' or the capture's custom name."),
+                io.String.Input("custom_expression", default="", optional=True, tooltip="Optional expression key or captured preset name override. When non-empty, overrides the expression dropdown."),
             ],
             outputs=[
                 io.Image.Output("image", display_name="image"),
@@ -171,25 +174,30 @@ class CharacterDesignerExpressionTransfer(io.ComfyNode):
         )
 
     @classmethod
-    def execute(cls, image, expression="smile", style="A", strength=1.0, crop_factor=1.7, captured_expression_json=None) -> io.NodeOutput:
+    def execute(cls, image, expression="smile", style="A", strength=1.0, crop_factor=1.7, captured_expression_json=None, custom_expression="") -> io.NodeOutput:
         if image is None or not torch.is_tensor(image):
             raise ValueError("image must be a ComfyUI IMAGE tensor")
+        selected_expression = str(custom_expression or "").strip() or expression
         frames = []
         masks = []
         reports = []
         style_index = 1 if str(style).upper() == "B" else 0
-        for index in range(int(image.shape[0])):
-            frame, mask, metadata = render_expression(
-                image[index:index + 1],
-                expression,
-                strength=float(strength),
-                crop_factor=float(crop_factor),
-                style_index=style_index,
-                captured_expression=captured_expression_json,
-            )
-            metadata["batch_index"] = index
-            frames.append(frame)
-            masks.append(mask)
-            reports.append(metadata)
+        try:
+            for index in range(int(image.shape[0])):
+                frame, mask, metadata = render_expression(
+                    image[index:index + 1],
+                    selected_expression,
+                    strength=float(strength),
+                    crop_factor=float(crop_factor),
+                    style_index=style_index,
+                    captured_expression=captured_expression_json,
+                    auto_offload=False,
+                )
+                metadata["batch_index"] = index
+                frames.append(frame)
+                masks.append(mask)
+                reports.append(metadata)
+        finally:
+            FE.ENGINE.offload()
         report = {"schema": "character-designer-expression-transfer/v1", "items": reports}
         return io.NodeOutput(torch.cat(frames, dim=0), torch.cat(masks, dim=0), json.dumps(report, ensure_ascii=False, sort_keys=True, separators=(",", ":")))

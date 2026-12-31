@@ -116,20 +116,21 @@
         const wrist = boneWorld(findBone(rig, [`hand_${shortSide}`, `${prefix}hand`, `${prefix}wrist`]));
         if (!wrist) return null;
         const fingers = [
-            ["thumb", ["thumb1", "thumb2", "thumb3"]],
-            ["index", ["index1", "index2", "index3"]],
-            ["middle", ["middle1", "middle2", "middle3"]],
-            ["ring", ["ring1", "ring2", "ring3"]],
-            ["pinky", ["pinky1", "pinky2", "pinky3"]]
+            ["thumb", ["thumb1", "thumb2", "thumb3"], ["thumb_01", "thumb_02", "thumb_03"]],
+            ["index", ["index1", "index2", "index3"], ["index_01", "index_02", "index_03"]],
+            ["middle", ["middle1", "middle2", "middle3"], ["middle_01", "middle_02", "middle_03"]],
+            ["ring", ["ring1", "ring2", "ring3"], ["ring_01", "ring_02", "ring_03"]],
+            ["pinky", ["pinky1", "pinky2", "pinky3"], ["pinky_01", "pinky_02", "pinky_03"]]
         ];
         const points = [wrist];
         let complete = true;
-        fingers.forEach(([, joints]) => {
-            const positions = joints.map((joint) => boneWorld(findBone(rig, [
+        fingers.forEach(([, joints, mhJoints]) => {
+            const positions = joints.map((joint, idx) => boneWorld(findBone(rig, [
                 `${prefix}hand${joint}`,
                 `${prefix}hand${joint.replace(/\d$/, "")}${joint.slice(-1)}`,
                 `${prefix}${joint}`,
-                `${joint}_${shortSide}`
+                `${joint}_${shortSide}`,
+                `${mhJoints[idx]}_${shortSide}`
             ])));
             if (positions.some((point) => !point)) complete = false;
             const base = positions[0] || wrist;
@@ -145,20 +146,20 @@
         if (!rig.bones.length) return null;
         const pick = (names) => boneWorld(findBone(rig, names));
         const hips = pick(["hips", "pelvis"]);
-        const neckBone = pick(["neck"]);
+        const neckBone = pick(["neck", "neck_01", "neck01"]);
         const head = pick(["head"]);
-        const leftShoulder = pick(["shoulder_l", "leftshoulder", "leftarmshoulder"]);
-        const rightShoulder = pick(["shoulder_r", "rightshoulder", "rightarmshoulder"]);
-        const leftElbow = pick(["forearm_l", "leftforearm", "leftelbow"]);
-        const rightElbow = pick(["forearm_r", "rightforearm", "rightelbow"]);
-        const leftWrist = pick(["hand_l", "lefthand", "leftwrist"]);
-        const rightWrist = pick(["hand_r", "righthand", "rightwrist"]);
-        const leftHip = pick(["thigh_l", "leftupleg", "lefthip"]);
-        const rightHip = pick(["thigh_r", "rightupleg", "righthip"]);
-        const leftKnee = pick(["shin_l", "leftleg", "leftknee"]);
-        const rightKnee = pick(["shin_r", "rightleg", "rightknee"]);
-        const leftAnkle = pick(["foot_l", "leftfoot", "leftankle"]);
-        const rightAnkle = pick(["foot_r", "rightfoot", "rightankle"]);
+        const leftShoulder = pick(["shoulder_l", "leftshoulder", "leftarmshoulder", "upperarm_l", "leftarm", "l_uparm"]);
+        const rightShoulder = pick(["shoulder_r", "rightshoulder", "rightarmshoulder", "upperarm_r", "rightarm", "r_uparm"]);
+        const leftElbow = pick(["forearm_l", "leftforearm", "leftelbow", "lowerarm_l", "l_lowarm"]);
+        const rightElbow = pick(["forearm_r", "rightforearm", "rightelbow", "lowerarm_r", "r_lowarm"]);
+        const leftWrist = pick(["hand_l", "lefthand", "leftwrist", "l_wrist"]);
+        const rightWrist = pick(["hand_r", "righthand", "rightwrist", "r_wrist"]);
+        const leftHip = pick(["thigh_l", "leftupleg", "lefthip", "l_upleg"]);
+        const rightHip = pick(["thigh_r", "rightupleg", "righthip", "r_upleg"]);
+        const leftKnee = pick(["shin_l", "leftleg", "leftknee", "calf_l", "l_lowleg"]);
+        const rightKnee = pick(["shin_r", "rightleg", "rightknee", "calf_r", "r_lowleg"]);
+        const leftAnkle = pick(["foot_l", "leftfoot", "leftankle", "l_foot"]);
+        const rightAnkle = pick(["foot_r", "rightfoot", "rightankle", "r_foot"]);
         if (!leftShoulder || !rightShoulder || !leftHip || !rightHip) return null;
         const face = faceApproximation(head, neckBone, hips, leftShoulder, rightShoulder);
         const worldPoints = {
@@ -452,13 +453,24 @@
                 const shadedFill = new THREE.DirectionalLight(0xffffff, 0.55);
                 shadedFill.position.set(2.0, 1.5, 4.0);
                 shadedLights.add(shadedAmbient, shadedKey, shadedFill);
+                const savedLightVisibility = [];
+                scene.traverse((obj) => {
+                    if (obj.isLight) {
+                        savedLightVisibility.push([obj, obj.visible]);
+                        obj.visible = false;
+                    }
+                });
                 scene.add(shadedLights);
                 scene.overrideMaterial = makeAnimaShadedMaterial();
-                renderer.render(scene, camera);
+                try {
+                    renderer.render(scene, camera);
+                } finally {
+                    scene.overrideMaterial.dispose();
+                    scene.overrideMaterial = null;
+                    scene.remove(shadedLights);
+                    savedLightVisibility.forEach(([obj, vis]) => { obj.visible = vis; });
+                }
                 const shaded = renderer.domElement.toDataURL("image/png");
-                scene.overrideMaterial.dispose();
-                scene.overrideMaterial = null;
-                scene.remove(shadedLights);
 
                 const visibleRegistry = registry.filter((item) => item.root && item.root.visible !== false);
                 const range = computeDepthRange(visibleRegistry, camera);

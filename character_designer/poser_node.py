@@ -1,6 +1,7 @@
 import base64
 import json
 import re
+import threading
 from io import BytesIO
 
 import numpy as np
@@ -29,13 +30,17 @@ class CharacterDesigner3DPoser(io.ComfyNode):
     poses = {}
     scene_metadata = {}
     control_bundles = {}
+    sheet_packs = {}
+    _state_lock = threading.RLock()
 
     latest_pose_b64 = ""
     latest_bg_b64 = ""
     latest_scene_metadata = {}
     latest_control_bundle = {}
+    latest_sheet_pack = {}
 
     MAX_POSE_CACHE_BYTES = 128 * 1024 * 1024
+    MAX_BASE64_CHARS = MAX_BASE64_CHARS
 
     @classmethod
     def control_bundle_bytes(cls, bundle):
@@ -47,29 +52,122 @@ class CharacterDesigner3DPoser(io.ComfyNode):
         return sum(len(value) for value in passes.values() if isinstance(value, str))
 
     @classmethod
-    def cache_bytes(cls):
+    def sheet_pack_bytes(cls, pack):
+        if not isinstance(pack, dict):
+            return 0
         total = 0
-        for node_id, (pose, bg) in cls.poses.items():
-            total += len(pose) + len(bg) + cls.control_bundle_bytes(cls.control_bundles.get(node_id))
+        for frame in pack.get("frames") or []:
+            if not isinstance(frame, dict):
+                continue
+            passes = frame.get("passes")
+            if isinstance(passes, dict):
+                total += sum(len(value) for value in passes.values() if isinstance(value, str))
         return total
 
     @classmethod
-    def store_node_state(cls, node_id, pose_b64, bg_b64, scene_metadata, control_bundle=None):
-        if node_id in cls.poses:
-            cls.poses.pop(node_id, None)
-            cls.scene_metadata.pop(node_id, None)
-            cls.control_bundles.pop(node_id, None)
-        cls.poses[node_id] = (pose_b64, bg_b64)
-        cls.scene_metadata[node_id] = scene_metadata
-        cls.control_bundles[node_id] = cls.normalize_control_bundle(control_bundle)
+    def cache_bytes(cls):
+        with cls._state_lock:
+            total = 0
+            for node_id, (pose, bg) in cls.poses.items():
+                total += len(pose) + len(bg) + cls.control_bundle_bytes(cls.control_bundles.get(node_id))
+                total += cls.sheet_pack_bytes(cls.sheet_packs.get(node_id))
+            return total
 
-        while len(cls.poses) > 1 and cls.cache_bytes() > cls.MAX_POSE_CACHE_BYTES:
-            oldest_id = next(iter(cls.poses))
-            if oldest_id == node_id:
-                break
-            cls.poses.pop(oldest_id, None)
-            cls.scene_metadata.pop(oldest_id, None)
-            cls.control_bundles.pop(oldest_id, None)
+    @classmethod
+    def store_latest_state(cls, pose_b64, bg_b64, scene_metadata, control_bundle=None):
+        with cls._state_lock:
+            cls.latest_pose_b64 = pose_b64
+            cls.latest_bg_b64 = bg_b64
+            cls.latest_scene_metadata = scene_metadata
+            cls.latest_control_bundle = cls.normalize_control_bundle(control_bundle)
+
+    @classmethod
+    def store_sheet_pack(cls, node_id, sheet_pack):
+        clean = cls.normalize_sheet_pack(sheet_pack)
+        with cls._state_lock:
+            if node_id:
+                cls.sheet_packs[node_id] = clean
+            else:
+                cls.latest_sheet_pack = clean
+        return clean
+
+    @classmethod
+    def clear_sheet_pack(cls, node_id=""):
+        with cls._state_lock:
+            if node_id:
+                cls.sheet_packs.pop(node_id, None)
+            else:
+                cls.latest_sheet_pack = {}
+
+    @classmethod
+    def describe_node_state(cls, node_id=""):
+        key = str(node_id or "")
+        with cls._state_lock:
+            if key and (
+                key in cls.poses
+                or key in cls.sheet_packs
+                or key in cls.scene_metadata
+                or key in cls.control_bundles
+            ):
+                pose_b64, bg_b64 = cls.poses.get(key, ("", ""))
+                metadata = cls.scene_metadata.get(key, {})
+                bundle = cls.control_bundles.get(key, {})
+                sheet_pack = cls.sheet_packs.get(key, {})
+            elif not key:
+                pose_b64, bg_b64 = cls.latest_pose_b64, cls.latest_bg_b64
+                metadata = cls.latest_scene_metadata
+                bundle = cls.latest_control_bundle
+                sheet_pack = cls.latest_sheet_pack
+            else:
+                pose_b64, bg_b64, metadata, bundle, sheet_pack = "", "", {}, {}, {}
+
+        if not pose_b64:
+            return {
+                "node_id": key,
+                "has_pose": False,
+                "has_background": False,
+                "control_pack_available": False,
+                "sheet_pack_frames": len((sheet_pack or {}).get("frames") or []) if isinstance(sheet_pack, dict) else 0,
+                "summary": "Character Designer 3D Poser has not received a scene yet.",
+            }
+        if not isinstance(metadata, dict):
+            metadata = {}
+        render = metadata.get("render") if isinstance(metadata.get("render"), dict) else {}
+        normalized_bundle = cls.normalize_control_bundle(bundle)
+        width = cls.positive_int(render.get("width"), normalized_bundle.get("width", 0))
+        height = cls.positive_int(render.get("height"), normalized_bundle.get("height", 0))
+        pack_frames = len((sheet_pack or {}).get("frames") or []) if isinstance(sheet_pack, dict) else 0
+        return {
+            "node_id": key,
+            "has_pose": True,
+            "has_background": bool(bg_b64),
+            "control_pack_available": bool(normalized_bundle),
+            "sheet_pack_frames": pack_frames,
+            "width": width,
+            "height": height,
+            "passes": list(normalized_bundle.get("passes", {}).keys()),
+            "summary": f"Character Designer 3D Poser ready ({width}x{height}, {pack_frames} sheet-pack frame(s)).",
+        }
+
+    @classmethod
+    def store_node_state(cls, node_id, pose_b64, bg_b64, scene_metadata, control_bundle=None):
+        with cls._state_lock:
+            if node_id in cls.poses:
+                cls.poses.pop(node_id, None)
+                cls.scene_metadata.pop(node_id, None)
+                cls.control_bundles.pop(node_id, None)
+            cls.poses[node_id] = (pose_b64, bg_b64)
+            cls.scene_metadata[node_id] = scene_metadata
+            cls.control_bundles[node_id] = cls.normalize_control_bundle(control_bundle)
+
+            while len(cls.poses) > 1 and cls.cache_bytes() > cls.MAX_POSE_CACHE_BYTES:
+                oldest_id = next(iter(cls.poses))
+                if oldest_id == node_id:
+                    break
+                cls.poses.pop(oldest_id, None)
+                cls.scene_metadata.pop(oldest_id, None)
+                cls.control_bundles.pop(oldest_id, None)
+                cls.sheet_packs.pop(oldest_id, None)
 
     @classmethod
     def define_schema(cls):
@@ -104,25 +202,33 @@ class CharacterDesigner3DPoser(io.ComfyNode):
     @classmethod
     def execute_core(cls, flip_horizontal: bool = False):
         node_id = str(getattr(cls.hidden, "unique_id", "") or "")
-        pose_b64, bg_b64 = cls.poses.get(node_id, (cls.latest_pose_b64, cls.latest_bg_b64))
+        with cls._state_lock:
+            pose_b64, bg_b64 = cls.poses.get(node_id, (cls.latest_pose_b64, cls.latest_bg_b64))
+            metadata_raw = cls.scene_metadata.get(node_id)
+            if not isinstance(metadata_raw, dict) or not metadata_raw:
+                metadata_raw = cls.latest_scene_metadata
+            bundle_raw = cls.control_bundles.get(node_id)
+            if not isinstance(bundle_raw, dict) or not bundle_raw:
+                bundle_raw = cls.latest_control_bundle
+            sheet_pack_raw = cls.sheet_packs.get(node_id)
+            if not isinstance(sheet_pack_raw, dict) or not sheet_pack_raw:
+                sheet_pack_raw = cls.latest_sheet_pack
         if not pose_b64:
             raise RuntimeError(
                 "Character Designer 3D Poser has no pose to output — open the editor inside "
                 "the node and click 'Send to node' (or POST /CharacterDesigner) before queueing."
             )
         pose_tensor = cls.decode_image(pose_b64, flip_horizontal)
+        actual_height, actual_width = int(pose_tensor.shape[1]), int(pose_tensor.shape[2])
         if bg_b64:
-            bg_tensor = cls.decode_image(bg_b64, flip_horizontal)
+            bg_img = cls.decode_pil(bg_b64, flip_horizontal)
+            if bg_img.size != (actual_width, actual_height):
+                bg_img = bg_img.resize((actual_width, actual_height), Image.Resampling.LANCZOS)
+            bg_tensor = torch.from_numpy(np.array(bg_img, dtype=np.float32) / 255.0).unsqueeze(0)
         else:
-            h, w = pose_tensor.shape[1], pose_tensor.shape[2]
-            bg_tensor = torch.zeros((1, h, w, 3), dtype=torch.float32)
+            bg_tensor = torch.zeros((1, actual_height, actual_width, 3), dtype=torch.float32)
 
-        metadata = cls.scene_metadata.get(node_id)
-        if not isinstance(metadata, dict) or not metadata:
-            metadata = cls.latest_scene_metadata
-        if not isinstance(metadata, dict):
-            metadata = {}
-        metadata = dict(metadata)
+        metadata = dict(metadata_raw) if isinstance(metadata_raw, dict) else {}
         metadata.setdefault("schema", "character-designer-scene/v1")
         metadata.setdefault("node_id", node_id)
 
@@ -133,16 +239,17 @@ class CharacterDesigner3DPoser(io.ComfyNode):
             render = dict(render)
         metadata["render"] = render
 
-        actual_height, actual_width = int(pose_tensor.shape[1]), int(pose_tensor.shape[2])
         width = cls.positive_int(render.get("width"), actual_width)
         height = cls.positive_int(render.get("height"), actual_height)
         render["width"] = width
         render["height"] = height
 
-        bundle = cls.control_bundles.get(node_id)
-        if not isinstance(bundle, dict) or not bundle:
-            bundle = cls.latest_control_bundle
-        control = cls.decode_control_bundle(bundle, flip_horizontal, actual_width, actual_height)
+        control = cls.decode_control_bundle(bundle_raw, flip_horizontal, actual_width, actual_height)
+        decoded_pack = cls.decode_sheet_pack(sheet_pack_raw, flip_horizontal, actual_width, actual_height)
+        if decoded_pack is not None:
+            control["sheet_pack"] = decoded_pack
+            control["manifest"]["sheet_pack_count"] = decoded_pack["count"]
+            control["manifest"]["sheet_pack_preset"] = decoded_pack["preset"]
         metadata["control_pack"] = control["manifest"]
 
         prompt_hint = metadata.get("prompt_hint")
@@ -219,6 +326,80 @@ class CharacterDesigner3DPoser(io.ComfyNode):
         clean["objects"] = bundle.get("objects") if isinstance(bundle.get("objects"), list) else []
         clean["keypoints"] = bundle.get("keypoints") if isinstance(bundle.get("keypoints"), dict) else {"people": []}
         return clean
+
+    @staticmethod
+    def normalize_sheet_pack(pack):
+        if not isinstance(pack, dict):
+            return {}
+        raw_frames = pack.get("frames")
+        if not isinstance(raw_frames, list) or not raw_frames:
+            return {}
+        clean_frames = []
+        for idx, frame in enumerate(raw_frames[:64]):
+            if not isinstance(frame, dict):
+                continue
+            passes = frame.get("passes")
+            if not isinstance(passes, dict):
+                continue
+            clean_passes = {
+                key: value
+                for key, value in passes.items()
+                if isinstance(value, str) and value.startswith("data:image/")
+            }
+            if not clean_passes:
+                continue
+            clean_frames.append({
+                "id": str(frame.get("id") or f"frame_{idx + 1}"),
+                "label": str(frame.get("label") or f"Angle {idx + 1}"),
+                "angle_deg": float(frame.get("angle_deg") or 0.0),
+                "passes": clean_passes,
+            })
+        if not clean_frames:
+            return {}
+        return {
+            "schema": "character-designer-sheet-pack/v1",
+            "preset": str(pack.get("preset") or "custom"),
+            "frames": clean_frames,
+        }
+
+    @classmethod
+    def decode_sheet_pack(cls, raw_pack, flip, width, height):
+        pack = cls.normalize_sheet_pack(raw_pack)
+        if not pack:
+            return None
+        frames_meta = []
+        pass_lists = {}
+        for frame in pack["frames"]:
+            frames_meta.append({
+                "id": frame["id"],
+                "label": frame["label"],
+                "angle_deg": frame["angle_deg"],
+            })
+            for pass_name in ("openpose", "depth", "normal", "shaded_mesh"):
+                encoded = frame["passes"].get(pass_name)
+                if not encoded:
+                    continue
+                img = cls.decode_pil(encoded, flip)
+                if img.size != (width, height):
+                    img = img.resize((width, height), Image.Resampling.BILINEAR)
+                arr = np.array(img).astype(np.float32) / 255.0
+                pass_lists.setdefault(pass_name, []).append(torch.from_numpy(arr)[None,])
+        passes = {
+            name: torch.cat(tensors, dim=0).clamp(0, 1).contiguous()
+            for name, tensors in pass_lists.items()
+            if len(tensors) == len(frames_meta)
+        }
+        if not passes:
+            return None
+        return {
+            "schema": pack["schema"],
+            "preset": pack["preset"],
+            "count": len(frames_meta),
+            "width": int(width),
+            "height": int(height),
+            "frames": frames_meta,
+            "passes": passes,
+        }
 
     @staticmethod
     def build_prompt_hint(metadata):

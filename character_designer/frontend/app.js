@@ -246,11 +246,15 @@ function loadBodyVariant(key, pose, options = {}) {
         bodyLoadPending = false;
         bodyItem = insertGLTFIntoScene(gltf, variant.label + ' mannequin', true, 'BodyMannequin');
         currentBodyKey = key;
-        // Apply after the rig observer rescans (~250 ms interval) so it
-        // snapshots the rest pose for "reset pose" before we pose it.
+        // Apply once after the rig observer rescans (~250 ms) so it snapshots
+        // the rest pose first without overwriting subsequent user edits.
         if (pose) {
-            setTimeout(() => applyBoneRotations(bodyItem.root, pose), 400);
-            setTimeout(() => applyBoneRotations(bodyItem.root, pose), 1000);
+            const loadedRoot = bodyItem.root;
+            setTimeout(() => {
+                if (bodyItem && bodyItem.root === loadedRoot) {
+                    applyBoneRotations(loadedRoot, pose);
+                }
+            }, 350);
         }
         if (resetCamera) {
             controls.target.set(0, 0.86, 0);
@@ -294,8 +298,7 @@ fetch("/CharacterDesigner/GLBStatus", { cache: "no-store" })
             return;
         }
         gltfLoader.load("/character_designer_assets/models/last_loaded.glb?t=" + Date.now(), (gltf) => {
-            insertGLTFIntoScene(gltf, "last_loaded", true);
-            console.log("Previous model restored.");
+            bodyItem = insertGLTFIntoScene(gltf, "last_loaded", true);
         }, undefined, () => {
             loadBodyVariant('female');
         });
@@ -350,17 +353,24 @@ if (btnLoadModel && modelUploadInput) {
 
 // ============================================================
 // MOUSE DRAG — move the ACTIVE object selected in the scene graph
-// Left button: drag the active object
+// Left button: drag the active object across the ground plane
+// Hold Shift before dragging to adjust object height instead
 // Left button with no active object: Orbit/Rotate (default behavior)
 // ============================================================
 const raycaster = new THREE.Raycaster();
 const mouse = new THREE.Vector2();
 const dragPlane = new THREE.Plane();
+const verticalDragPlane = new THREE.Plane();
 const planeIntersect = new THREE.Vector3();
 const dragOffset = new THREE.Vector3();
+const dragStartPosition = new THREE.Vector3();
+const worldUp = new THREE.Vector3(0, 1, 0);
+const cameraFlatNormal = new THREE.Vector3();
 
 let isDragging = false;
 let dragTarget = null;
+let dragVertical = false;
+let verticalGrabOffsetY = 0;
 
 function setMouseFromEvent(e) {
     const rect = renderer.domElement.getBoundingClientRect();
@@ -371,7 +381,8 @@ function setMouseFromEvent(e) {
 window.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
 
-    // If no object is selected in the list, let OrbitControls operate normally
+    // Pose editing owns the pointer while the rig is visible. Use the rig badge's
+    // Move object button first; it hides the rig and enables whole-object placement.
     if (!activeItem || e.target !== renderer.domElement || (window.SkeletonRig?.isActive() && window.SkeletonRig.isVisible())) return;
 
     setMouseFromEvent(e);
@@ -384,15 +395,32 @@ window.addEventListener("pointerdown", (e) => {
     if (intersects.length > 0) {
         isDragging = true;
         dragTarget = activeItem.root;
+        dragVertical = e.shiftKey;
         controls.enabled = false;
+        dragStartPosition.copy(dragTarget.position);
 
-        dragPlane.setFromNormalAndCoplanarPoint(
-            camera.getWorldDirection(dragPlane.normal),
-            dragTarget.position
-        );
-
-        if (raycaster.ray.intersectPlane(dragPlane, planeIntersect)) {
-            dragOffset.copy(planeIntersect).sub(dragTarget.position);
+        if (dragVertical) {
+            // Height adjustment uses a vertical plane facing the camera, but only
+            // applies the Y component so lateral character placement stays stable.
+            camera.getWorldDirection(cameraFlatNormal);
+            cameraFlatNormal.y = 0;
+            if (cameraFlatNormal.lengthSq() < 1e-6) cameraFlatNormal.set(0, 0, 1);
+            cameraFlatNormal.normalize();
+            verticalDragPlane.setFromNormalAndCoplanarPoint(cameraFlatNormal, dragTarget.position);
+            verticalGrabOffsetY = 0;
+            if (raycaster.ray.intersectPlane(verticalDragPlane, planeIntersect)) {
+                verticalGrabOffsetY = planeIntersect.y - dragTarget.position.y;
+            }
+        } else {
+            // Normal placement stays on the ground plane through the object root:
+            // horizontal mouse movement changes X/Z, including depth, without
+            // accidentally lifting the character off the floor.
+            dragPlane.setFromNormalAndCoplanarPoint(worldUp, dragTarget.position);
+            dragOffset.set(0, 0, 0);
+            if (raycaster.ray.intersectPlane(dragPlane, planeIntersect)) {
+                dragOffset.copy(planeIntersect).sub(dragTarget.position);
+                dragOffset.y = 0;
+            }
         }
     }
 });
@@ -401,6 +429,7 @@ window.addEventListener("pointerup", () => {
     if (!isDragging) return;
     isDragging = false;
     dragTarget = null;
+    dragVertical = false;
     controls.enabled = true;
     markSceneDirty();
 });
@@ -411,8 +440,16 @@ window.addEventListener("pointermove", (e) => {
     setMouseFromEvent(e);
 
     raycaster.setFromCamera(mouse, camera);
-    if (raycaster.ray.intersectPlane(dragPlane, planeIntersect)) {
-        dragTarget.position.copy(planeIntersect.sub(dragOffset));
+    if (dragVertical) {
+        if (raycaster.ray.intersectPlane(verticalDragPlane, planeIntersect)) {
+            dragTarget.position.x = dragStartPosition.x;
+            dragTarget.position.z = dragStartPosition.z;
+            dragTarget.position.y = planeIntersect.y - verticalGrabOffsetY;
+        }
+    } else if (raycaster.ray.intersectPlane(dragPlane, planeIntersect)) {
+        dragTarget.position.x = planeIntersect.x - dragOffset.x;
+        dragTarget.position.z = planeIntersect.z - dragOffset.z;
+        dragTarget.position.y = dragStartPosition.y;
     }
 });
 
@@ -491,6 +528,8 @@ function updateCompactDockLabels() {
         "autosync-label": compact ? "Auto" : "Auto-sync",
         "send-memory-label": compact ? "Send" : "Send to node",
         "load-label": compact ? "Load" : "Load 3D model",
+        "photo-pose-label": compact ? "Photo" : "Photo → Pose",
+        "capture-pack-label": compact ? "Pack" : "Capture Pack",
         "clear-label": compact ? "Clear" : "Clear scene",
         "bg-load-label": compact ? "Image" : "+ Image"
     };
@@ -1210,6 +1249,315 @@ if (btnGenerate) {
 }
 
 // ============================================================
+// DROP-PHOTO-TO-POSE (Offline YOLO-pose -> Mannequin IK)
+// ============================================================
+function readFileAsDataURL(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error("Failed to read file"));
+        reader.readAsDataURL(file);
+    });
+}
+
+async function matchPoseFromImageFile(file) {
+    if (!file) return;
+    if (!window.SkeletonRig?.applyEstimatedPose) {
+        showStatus("Skeleton rig is not ready yet.", "error");
+        return;
+    }
+    showStatus(`Estimating pose from '${file.name}'...`);
+    try {
+        const dataUrl = await readFileAsDataURL(file);
+        const res = await fetch("/CharacterDesigner/EstimatePose", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ image_base64: dataUrl }),
+        });
+        const data = await res.json();
+        if (!res.ok || data.status !== "success") {
+            throw new Error(data.message || "Pose estimation failed");
+        }
+        if (!data.found) {
+            showStatus("No person pose detected in that image.", "error");
+            return;
+        }
+        const applied = window.SkeletonRig.applyEstimatedPose(data);
+        if (!applied?.ok) {
+            showStatus(applied?.reason || "Could not apply estimated pose.", "error");
+            return;
+        }
+        await sendMemoryToNode();
+        showStatus(`Pose matched (${applied.facing}, ${applied.applied_limbs} limbs)`);
+    } catch (err) {
+        showStatus(err?.message || "Photo-to-pose failed.", "error");
+    }
+}
+
+const photoPoseInput = document.getElementById("photo-pose-upload");
+const btnPhotoPose = document.getElementById("btn-photo-pose");
+if (btnPhotoPose && photoPoseInput) {
+    btnPhotoPose.addEventListener("click", () => photoPoseInput.click());
+    photoPoseInput.addEventListener("change", (e) => {
+        const file = e.target.files?.[0];
+        if (file) matchPoseFromImageFile(file);
+        e.target.value = "";
+    });
+}
+
+const dropOverlay = document.getElementById("photo-drop-overlay");
+let dragCounter = 0;
+document.addEventListener("dragenter", (e) => {
+    if (!e.dataTransfer?.types?.includes("Files")) return;
+    dragCounter++;
+    dropOverlay?.classList.add("active");
+});
+document.addEventListener("dragleave", () => {
+    dragCounter = Math.max(0, dragCounter - 1);
+    if (dragCounter === 0) dropOverlay?.classList.remove("active");
+});
+document.addEventListener("dragover", (e) => {
+    if (e.dataTransfer?.types?.includes("Files")) e.preventDefault();
+});
+document.addEventListener("drop", (e) => {
+    if (!e.dataTransfer?.files?.length) return;
+    e.preventDefault();
+    dragCounter = 0;
+    dropOverlay?.classList.remove("active");
+    const file = e.dataTransfer.files[0];
+    const ext = (file.name.split(".").pop() || "").toLowerCase();
+    if (ext === "glb" || ext === "gltf") {
+        if (modelUploadInput) {
+            const dt = new DataTransfer();
+            dt.items.add(file);
+            modelUploadInput.files = dt.files;
+            modelUploadInput.dispatchEvent(new Event("change"));
+        }
+    } else if (["png", "jpg", "jpeg", "webp"].includes(ext)) {
+        matchPoseFromImageFile(file);
+    } else {
+        showStatus("Drop a PNG/JPG/WEBP photo or .glb/.gltf model.", "error");
+    }
+});
+
+// ============================================================
+// ONE-CLICK MULTI-ANGLE TURNTABLE SHEET CAPTURE
+// ============================================================
+const TURNTABLE_PRESETS = {
+    core_4: [
+        { id: "front", label: "Front", yaw: 0 },
+        { id: "three_quarter_left", label: "3/4 Left", yaw: -45 },
+        { id: "side_left", label: "Side Left", yaw: -90 },
+        { id: "back", label: "Back", yaw: 180 },
+    ],
+    turnaround_6: [
+        { id: "front", label: "Front", yaw: 0 },
+        { id: "three_quarter_left", label: "3/4 Left", yaw: -45 },
+        { id: "side_left", label: "Side Left", yaw: -90 },
+        { id: "back", label: "Back", yaw: 180 },
+        { id: "side_right", label: "Side Right", yaw: 90 },
+        { id: "face_closeup", label: "Face Close-up", yaw: 0, focus: "head" },
+    ],
+    orbit_8: [
+        { id: "angle_0", label: "0° Front", yaw: 0 },
+        { id: "angle_45", label: "45°", yaw: 45 },
+        { id: "angle_90", label: "90° Right", yaw: 90 },
+        { id: "angle_135", label: "135°", yaw: 135 },
+        { id: "angle_180", label: "180° Back", yaw: 180 },
+        { id: "angle_225", label: "225°", yaw: -135 },
+        { id: "angle_270", label: "270° Left", yaw: -90 },
+        { id: "angle_315", label: "315°", yaw: -45 },
+    ],
+};
+
+const SHEET_POSE_PACKS = {
+    poses_core_4: [
+        { id: "neutral", pose: "Attention" },
+        { id: "a-pose", pose: "A-Pose" },
+        { id: "walking", pose: "Walking" },
+        { id: "contrapposto", pose: "Contrapposto" },
+    ],
+    poses_sheet_13: [
+        { id: "neutral", pose: "Attention" },
+        { id: "a-pose", pose: "A-Pose" },
+        { id: "t-pose", pose: "T-Pose" },
+        { id: "sitting", pose: "Seated" },
+        { id: "kneeling", pose: "Kneeling" },
+        { id: "crouching", pose: "Crouching" },
+        { id: "lying", pose: "Lying" },
+        { id: "walking", pose: "Walking" },
+        { id: "contrapposto", pose: "Contrapposto" },
+        { id: "hands-on-hips", pose: "Hands on Hips" },
+        { id: "arms-crossed", pose: "Arms Crossed" },
+        { id: "reach-to-camera", pose: "Pointing Forward" },
+        { id: "hand-through-hair", pose: "Hand Through Hair" },
+    ],
+};
+
+async function captureTurntableSheetPack(presetKey) {
+    if (!window.CharacterDesignerControlPasses?.capture) {
+        showStatus("Control pass renderer is unavailable.", "error");
+        return;
+    }
+    const poseSteps = SHEET_POSE_PACKS[presetKey] || null;
+    const angles = TURNTABLE_PRESETS[presetKey] || TURNTABLE_PRESETS.turnaround_6;
+    const savedPos = camera.position.clone();
+    const savedTarget = controls.target.clone();
+    const savedFov = camera.fov;
+    const savedPose = poseSteps ? window.SkeletonRig?.getPoseMetadata?.() : null;
+
+    const targetRoot = bodyItem?.root || sceneRegistry[0]?.root || null;
+    const box = new THREE.Box3();
+    if (targetRoot) {
+        box.setFromObject(targetRoot);
+    } else {
+        box.setFromCenterAndSize(new THREE.Vector3(0, 0.9, 0), new THREE.Vector3(0.8, 1.8, 0.6));
+    }
+    const center = box.getCenter(new THREE.Vector3());
+    const size = box.getSize(new THREE.Vector3());
+    const baseDist = Math.max(2.4, Math.max(size.x, size.y, size.z) * 2.45);
+    const frames = [];
+
+    try {
+        if (poseSteps) {
+            if (!window.SkeletonRig?.applyBuiltinPose) {
+                showStatus("SkeletonRig pose presets are unavailable.", "error");
+                return;
+            }
+            for (const step of poseSteps) {
+                window.SkeletonRig.applyBuiltinPose(step.pose);
+                camera.lookAt(controls.target);
+                camera.updateMatrixWorld(true);
+                controls.update();
+
+                const bundle = window.CharacterDesignerControlPasses.capture({
+                    scene,
+                    camera,
+                    renderer,
+                    registry: sceneRegistry,
+                    width: targetWidth,
+                    height: targetHeight,
+                });
+                if (bundle?.passes) {
+                    frames.push({
+                        id: step.id,
+                        label: step.pose,
+                        pose_name: step.pose,
+                        angle_deg: 0,
+                        passes: {
+                            openpose: bundle.passes.openpose,
+                            depth: bundle.passes.depth,
+                            normal: bundle.passes.normal,
+                            shaded_mesh: bundle.passes.shaded_mesh,
+                        },
+                    });
+                }
+            }
+        } else {
+            for (const step of angles) {
+                const rad = THREE.MathUtils.degToRad(step.yaw || 0);
+                if (step.focus === "head") {
+                    const headY = box.min.y + size.y * 0.86;
+                    controls.target.set(center.x, headY, center.z);
+                    const d = Math.max(0.95, size.y * 0.68);
+                    camera.position.set(center.x + Math.sin(rad) * d, headY + 0.03, center.z + Math.cos(rad) * d);
+                } else {
+                    controls.target.copy(center);
+                    camera.position.set(
+                        center.x + Math.sin(rad) * baseDist,
+                        center.y + size.y * 0.06,
+                        center.z + Math.cos(rad) * baseDist
+                    );
+                }
+                camera.lookAt(controls.target);
+                camera.updateMatrixWorld(true);
+                controls.update();
+
+                const bundle = window.CharacterDesignerControlPasses.capture({
+                    scene,
+                    camera,
+                    renderer,
+                    registry: sceneRegistry,
+                    width: targetWidth,
+                    height: targetHeight,
+                });
+                if (bundle?.passes) {
+                    frames.push({
+                        id: step.id,
+                        label: step.label,
+                        angle_deg: step.yaw || 0,
+                        passes: {
+                            openpose: bundle.passes.openpose,
+                            depth: bundle.passes.depth,
+                            normal: bundle.passes.normal,
+                            shaded_mesh: bundle.passes.shaded_mesh,
+                        },
+                    });
+                }
+            }
+        }
+    } finally {
+        if (poseSteps) {
+            if (savedPose) {
+                window.SkeletonRig?.applyPoseMetadata?.(savedPose);
+            } else {
+                window.SkeletonRig?.resetAll?.();
+            }
+        }
+        camera.position.copy(savedPos);
+        controls.target.copy(savedTarget);
+        camera.fov = savedFov;
+        camera.updateProjectionMatrix();
+        controls.update();
+        renderForExport();
+    }
+
+    if (!frames.length) {
+        showStatus("No frames captured for Sheet Pack.", "error");
+        return;
+    }
+    const node_id = await ensureNodeId();
+    const res = await fetch("/CharacterDesigner/SheetPack", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+            node_id,
+            sheet_pack: {
+                schema: "character-designer-sheet-pack/v1",
+                preset: presetKey,
+                width: targetWidth,
+                height: targetHeight,
+                frames,
+            },
+        }),
+    });
+    const out = await res.json();
+    if (!res.ok || out.status !== "success") {
+        throw new Error(out.message || "Sheet pack upload failed");
+    }
+    await sendMemoryToNode();
+    showStatus(`Captured ${frames.length}-view Sheet Pack (${presetKey})!`);
+}
+
+const btnCapturePack = document.getElementById("btn-capture-sheet-pack");
+const turntablePresetEl = document.getElementById("turntable-preset");
+if (btnCapturePack) {
+    btnCapturePack.addEventListener("click", async () => {
+        const orig = btnCapturePack.innerHTML;
+        btnCapturePack.textContent = "Capturing...";
+        btnCapturePack.disabled = true;
+        try {
+            await captureTurntableSheetPack(turntablePresetEl?.value || "turnaround_6");
+        } catch (err) {
+            showStatus(err?.message || "Turntable capture failed", "error");
+        } finally {
+            btnCapturePack.innerHTML = orig;
+            btnCapturePack.disabled = false;
+        }
+    });
+}
+
+// ============================================================
 // CLEAR SCENE MODAL
 // ============================================================
 const btnClear        = document.getElementById("btn-clear");
@@ -1288,6 +1636,9 @@ if (btnBgLoad && bgUploadInput) {
         const loader = new THREE.TextureLoader();
         loader.load(url, (texture) => {
             URL.revokeObjectURL(url);
+            if (scene.background && scene.background.isTexture) {
+                scene.background.dispose();
+            }
             scene.background = texture;
             if (btnBgRemove)       btnBgRemove.style.display       = "";
             if (btnBgExportToggle) btnBgExportToggle.style.display = "";

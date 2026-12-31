@@ -44,17 +44,20 @@ app.registerExtension({
         // Find our python class name
         if (nodeData.name === "CharacterDesigner3DPoser") {
             // Keep the original onNodeCreated if any
+            if (nodeType.prototype.__charDesignerWrapped) return;
+            nodeType.prototype.__charDesignerWrapped = true;
             const onNodeCreated = nodeType.prototype.onNodeCreated;
 
             nodeType.prototype.onNodeCreated = function () {
                 const r = onNodeCreated ? onNodeCreated.apply(this, arguments) : undefined;
+                if (this.__charDesignerUI) return r;
+                this.__charDesignerUI = true;
 
                 // Create an iframe to embed our natively hosted frontend
                 const iframe = document.createElement("iframe");
 
-                // Point to the native aiohttp static route we registered in __init__.py
-                // Use a relative path from ComfyUI root and a timestamp to bust cache
-                iframe.src = "/character_designer_ui/index.html?t=" + Date.now();
+                // Point to the native aiohttp static route registered in character_designer/routes.py
+                iframe.src = "/character_designer_ui/index.html?v=1";
                 Object.assign(iframe.style, {
                     width: "100%",
                     height: "100%",

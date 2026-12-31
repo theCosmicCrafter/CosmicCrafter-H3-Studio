@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 import threading
 import urllib.request
@@ -92,7 +93,9 @@ def _validate_weight_file(name, path):
 
 
 def _fetch(url, path, expected):
-    print(f"{TAG} downloading {os.path.basename(path)} (LivePortrait weights, first use only) ...")
+    logging.getLogger("character_designer.expression_engine").info(
+        "%s downloading %s (LivePortrait weights, first use only) ...", TAG, os.path.basename(path)
+    )
     tmp = path + ".part"
     digest = hashlib.sha256()
     try:
@@ -142,7 +145,8 @@ class Nets:
 
     def __init__(self):
         dev = _device()
-        cfg = yaml.safe_load(open(os.path.join(HERE, "lp", "models.yaml"), "r"))["model_params"]
+        with open(os.path.join(HERE, "lp", "models.yaml"), "r", encoding="utf-8") as handle:
+            cfg = yaml.safe_load(handle)["model_params"]
         build = {
             "appearance_feature_extractor": lambda: AppearanceFeatureExtractor(**cfg["appearance_feature_extractor_params"]),
             "motion_extractor": lambda: MotionExtractor(**cfg["motion_extractor_params"]),
@@ -156,6 +160,15 @@ class Nets:
             net.load_state_dict(_state_dict(n))
             self.m[n] = net.to(dev).eval()
         self.device = dev
+
+    def to(self, device):
+        """Move all five LivePortrait networks to *device* if needed."""
+        if self.device == device:
+            return self
+        for net in self.m.values():
+            net.to(device)
+        self.device = device
+        return self
 
     @torch.no_grad()
     def get_kp_info(self, x):
@@ -264,22 +277,48 @@ class Engine:
         with self._lock:
             if self._nets is None:
                 self._nets = Nets()
+            else:
+                self._nets.to(_device())
         return self._nets
 
     # ---- face finding
     def _detector(self):
         if cv2 is None:
-            raise RuntimeError(f"{TAG} expression transfer requires OpenCV (opencv-python-headless); install CosmicCrafter-H3-Studio's requirements and restart ComfyUI")
+            raise RuntimeError(f"{TAG} expression transfer requires opencv-python-headless; install CosmicCrafter-H3-Studio's requirements and restart ComfyUI")
         if self._det is None:
             self._det = cv2.FaceDetectorYN.create(YUNET, "", (320, 320), 0.7, 0.3, 50)
         return self._det
 
+    @staticmethod
+    def _empty_vram_cache():
+        try:
+            import comfy.model_management as mm
+            mm.soft_empty_cache()
+        except Exception:
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+
+    def offload(self):
+        """Move cached LivePortrait weights to CPU to free GPU VRAM while keeping RAM cache warm."""
+        with self._lock:
+            if self._nets is not None:
+                self._nets.to(torch.device("cpu"))
+        self._empty_vram_cache()
+
+    def unload(self):
+        """Release cached LivePortrait GPU weights to free VRAM."""
+        with self._lock:
+            self._nets = None
+        self._empty_vram_cache()
+
     def face_detection(self, rgb):
         """Biggest YuNet face row, including landmarks, or None."""
         h, w = rgb.shape[:2]
-        det = self._detector()
-        det.setInputSize((w, h))
-        _, faces = det.detect(cv2.cvtColor(np.ascontiguousarray(rgb), cv2.COLOR_RGB2BGR))
+        bgr = cv2.cvtColor(np.ascontiguousarray(rgb), cv2.COLOR_RGB2BGR)
+        with self._lock:
+            det = self._detector()
+            det.setInputSize((w, h))
+            _, faces = det.detect(bgr)
         if faces is None or not len(faces):
             return None
         return max(faces, key=lambda f: f[2] * f[3])
@@ -313,7 +352,9 @@ class Engine:
         h, w = rgb.shape[:2]
         fb = self.face_box(rgb)
         if fb is None:
-            print(f"{TAG} no face found - using the whole picture")
+            logging.getLogger("character_designer.expression_engine").warning(
+                "%s no face found - falling back to full-frame crop", TAG
+            )
             side = max(w, h)
             return [int((w - side) / 2), int((h - side) / 2), int(side)]
         cx, cy, s = fb
@@ -348,7 +389,11 @@ class Engine:
 
     def _mask_template(self):
         if self._mask is None:
-            self._mask = cv2.imread(os.path.join(HERE, "lp", "mask_template.png"), cv2.IMREAD_COLOR)
+            mask_path = os.path.join(HERE, "lp", "mask_template.png")
+            loaded = cv2.imread(mask_path, cv2.IMREAD_COLOR)
+            if loaded is None:
+                raise FileNotFoundError(f"{TAG} missing LivePortrait mask template at {mask_path}")
+            self._mask = loaded
         return self._mask
 
     def prepare(self, rgb, crop_factor=1.7):

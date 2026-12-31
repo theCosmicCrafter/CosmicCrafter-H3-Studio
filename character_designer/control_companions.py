@@ -9,6 +9,13 @@ from comfy_api.latest import io
 
 POSE_KEYPOINT_IO = io.Custom("POSE_KEYPOINT")
 CONTROL_PACK_IO = io.Custom("CHARACTER_DESIGNER_CONTROL_PACK")
+POSER3D_CONTROL_PACK_IO = io.Custom("POSER3D_CONTROL_PACK")
+
+
+def _control_pack_input(name, tooltip):
+    if hasattr(io, "MultiType"):
+        return io.MultiType.Input(name, types=[CONTROL_PACK_IO, POSER3D_CONTROL_PACK_IO], tooltip=tooltip)
+    return CONTROL_PACK_IO.Input(name, tooltip=tooltip)
 
 
 def parse_json_object(value, label):
@@ -27,10 +34,10 @@ def parse_json_object(value, label):
 
 def extract_control_pack(value):
     data = parse_json_object(value, "control_pack_json")
-    if data.get("schema") == "character-designer-control-pack/v1":
+    if data.get("schema") in {"character-designer-control-pack/v1", "poser3d-control-pack/v1"}:
         return data
     nested = data.get("control_pack")
-    if isinstance(nested, dict) and nested.get("schema") == "character-designer-control-pack/v1":
+    if isinstance(nested, dict) and nested.get("schema") in {"character-designer-control-pack/v1", "poser3d-control-pack/v1"}:
         return nested
     return data
 
@@ -115,7 +122,7 @@ class CharacterDesignerControlPackExpander(io.ComfyNode):
             description="Expand the 3D Poser control_pack output into aligned pose-control images, masks, keypoints, and manifest JSON only when a workflow needs them.",
             search_aliases=["Character Designer", "control pack", "OpenPose", "depth", "normal", "object masks", "ControlNet"],
             inputs=[
-                CONTROL_PACK_IO.Input("control_pack", tooltip="control_pack output from Character Designer | 3D Poser."),
+                _control_pack_input("control_pack", tooltip="control_pack output from Character Designer | 3D Poser or 3D Poser."),
             ],
             outputs=[
                 io.Image.Output("shaded_mesh_image", display_name="shaded_mesh_image", tooltip="Clean shaded objects on black, without helpers, grid, floor, or background."),
@@ -175,14 +182,14 @@ class CharacterDesignerPoseControlBatchBuilder(io.ComfyNode):
                 io.Autogrow.Input(
                     "control_packs",
                     template=io.Autogrow.TemplatePrefix(
-                        input=CONTROL_PACK_IO.Input("control_pack", tooltip="control_pack output from one Character Designer | 3D Poser node. Connect slots in the same order as the planned sheet cells."),
+                        input=_control_pack_input("control_pack", tooltip="control_pack output from Character Designer | 3D Poser or 3D Poser. Connect slots in the same order as the planned sheet cells."),
                         prefix="control_pack",
                         min=1,
                         max=64,
                     ),
                     tooltip="Connect one control_pack per pose/cell. Slots are ordered numerically: control_pack0, control_pack1, and so on.",
                 ),
-                io.Combo.Input("pass_type", options=["openpose", "depth", "normal", "shaded_mesh", "color_id"], default="openpose", tooltip="Which aligned Poser control pass to batch. Choose the pass expected by the control adapter or visual-reference backend used by the sheet planner."),
+                io.Combo.Input("pass_type", options=["openpose", "depth", "normal", "shaded_mesh", "color_id"], default="openpose", tooltip="Which aligned Poser control pass to batch. Choose the pass expected by the ControlNet/Control LoRA you connect to the sheet planner."),
             ],
             outputs=[
                 io.Image.Output("control_images", display_name="control_images", tooltip="IMAGE batch ordered by control-pack slot index. Connect to pose_control_images on Character Designer | Pose Sheet Planner."),
@@ -217,6 +224,30 @@ class CharacterDesignerPoseControlBatchBuilder(io.ComfyNode):
             if not isinstance(control_pack, dict) or not isinstance(control_pack.get("manifest"), dict):
                 raise ValueError(f"{slot} is not a Character Designer control_pack; connect the control_pack output from Character Designer | 3D Poser")
             manifest = control_pack.get("manifest") or {}
+            sheet_pack = control_pack.get("sheet_pack") or control_pack.get("turntable_pack")
+            if isinstance(sheet_pack, dict) and isinstance(sheet_pack.get("passes"), dict) and pass_type in sheet_pack["passes"]:
+                pack_batch = sheet_pack["passes"][pass_type]
+                if torch.is_tensor(pack_batch) and pack_batch.ndim == 4 and int(pack_batch.shape[0]) > 0:
+                    shape = tuple(int(value) for value in pack_batch.shape[1:3])
+                    if expected_shape is None:
+                        expected_shape = shape
+                    elif shape != expected_shape:
+                        raise ValueError(f"{slot} sheet_pack has dimensions {shape[1]}x{shape[0]}, but earlier control packs use {expected_shape[1]}x{expected_shape[0]}")
+                    pack_frames = sheet_pack.get("frames") or []
+                    for f_idx in range(int(pack_batch.shape[0])):
+                        f_meta = pack_frames[f_idx] if f_idx < len(pack_frames) else {}
+                        frames.append(pack_batch[f_idx:f_idx + 1, ..., :3].detach().to(dtype=torch.float32))
+                        sources.append({
+                            "slot": str(slot),
+                            "output_index": len(frames) - 1,
+                            "frame_id": str(f_meta.get("id") or f"frame_{f_idx + 1}"),
+                            "label": str(f_meta.get("label") or f"Angle {f_idx + 1}"),
+                            "angle_deg": float(f_meta.get("angle_deg") or 0.0),
+                            "width": shape[1],
+                            "height": shape[0],
+                        })
+                    continue
+
             passes = manifest.get("passes", [])
             required_source_passes = {"label_id", "color_id"} if pass_type == "color_id" else {pass_type}
             if isinstance(passes, list) and not passes:
@@ -234,7 +265,7 @@ class CharacterDesignerPoseControlBatchBuilder(io.ComfyNode):
             frames.append(frame[..., :3].detach().to(dtype=torch.float32))
             sources.append({
                 "slot": str(slot),
-                "output_index": output_index,
+                "output_index": len(frames) - 1,
                 "width": int(manifest.get("width", shape[1]) or shape[1]),
                 "height": int(manifest.get("height", shape[0]) or shape[0]),
                 "object_count": int(manifest.get("object_count", 0) or 0),

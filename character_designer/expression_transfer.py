@@ -277,7 +277,7 @@ def _validate_expression_matrix(value: Any) -> list[list[float]]:
     return matrix
 
 
-def read_expression_frame(images: torch.Tensor, crop_factor: float = 1.7, frame_index: int = 0) -> dict[str, Any]:
+def read_expression_frame(images: torch.Tensor, crop_factor: float = 1.7, frame_index: int = 0, auto_offload: bool = True) -> dict[str, Any]:
     """Read LivePortrait's absolute expression coefficients from one frame of an IMAGE batch."""
     if images is None or not torch.is_tensor(images) or len(images.shape) != 4 or int(images.shape[0]) < 1:
         raise ValueError("expression capture requires a non-empty ComfyUI IMAGE batch")
@@ -286,15 +286,19 @@ def read_expression_frame(images: torch.Tensor, crop_factor: float = 1.7, frame_
         raise ValueError(f"capture frame_index {index} is outside the connected {int(images.shape[0])}-image batch")
     rgb = (images[index, ..., :3].detach().cpu().clamp(0, 1) * 255).byte().numpy()
     engine = FE.ENGINE
-    if engine.face_box(rgb) is None:
-        raise ValueError("expression capture could not detect a face in the selected frame")
-    square = engine.crop_square(rgb, float(crop_factor))
-    info = engine.read(rgb, square)
-    return {
-        "exp": _validate_expression_matrix(info["exp"][0].detach().cpu().float().tolist()),
-        "rot": [float(info["pitch"]), float(info["yaw"]), float(info["roll"])],
-        "crop_square": [int(square[0]), int(square[1]), int(square[2])],
-    }
+    try:
+        if engine.face_box(rgb) is None:
+            raise ValueError("expression capture could not detect a face in the selected frame")
+        square = engine.crop_square(rgb, float(crop_factor))
+        info = engine.read(rgb, square)
+        return {
+            "exp": _validate_expression_matrix(info["exp"][0].detach().cpu().float().tolist()),
+            "rot": [float(info["pitch"]), float(info["yaw"]), float(info["roll"])],
+            "crop_square": [int(square[0]), int(square[1]), int(square[2])],
+        }
+    finally:
+        if auto_offload:
+            engine.offload()
 
 
 def captured_photo_recipe(name: str, frame_info: dict[str, Any], label: str = "", description: str = "", include_head_pose: bool = False) -> dict[str, Any]:
@@ -395,7 +399,7 @@ class ExpressionFaceEditor:
 
     def _decode(self, expression_delta: torch.Tensor, rotation_delta: torch.Tensor) -> np.ndarray:
         if cv2 is None:
-            raise RuntimeError("[CharacterDesigner] expression transfer requires OpenCV (opencv-python-headless); install CosmicCrafter-H3-Studio's requirements and restart ComfyUI")
+            raise RuntimeError("[CharacterDesigner] expression transfer requires opencv-python-headless; install CosmicCrafter-H3-Studio's requirements and restart ComfyUI")
         source = self.psi.x_s_info
         source_expression = source["exp"].clone() + source["kp"]
         rotation = FE.rotation_matrix(
@@ -468,7 +472,7 @@ def image_to_tensor(rgb: np.ndarray) -> torch.Tensor:
     return torch.from_numpy(rgb.astype(np.float32) / 255.0)[None].float()
 
 
-def render_expression(image: torch.Tensor, expression: str, strength: float = 1.0, crop_factor: float = 1.7, style_index: int = 0, captured_expression: Any = None) -> tuple[torch.Tensor, torch.Tensor, dict[str, Any]]:
+def render_expression(image: torch.Tensor, expression: str, strength: float = 1.0, crop_factor: float = 1.7, style_index: int = 0, captured_expression: Any = None, auto_offload: bool = True) -> tuple[torch.Tensor, torch.Tensor, dict[str, Any]]:
     """Render one expression on one IMAGE tensor item.
 
     Returns ``(image, face_mask, metadata)``.  The neutral expression returns the
@@ -478,51 +482,9 @@ def render_expression(image: torch.Tensor, expression: str, strength: float = 1.
     captured = parse_captured_expression(captured_expression)
     if _capture_key(key) == "captured" and captured is None:
         raise ValueError("expression 'captured' requires captured_expression_json from Expression Capture")
-    editor = ExpressionFaceEditor(image, crop_factor)
-    if captured_expression_matches(captured, key):
-        if float(strength) == 0.0:
-            rgb = editor.source_rgb.copy()
-        else:
-            rgb = editor.render_captured(captured, strength)
-        description = str(captured.get("en") or captured.get("label") or "captured expression")
-        recipe_source = "captured"
-    else:
-        left, right, description, recipe_source = expression_recipe(key, style_index)
-        left = scaled(left, strength)
-        right = scaled(right, strength)
-        if key == "neutral" or float(strength) == 0.0:
-            rgb = editor.source_rgb.copy()
-        else:
-            rgb = editor.render(left, right)
-    metadata = {
-        "expression": key,
-        "recipe_source": recipe_source,
-        "description": description,
-        "strength": float(strength),
-        "crop_factor": float(crop_factor),
-        "width": int(rgb.shape[1]),
-        "height": int(rgb.shape[0]),
-    }
-    if recipe_source == "captured":
-        metadata["captured_name"] = str(captured.get("name") or "captured")
-        metadata["captured_head_motion"] = bool(captured.get("head_motion"))
-    return image_to_tensor(rgb), torch.from_numpy(editor.face_mask())[None].float(), metadata
-
-
-def render_expression_batch(image: torch.Tensor, expressions: list[str], strength: float = 1.0, crop_factor: float = 1.7, style_index: int = 0, captured_expression: Any = None) -> tuple[torch.Tensor, torch.Tensor, list[dict[str, Any]]]:
-    """Render several expressions from one prepared source portrait."""
-    captured = parse_captured_expression(captured_expression)
-    if any(_capture_key(expression) == "captured" for expression in expressions) and captured is None:
-        raise ValueError("expression 'captured' requires captured_expression_json from Expression Capture")
-    editor = ExpressionFaceEditor(image, crop_factor)
-    frames: list[torch.Tensor] = []
-    masks: list[torch.Tensor] = []
-    metadata: list[dict[str, Any]] = []
-    mask = torch.from_numpy(editor.face_mask())[None].float()
-    for expression in expressions:
-        key = str(expression or "neutral").strip().lower()
-        uses_capture = captured_expression_matches(captured, key)
-        if uses_capture:
+    try:
+        editor = ExpressionFaceEditor(image, crop_factor)
+        if captured_expression_matches(captured, key):
             if float(strength) == 0.0:
                 rgb = editor.source_rgb.copy()
             else:
@@ -537,9 +499,7 @@ def render_expression_batch(image: torch.Tensor, expressions: list[str], strengt
                 rgb = editor.source_rgb.copy()
             else:
                 rgb = editor.render(left, right)
-        frames.append(image_to_tensor(rgb))
-        masks.append(mask.clone())
-        item = {
+        metadata = {
             "expression": key,
             "recipe_source": recipe_source,
             "description": description,
@@ -548,8 +508,60 @@ def render_expression_batch(image: torch.Tensor, expressions: list[str], strengt
             "width": int(rgb.shape[1]),
             "height": int(rgb.shape[0]),
         }
-        if uses_capture:
-            item["captured_name"] = str(captured.get("name") or "captured")
-            item["captured_head_motion"] = bool(captured.get("head_motion"))
-        metadata.append(item)
-    return torch.cat(frames, dim=0), torch.cat(masks, dim=0), metadata
+        if recipe_source == "captured":
+            metadata["captured_name"] = str(captured.get("name") or "captured")
+            metadata["captured_head_motion"] = bool(captured.get("head_motion"))
+        return image_to_tensor(rgb), torch.from_numpy(editor.face_mask())[None].float(), metadata
+    finally:
+        if auto_offload:
+            FE.ENGINE.offload()
+
+
+def render_expression_batch(image: torch.Tensor, expressions: list[str], strength: float = 1.0, crop_factor: float = 1.7, style_index: int = 0, captured_expression: Any = None, auto_offload: bool = True) -> tuple[torch.Tensor, torch.Tensor, list[dict[str, Any]]]:
+    """Render several expressions from one prepared source portrait."""
+    captured = parse_captured_expression(captured_expression)
+    if any(_capture_key(expression) == "captured" for expression in expressions) and captured is None:
+        raise ValueError("expression 'captured' requires captured_expression_json from Expression Capture")
+    try:
+        editor = ExpressionFaceEditor(image, crop_factor)
+        frames: list[torch.Tensor] = []
+        masks: list[torch.Tensor] = []
+        metadata: list[dict[str, Any]] = []
+        mask = torch.from_numpy(editor.face_mask())[None].float()
+        for expression in expressions:
+            key = str(expression or "neutral").strip().lower()
+            uses_capture = captured_expression_matches(captured, key)
+            if uses_capture:
+                if float(strength) == 0.0:
+                    rgb = editor.source_rgb.copy()
+                else:
+                    rgb = editor.render_captured(captured, strength)
+                description = str(captured.get("en") or captured.get("label") or "captured expression")
+                recipe_source = "captured"
+            else:
+                left, right, description, recipe_source = expression_recipe(key, style_index)
+                left = scaled(left, strength)
+                right = scaled(right, strength)
+                if key == "neutral" or float(strength) == 0.0:
+                    rgb = editor.source_rgb.copy()
+                else:
+                    rgb = editor.render(left, right)
+            frames.append(image_to_tensor(rgb))
+            masks.append(mask.clone())
+            item = {
+                "expression": key,
+                "recipe_source": recipe_source,
+                "description": description,
+                "strength": float(strength),
+                "crop_factor": float(crop_factor),
+                "width": int(rgb.shape[1]),
+                "height": int(rgb.shape[0]),
+            }
+            if uses_capture:
+                item["captured_name"] = str(captured.get("name") or "captured")
+                item["captured_head_motion"] = bool(captured.get("head_motion"))
+            metadata.append(item)
+        return torch.cat(frames, dim=0), torch.cat(masks, dim=0), metadata
+    finally:
+        if auto_offload:
+            FE.ENGINE.offload()

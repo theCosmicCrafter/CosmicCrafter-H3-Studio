@@ -999,7 +999,8 @@
         1,
         0,
         1,
-        "auto"
+        "auto",
+        "off"
       ],
       "title": "Pose Sheet Planner \u00b7 internal batch"
     },

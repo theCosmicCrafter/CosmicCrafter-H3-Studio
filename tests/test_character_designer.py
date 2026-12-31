@@ -80,7 +80,13 @@ def install_comfy_stub():
         def Input(cls, *args, **kwargs):
             return ("input", "COMFY_AUTOGROW_V3", args, kwargs)
 
+    class MultiType:
+        @classmethod
+        def Input(cls, id, types, **kwargs):
+            return ("input", "COMFY_MULTITYPE_V3", (id, types), kwargs)
+
     IO.Autogrow = Autogrow
+    IO.MultiType = MultiType
     IO.NodeOutput = NodeOutput
     IO.Schema = Schema
     IO.Custom = Custom
@@ -517,35 +523,6 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertAlmostEqual(conditioned[1][1]["start_percent"], 0.35 + 1e-5)
         self.assertEqual(conditioned[1][1]["end_percent"], 1.0)
 
-    def test_reference_release_switches_vision_conditioning_to_text_only_after_cutoff(self):
-        vision_tensor = torch.zeros(1, 1)
-        text_tensor = torch.ones(1, 1)
-        vision_cond = [[vision_tensor, {"pooled_output": "vision"}]]
-        text_cond = [[text_tensor, {"pooled_output": "text"}]]
-        refs = [torch.ones(1, 4, 2, 2)]
-        conditioned = sheet_nodes._with_reference_latents(
-            vision_cond,
-            refs,
-            0.35,
-            "index_timestep_zero",
-            post_release_conditioning=text_cond,
-        )
-        self.assertEqual(len(conditioned), 2)
-        self.assertIs(conditioned[0][0], vision_tensor)
-        self.assertIn("reference_latents", conditioned[0][1])
-        self.assertEqual(conditioned[0][1]["end_percent"], 0.35)
-        self.assertIs(conditioned[1][0], text_tensor)
-        self.assertEqual(conditioned[1][1]["pooled_output"], "text")
-        self.assertNotIn("reference_latents", conditioned[1][1])
-        self.assertNotIn("reference_latents_method", conditioned[1][1])
-        self.assertAlmostEqual(conditioned[1][1]["start_percent"], 0.35 + 1e-5)
-
-    def test_structural_pose_references_count_toward_reference_latents_used_report(self):
-        source = inspect.getsource(sheet_nodes._render_cells_internally)
-        self.assertIn("structural_reference_used = False", source)
-        self.assertIn("structural_reference_used = True", source)
-        self.assertIn('"reference_latents_used": bool(user_references or self_references or structural_reference_used)', source)
-
     def test_reference_image_encoding_uses_each_batch_item_in_order(self):
         class FakeVae:
             def encode(self, image):
@@ -832,11 +809,6 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertEqual(sheet_nodes._pose_control_index({"pose": "neutral"}, 7, "canonical_pose_order"), 0)
         self.assertEqual(sheet_nodes._pose_control_index({"pose": "neutral"}, 7, "repeat_first"), 0)
         self.assertEqual(sheet_nodes._pose_control_index({"pose": "neutral"}, 7, "cell_order"), 7)
-        sheet_nodes._validate_cell_order_pose_control_count(2, 2)
-        with self.assertRaisesRegex(ValueError, "exactly one control image per cell"):
-            sheet_nodes._validate_cell_order_pose_control_count(3, 2)
-        with self.assertRaisesRegex(ValueError, "exactly one control image per cell"):
-            sheet_nodes._validate_cell_order_pose_control_count(1, 2)
         self.assertIn("aligned control map", sheet_nodes._pose_control_prompt_clause(1, "front"))
         self.assertIn("<ref_image_1>", sheet_nodes._pose_control_prompt_clause(1, "front"))
         self.assertIn("never use the control image to add a head or face", sheet_nodes._pose_control_prompt_clause(0, "feet"))
@@ -943,23 +915,28 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertEqual(planner["widgets_values"][23:27], [1024, 1024, 912001, 10])
         self.assertEqual(planner["widgets_values"][33], "reference")
         self.assertEqual(planner["widgets_values"][38], "auto")
+        self.assertEqual(planner["widgets_values"][39], "off")
         input_names = {entry.get("name") for node in workflow["nodes"] for entry in node.get("inputs") or []}
         self.assertIn("control_packs.control_pack0", input_names)
         self.assertIn("control_packs.control_pack1", input_names)
         self.assertIn("control_packs.control_pack2", input_names)
 
-    def test_pose_control_ui_preserves_zero_and_latent_cache_keys_by_dimensions(self):
+    def test_pose_control_zero_values_exact_counts_and_reference_reporting_regressions(self):
         repo = Path(__file__).resolve().parents[1]
         planner_js = (repo / "js" / "character_designer_sheet_planner.js").read_text(encoding="utf-8")
         self.assertNotIn('Number(widgetValue(node, "pose_control_strength", 1)) || 1', planner_js)
         self.assertNotIn('Number(widgetValue(node, "pose_control_end_percent", 1)) || 1', planner_js)
-        self.assertIn('finiteNumber(widgetValue(node, "pose_control_strength", 1), 1)', planner_js)
-        self.assertIn('finiteNumber(widgetValue(node, "pose_control_end_percent", 1), 1)', planner_js)
+        self.assertIn('numericWidgetValue(node, "pose_control_strength", 1)', planner_js)
+        self.assertIn('numericWidgetValue(node, "pose_control_end_percent", 1)', planner_js)
 
-        sheet_src = (repo / "character_designer" / "sheet_nodes.py").read_text(encoding="utf-8")
+        sheet_src = inspect.getsource(sheet_nodes._render_cells_internally)
+        module_src = (repo / "character_designer" / "sheet_nodes.py").read_text(encoding="utf-8")
+        self.assertNotIn("def _clip_supports_image_tokens", module_src)
         self.assertIn("cache_key = (control_index, render_width, render_height)", sheet_src)
-        self.assertIn('vision_reference_conditioning_active = bool(vl_reference_frames) and active_pose_reference_encoder != "text_only"', sheet_src)
-        self.assertNotIn("def _clip_supports_image_tokens", sheet_src)
+        self.assertIn("pose_control_count != len(cells)", sheet_src)
+        self.assertIn("connect exactly one control image per cell or use repeat_first/canonical_pose_order", sheet_src)
+        self.assertIn("structural_reference_used = True", sheet_src)
+        self.assertIn('"reference_latents_used": bool(user_references or self_references or structural_reference_used)', sheet_src)
 
     def test_opencv_runtime_dependency_is_declared(self):
         repo = Path(__file__).resolve().parents[1]
@@ -995,6 +972,600 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertNotIn("mannequin-atlas", frontend)
         self.assertNotIn("face_right", frontend)
         self.assertFalse((repo / "js" / "assets").exists())
+
+    def test_composer_preserves_zero_gap_padding_and_turnaround_columns(self):
+        plan = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(
+            character_description="A test character",
+            sheet_mode="view_sheet",
+            view_set="core_4_views",
+            layout="turnaround",
+            columns=2,
+            gap=0,
+            padding=0,
+            short_edge=512,
+        )
+        self.assertEqual(plan[5], 4)
+        layout = json.loads(plan[2])
+        self.assertEqual(layout["gap"], 0)
+        self.assertEqual(layout["padding"], 0)
+        composed = sheet_nodes.CharacterDesignerSheetComposer.execute(
+            torch.rand(4, 32, 32, 3),
+            cells_json=plan[1],
+            layout_json=plan[2],
+            columns=12,
+            captions="hide",
+        )
+        out_layout = json.loads(composed[1])
+        self.assertEqual(out_layout["gap"], 0)
+        self.assertEqual(out_layout["padding"], 0)
+        self.assertEqual(out_layout["columns"], 12)
+        composer_schema = sheet_nodes.CharacterDesignerSheetComposer.define_schema().kwargs
+        col_input = next(i for i in composer_schema["inputs"] if i[2][0] == "columns")
+        self.assertEqual(col_input[3]["max"], 16)
+
+    def test_sheet_layout_auto_contrast_and_caption_band_scaling(self):
+        sheet_layout = importlib.import_module("h3studio_test.character_designer.sheetlib.sheet_layout")
+        spec_1k = sheet_nodes.SheetLayoutSpec(short_edge=1536, captions=True, background="#ffffff")
+        self.assertEqual(sheet_layout.caption_band_height(spec_1k), 22)
+        spec_3k = sheet_nodes.SheetLayoutSpec(short_edge=3072, captions=True, background="#ffffff")
+        self.assertEqual(sheet_layout.caption_band_height(spec_3k), 44)
+        self.assertEqual(sheet_layout._caption_color((255, 255, 255)), (24, 26, 32))
+        self.assertEqual(sheet_layout._caption_color((16, 16, 20)), (232, 232, 238))
+
+    def test_scheduled_reference_latents_decouple_identity_and_pose_ranges(self):
+        base_cond = [[torch.zeros(1, 1), {"pooled_output": "x"}]]
+        id_ref = [torch.ones(1, 4, 2, 2)]
+        pose_ref = torch.full((1, 4, 2, 2), 2.0)
+        out = sheet_nodes._with_scheduled_reference_latents(
+            base_cond,
+            id_ref,
+            identity_end_percent=0.35,
+            pose_ref=pose_ref,
+            pose_start_percent=0.2,
+            pose_end_percent=0.8,
+        )
+        # Intervals: [0.0, 0.2] (id), [0.2, 0.35] (id+pose), [0.35, 0.8] (pose), [0.8, 1.0] (none)
+        self.assertEqual(len(out), 4)
+        self.assertEqual(len(out[0][1]["reference_latents"]), 1)
+        self.assertEqual(len(out[1][1]["reference_latents"]), 2)
+        self.assertEqual(len(out[2][1]["reference_latents"]), 1)
+        self.assertAlmostEqual(float(out[2][1]["reference_latents"][0].mean()), 2.0)
+        self.assertNotIn("reference_latents", out[3][1])
+
+    def test_render_cells_internally_skips_redundant_neg_and_caches_cells(self):
+        comfy_mod = types.ModuleType("comfy")
+        mm_mod = types.ModuleType("comfy.model_management")
+        mm_mod.throw_exception_if_processing_interrupted = lambda: None
+        sample_mod = types.ModuleType("comfy.sample")
+        sample_mod.fix_empty_latent_channels = lambda model, latent: latent
+        sample_mod.prepare_noise = lambda latent, seed, batch_inds: torch.zeros_like(latent)
+        sample_calls = []
+
+        def fake_sample(model, noise, steps, cfg, sampler_name, scheduler, positive, negative, latent_image, callback=None, **kwargs):
+            sample_calls.append(kwargs.get("seed"))
+            for step in range(steps):
+                if callback:
+                    callback(step, None, None, steps)
+            return torch.full_like(latent_image, 0.5)
+
+        sample_mod.sample = fake_sample
+        utils_mod = types.ModuleType("comfy.utils")
+        utils_mod.PROGRESS_BAR_ENABLED = False
+        pbar_updates = []
+
+        class FakePbar:
+            def __init__(self, total):
+                self.total = total
+
+            def update(self, n):
+                pbar_updates.append(n)
+
+        utils_mod.ProgressBar = FakePbar
+        lp_mod = types.ModuleType("latent_preview")
+        lp_mod.prepare_callback = lambda model, steps: None
+
+        comfy_mod.model_management = mm_mod
+        comfy_mod.sample = sample_mod
+        comfy_mod.utils = utils_mod
+        prev_modules = {k: sys.modules.get(k) for k in ("comfy", "comfy.model_management", "comfy.sample", "comfy.utils", "latent_preview")}
+        sys.modules.update({
+            "comfy": comfy_mod,
+            "comfy.model_management": mm_mod,
+            "comfy.sample": sample_mod,
+            "comfy.utils": utils_mod,
+            "latent_preview": lp_mod,
+        })
+
+        encode_calls = []
+
+        class FakeClip:
+            def tokenize(self, text, **kwargs):
+                encode_calls.append(text)
+                return text
+
+            def encode_from_tokens_scheduled(self, tokens):
+                return [[torch.zeros(1, 1), {"text": tokens}]]
+
+        class FakeVae:
+            def encode(self, image):
+                return torch.zeros((1, 4, 4, 4))
+
+            def decode(self, latent):
+                return torch.full((1, 32, 32, 3), 0.5)
+
+        cells = [
+            {"id": "front-neutral-neutral", "view": "front", "pose": "neutral", "expression": "neutral", "prompt": "p0", "negative_prompt": "neg"},
+            {"id": "front-a-pose-neutral", "view": "front", "pose": "a-pose", "expression": "neutral", "prompt": "p1", "negative_prompt": "neg"},
+        ]
+        orig_out_dir = sheet_nodes._output_directory
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                sheet_nodes._output_directory = lambda: tmp
+                # 3D reference image + save_cells
+                ref_3d = torch.zeros((32, 32, 3))
+                batch1, rep1 = sheet_nodes._render_cells_internally(
+                    object(), FakeClip(), FakeVae(), cells, "neg", 32, 32, 10, 2, 1.0, "euler", "simple", "fixed",
+                    reference_images=ref_3d, reference_mode="user", sheet_name="cache_test", batch_cache_mode="save_cells",
+                )
+                self.assertEqual(tuple(batch1.shape), (2, 32, 32, 3))
+                self.assertEqual(rep1["rendered_cell_count"], 2)
+                self.assertEqual(rep1["cached_cell_count"], 0)
+                # Negative encoded only once for text_only despite 2 cells + user reference!
+                self.assertEqual(encode_calls.count("neg"), 1)
+                self.assertEqual(sum(pbar_updates), 4)
+
+                # Resume: should skip both sampler calls
+                sample_calls.clear()
+                batch2, rep2 = sheet_nodes._render_cells_internally(
+                    object(), FakeClip(), FakeVae(), cells, "neg", 32, 32, 10, 2, 1.0, "euler", "simple", "fixed",
+                    reference_images=ref_3d, reference_mode="user", sheet_name="cache_test", batch_cache_mode="resume_and_save",
+                )
+                self.assertEqual(tuple(batch2.shape), (2, 32, 32, 3))
+                self.assertEqual(rep2["cached_cell_count"], 2)
+                self.assertEqual(rep2["rendered_cell_count"], 0)
+                self.assertEqual(len(sample_calls), 0)
+        finally:
+            sheet_nodes._output_directory = orig_out_dir
+            for k, v in prev_modules.items():
+                if v is None:
+                    sys.modules.pop(k, None)
+                else:
+                    sys.modules[k] = v
+
+    def test_expression_refinement_aspect_and_captured_constraints(self):
+        rw, rh = sheet_nodes._aspect_preserving_refine_size(1024, 1024, 768, 1024, 8)
+        self.assertEqual(rw, rh)
+        self.assertEqual(rw % 8, 0)
+        self.assertEqual(sheet_nodes._expression_refinement_negative_constraints("my-smile"), "")
+        self.assertNotIn("smiling", sheet_nodes._expression_refinement_negative_constraints("embarrassed"))
+        self.assertNotIn("smiling", sheet_nodes._expression_refinement_negative_constraints("pleasure"))
+        self.assertIn("captured expression", sheet_nodes._expression_refinement_positive_constraints("my-smile"))
+        img = torch.zeros((1, 32, 32, 3))
+        _, mode_cap = sheet_nodes._expression_refinement_region_mask(img, "my-smile")
+        _, mode_ahego = sheet_nodes._expression_refinement_region_mask(img, "ahego")
+        self.assertEqual(mode_cap, "full_face_captured")
+        self.assertEqual(mode_ahego, "full_face_ahego")
+
+    def test_expression_preset_not_idempotent_and_transfer_custom_expression(self):
+        preset_schema = sheet_nodes.CharacterDesignerExpressionPreset.define_schema().kwargs
+        self.assertTrue(preset_schema.get("not_idempotent"))
+        transfer_schema = sheet_nodes.CharacterDesignerExpressionTransfer.define_schema().kwargs
+        names = [item[2][0] for item in transfer_schema["inputs"] if len(item) > 2 and item[2]]
+        self.assertEqual(names[-1], "custom_expression")
+
+    def test_reference_privacy_blur_rgb_bgr_and_yunet_fallback(self):
+        orig_load = sheet_nodes.load_detector
+        orig_detect = sheet_nodes.detect_faces
+        orig_yunet = sheet_nodes._detect_faces_yunet
+        seen_bgr = []
+
+        def fake_detect(arr, conf=0.25, detector=None):
+            seen_bgr.append(arr[0, 0].tolist())
+            return [(2, 2, 10, 10)]
+
+        # RGB pixel [255, 0, 10] -> BGR pixel [10, 0, 255]
+        rgb_img = torch.zeros((1, 16, 16, 3))
+        rgb_img[0, :, :, 0] = 1.0
+        rgb_img[0, :, :, 2] = 10.0 / 255.0
+        try:
+            sheet_nodes.load_detector = lambda: object()
+            sheet_nodes.detect_faces = fake_detect
+            out, rep_json, det, blur = sheet_nodes.CharacterDesignerReferencePrivacyBlur.execute(rgb_img)
+            self.assertEqual(seen_bgr[0], [10, 0, 255])
+            self.assertEqual(det, 1)
+            self.assertEqual(blur, 1)
+            self.assertEqual(json.loads(rep_json)["detector"], "yolo")
+
+            # YuNet fallback when YOLO unavailable
+            sheet_nodes.load_detector = lambda: None
+            sheet_nodes._detect_faces_yunet = lambda arr, conf=0.25: ([(2, 2, 10, 10)], True)
+            out_y, rep_y, det_y, blur_y = sheet_nodes.CharacterDesignerReferencePrivacyBlur.execute(rgb_img)
+            self.assertEqual(json.loads(rep_y)["detector"], "yunet")
+            self.assertEqual(det_y, 1)
+
+            # Neither available -> strict=False passes through, strict=True raises
+            sheet_nodes._detect_faces_yunet = lambda arr, conf=0.25: ([], False)
+            out_p, rep_p, det_p, _ = sheet_nodes.CharacterDesignerReferencePrivacyBlur.execute(rgb_img, strict=False)
+            self.assertEqual(json.loads(rep_p)["detector"], "none")
+            self.assertEqual(det_p, 0)
+            with self.assertRaisesRegex(ValueError, "YuNet fallback is unavailable"):
+                sheet_nodes.CharacterDesignerReferencePrivacyBlur.execute(rgb_img, strict=True)
+        finally:
+            sheet_nodes.load_detector = orig_load
+            sheet_nodes.detect_faces = orig_detect
+            sheet_nodes._detect_faces_yunet = orig_yunet
+
+    def test_mixed_size_assembler_loader_and_extractor_upgrades(self):
+        plan = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(
+            character_description="A test character",
+            pose_set="custom",
+            custom_poses="neutral,a-pose",
+            layout="hero-left",
+            columns=1,
+            short_edge=512,
+        )
+        # cell_id lookup on PromptSelector
+        sel = sheet_nodes.CharacterDesignerCellPromptSelector.execute(plan[1], cell_index=0, cell_id="front-a-pose-neutral")
+        self.assertEqual(sel[2], 1)
+        with self.assertRaisesRegex(ValueError, "was not found"):
+            sheet_nodes.CharacterDesignerCellPromptSelector.execute(plan[1], cell_index=0, cell_id="missing-cell")
+
+        # Mixed-size Assembler
+        hero = torch.ones((1, 48, 24, 3))
+        small = torch.zeros((1, 24, 24, 3))
+        for mode, expected_hw in (("pad_to_max", (48, 24)), ("fit_first", (48, 24)), ("stretch_to_first", (48, 24))):
+            res = sheet_nodes.CharacterDesignerCellImageAssembler.execute(cell_01=hero, cell_02=small, size_mismatch_mode=mode)
+            self.assertEqual(tuple(res[0].shape), (2, expected_hw[0], expected_hw[1], 3))
+
+        # Mixed-size SavedCellBatchLoader
+        orig_out_dir = sheet_nodes._output_directory
+        with tempfile.TemporaryDirectory() as tmp:
+            sheet_nodes._output_directory = lambda: tmp
+            try:
+                c0 = sheet_nodes.CharacterDesignerCellPromptSelector.execute(plan[1], 0)[4]
+                c1 = sheet_nodes.CharacterDesignerCellPromptSelector.execute(plan[1], 1)[4]
+                sheet_nodes.CharacterDesignerCellImageSaver.execute(hero, cell_json=c0)
+                sheet_nodes.CharacterDesignerCellImageSaver.execute(small, cell_json=c1)
+                loaded = sheet_nodes.CharacterDesignerSavedCellBatchLoader.execute(plan[1], size_mismatch_mode="pad_to_max")
+                self.assertEqual(tuple(loaded[0].shape), (2, 48, 24, 3))
+            finally:
+                sheet_nodes._output_directory = orig_out_dir
+
+        # SheetCellExtractor: scale_to_image, cell_id, non_uniform_mode on hero-left
+        composed = sheet_nodes.CharacterDesignerSheetComposer.execute(
+            res[0], cells_json=plan[1], layout_json=plan[2], captions="hide"
+        )
+        upscaled = torch.nn.functional.interpolate(composed[0].movedim(-1, 1), scale_factor=2.0, mode="bilinear", align_corners=False).movedim(1, -1)
+        ext_id = sheet_nodes.CharacterDesignerSheetCellExtractor.execute(
+            upscaled, layout_json=composed[1], cells_json=plan[1], mode="single_cell", cell_id="a-pose", scale_to_image=True
+        )
+        self.assertEqual(ext_id[1], 1)
+        ext_all = sheet_nodes.CharacterDesignerSheetCellExtractor.execute(
+            upscaled, layout_json=composed[1], cells_json=plan[1], mode="all_uniform_batch", scale_to_image=True, non_uniform_mode="pad_to_max"
+        )
+        self.assertEqual(ext_all[1], 2)
+
+    def test_new_optional_inputs_are_appended_last(self):
+        def names(cls):
+            schema = cls.define_schema().kwargs
+            return [item[2][0] for item in schema["inputs"] if len(item) > 2 and item[2]]
+
+        pose_names = names(sheet_nodes.CharacterDesignerPoseSheetPlanner)
+        self.assertEqual(pose_names[-2:], ["pose_reference_encoder", "batch_cache_mode"])
+        expr_names = names(sheet_nodes.CharacterDesignerExpressionSheetPlanner)
+        self.assertEqual(expr_names[-2:], ["captured_expression_json", "batch_cache_mode"])
+        self.assertEqual(names(sheet_nodes.CharacterDesignerCellPromptSelector)[-1], "cell_id")
+        self.assertEqual(names(sheet_nodes.CharacterDesignerCellImageAssembler)[-1], "size_mismatch_mode")
+        self.assertEqual(names(sheet_nodes.CharacterDesignerSavedCellBatchLoader)[-1], "size_mismatch_mode")
+        self.assertEqual(names(sheet_nodes.CharacterDesignerSheetCellExtractor)[-3:], ["cell_id", "scale_to_image", "non_uniform_mode"])
+
+    def test_frontend_planner_fixes_present(self):
+        repo = Path(__file__).resolve().parents[1]
+        frontend = (repo / "js" / "character_designer_sheet_planner.js").read_text(encoding="utf-8")
+        for needle in ("numericWidgetValue", "normalizeSelectionKeys", "batch_cache_mode", "cdsp-inspector", "prevGridScrolls"):
+            self.assertIn(needle, frontend)
+
+    def test_character_designer_routes_import_and_register_gracefully_without_server(self):
+        server_mod = types.ModuleType("server")
+        server_mod.PromptServer = type("PromptServer", (), {"instance": None})
+        prev_server = sys.modules.get("server")
+        sys.modules["server"] = server_mod
+        try:
+            routes_mod = importlib.import_module("h3studio_test.character_designer.routes")
+            self.assertFalse(routes_mod.register())
+        finally:
+            if prev_server is None:
+                sys.modules.pop("server", None)
+            else:
+                sys.modules["server"] = prev_server
+
+    def test_vendored_yunet_model_is_present_and_unignored(self):
+        repo = Path(__file__).resolve().parents[1]
+        yunet_rel = "character_designer/expression_engine/yunet/face_detection_yunet_2023mar.onnx"
+        self.assertTrue((repo / yunet_rel).is_file())
+        gitignore = (repo / ".gitignore").read_text(encoding="utf-8")
+        self.assertIn(f"!{yunet_rel}", gitignore)
+
+    def test_pose_estimator_geometry_and_live_yolo(self):
+        import numpy as np
+        from PIL import Image
+        pose_mod = importlib.import_module("h3studio_test.character_designer.pose_estimator")
+        front_kps = {
+            "nose": [0.50, 0.20, 0.95],
+            "left_eye": [0.52, 0.18, 0.90],
+            "right_eye": [0.48, 0.18, 0.90],
+            "left_shoulder": [0.60, 0.35, 0.95],
+            "right_shoulder": [0.40, 0.35, 0.95],
+            "left_hip": [0.57, 0.60, 0.90],
+            "right_hip": [0.43, 0.60, 0.90],
+        }
+        g_front = pose_mod.analyze_pose_geometry(front_kps)
+        self.assertEqual(g_front["facing"], "front")
+        self.assertLess(abs(g_front["yaw_deg"]), 22.0)
+
+        back_kps = {
+            "nose": [0.50, 0.20, 0.05],
+            "left_eye": [0.48, 0.18, 0.05],
+            "right_eye": [0.52, 0.18, 0.05],
+            "left_shoulder": [0.40, 0.35, 0.90],
+            "right_shoulder": [0.60, 0.35, 0.90],
+            "left_hip": [0.43, 0.60, 0.90],
+            "right_hip": [0.57, 0.60, 0.90],
+        }
+        g_back = pose_mod.analyze_pose_geometry(back_kps)
+        self.assertEqual(g_back["facing"], "back")
+
+        if pose_mod.find_pose_model_path() is not None:
+            sample_path = Path(r"F:\Comfy-Desktop\ComfyUI-Shared\input\vespera_front.png")
+            if sample_path.is_file():
+                with Image.open(sample_path) as im:
+                    arr = np.asarray(im.convert("RGB"), dtype=np.uint8)
+                res = pose_mod.estimate_pose_from_rgb(arr)
+            else:
+                res = pose_mod.estimate_pose_from_rgb(np.zeros((128, 128, 3), dtype=np.uint8))
+            self.assertIn("found", res)
+            self.assertIn("keypoints", res)
+
+    def test_poser_sheet_pack_expands_through_batch_builder(self):
+        import base64
+        import io
+        from PIL import Image
+        poser_mod = importlib.import_module("h3studio_test.character_designer.poser_node")
+        comp_mod = importlib.import_module("h3studio_test.character_designer.control_companions")
+        Poser = poser_mod.CharacterDesigner3DPoser
+        Builder = comp_mod.CharacterDesignerPoseControlBatchBuilder
+
+        buf = io.BytesIO()
+        Image.new("RGB", (64, 64), (20, 40, 60)).save(buf, format="PNG")
+        b64 = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+
+        node_id = "test-sheet-pack-node"
+        Poser.store_node_state(node_id, b64, "", {"schema": "character-designer-scene/v1"}, None)
+        Poser.store_sheet_pack(
+            node_id,
+            {
+                "schema": "character-designer-sheet-pack/v1",
+                "preset": "core_4",
+                "frames": [
+                    {"id": "front", "label": "Front", "angle_deg": 0, "passes": {"openpose": b64, "depth": b64}},
+                    {"id": "left", "label": "3/4 Left", "angle_deg": -45, "passes": {"openpose": b64, "depth": b64}},
+                    {"id": "side", "label": "Side", "angle_deg": -90, "passes": {"openpose": b64, "depth": b64}},
+                    {"id": "back", "label": "Back", "angle_deg": 180, "passes": {"openpose": b64, "depth": b64}},
+                ],
+            },
+        )
+        Poser.hidden = type("Hidden", (), {"unique_id": node_id})()
+        core = Poser.execute_core(False)
+        self.assertIn("sheet_pack", core["control_pack"])
+        self.assertEqual(core["control_pack"]["manifest"]["sheet_pack_count"], 4)
+
+        out = Builder.execute(control_packs={"control_pack0": core["control_pack"]}, pass_type="openpose")
+        batch_tensor, report_json, count, w, h = getattr(out, "args", out)
+        self.assertEqual(tuple(batch_tensor.shape), (4, 64, 64, 3))
+        self.assertEqual(count, 4)
+
+        pack_only_id = "test-sheet-pack-status-node"
+        Poser.store_sheet_pack(
+            pack_only_id,
+            {"schema": "character-designer-sheet-pack/v1", "preset": "one", "frames": [{"id": "front", "passes": {"openpose": b64}}]},
+        )
+        status = Poser.describe_node_state(pack_only_id)
+        self.assertFalse(status["has_pose"])
+        self.assertEqual(status["sheet_pack_frames"], 1)
+        self.assertEqual((w, h), (64, 64))
+        report = json.loads(report_json)
+        self.assertEqual([item["frame_id"] for item in report["order"]], ["front", "left", "side", "back"])
+        Poser.clear_sheet_pack(node_id)
+        Poser.clear_sheet_pack(pack_only_id)
+
+    def test_expression_engine_offload_and_restore(self):
+        eng_mod = importlib.import_module("h3studio_test.character_designer.expression_engine.engine")
+        eng = eng_mod.Engine()
+
+        class _FakeNet:
+            def __init__(self):
+                self.dev = torch.device("cpu")
+
+            def to(self, d):
+                self.dev = torch.device(d)
+                return self
+
+        class _FakeNets:
+            def __init__(self):
+                self.device = torch.device("cpu")
+                self.m = {"a": _FakeNet(), "b": _FakeNet()}
+
+            def to(self, device):
+                if self.device == device:
+                    return self
+                for net in self.m.values():
+                    net.to(device)
+                self.device = device
+                return self
+
+        eng._nets = _FakeNets()
+        eng._nets.to(torch.device("meta"))
+        self.assertEqual(eng._nets.device, torch.device("meta"))
+        eng.offload()
+        self.assertEqual(eng._nets.device, torch.device("cpu"))
+        self.assertIsNotNone(eng._nets)
+
+    def test_poser3d_turntable_pack_expands_through_batch_builder(self):
+        comp_mod = importlib.import_module("h3studio_test.character_designer.control_companions")
+        Builder = comp_mod.CharacterDesignerPoseControlBatchBuilder
+        t = torch.ones((3, 32, 32, 3), dtype=torch.float32) * 0.25
+        fake_poser3d_pack = {
+            "manifest": {"schema": "poser3d-control-pack/v1", "passes": ["openpose"]},
+            "turntable_pack": {
+                "schema": "poser3d-turntable-pack/v1",
+                "preset": "custom",
+                "frames": [
+                    {"id": "v0", "label": "0", "angle_deg": 0},
+                    {"id": "v1", "label": "90", "angle_deg": 90},
+                    {"id": "v2", "label": "180", "angle_deg": 180},
+                ],
+                "passes": {"openpose": t},
+            },
+        }
+        out = Builder.execute(control_packs={"control_pack0": fake_poser3d_pack}, pass_type="openpose")
+        batch_tensor, report_json, count, w, h = getattr(out, "args", out)
+        self.assertEqual(tuple(batch_tensor.shape), (3, 32, 32, 3))
+        self.assertEqual(count, 3)
+        self.assertEqual((w, h), (32, 32))
+        self.assertEqual(len(json.loads(report_json)["order"]), 3)
+
+    def test_sample_keypoint_depths_and_phase_b_frontend_presets(self):
+        import numpy as np
+        pose_mod = importlib.import_module("h3studio_test.character_designer.pose_estimator")
+        depth = np.full((64, 64), 0.4, dtype=np.float32)
+        depth[16:28, 28:36] = 0.75  # wrist closer to camera
+        kps = {
+            "left_hip": [0.45, 0.60, 0.9],
+            "right_hip": [0.55, 0.60, 0.9],
+            "right_wrist": [0.50, 0.35, 0.9],
+        }
+        z_map = pose_mod.sample_keypoint_depths(depth, kps)
+        self.assertIn("right_wrist", z_map)
+        self.assertGreater(z_map["right_wrist"], 0.2)
+
+        repo = Path(__file__).resolve().parents[1]
+        rig_src = (repo / "character_designer" / "frontend" / "skeletonRig.js").read_text(encoding="utf-8")
+        app_src = (repo / "character_designer" / "frontend" / "app.js").read_text(encoding="utf-8")
+        planner_js = (repo / "js" / "character_designer_sheet_planner.js").read_text(encoding="utf-8")
+        dyn_js = (repo / "js" / "h3_dynamic_ui.js").read_text(encoding="utf-8")
+
+        for pose_name in ("A-Pose", "T-Pose", "Contrapposto", "Arms Crossed", "Hand Through Hair", "Lying"):
+            self.assertIn(f'"{pose_name}"', rig_src)
+        self.assertIn("poses_sheet_13", app_src)
+        self.assertIn("hand-through-hair", app_src)
+        self.assertNotIn("setInterval(", planner_js)
+        self.assertIn("widget.hidden = true", dyn_js)
+
+    def test_scheduled_reference_conditioning_reindexes_ref_image_per_slice(self):
+        class _FakeClip:
+            def tokenize(self, text, **kwargs):
+                return text
+
+            def encode_from_tokens_scheduled(self, tokens):
+                return [[torch.zeros(1, 1), {"prompt": tokens}]]
+
+        id_ref = [torch.ones((1, 16, 4, 4))]
+        id_frame = [torch.zeros((1, 32, 32, 3))]
+        pose_ref = torch.full((1, 16, 4, 4), 2.0)
+        pose_frame = torch.ones((1, 32, 32, 3))
+
+        out = sheet_nodes._encode_scheduled_reference_conditioning(
+            _FakeClip(),
+            "Base prompt",
+            "front",
+            id_ref,
+            id_frame,
+            identity_end_percent=0.35,
+            pose_ref=pose_ref,
+            pose_frame=pose_frame,
+            pose_start_percent=0.0,
+            pose_end_percent=1.0,
+            reference_encoder="text_only",
+            include_prompt_clauses=True,
+        )
+        self.assertEqual(len(out), 2)
+        early_prompt = out[0][1]["prompt"]
+        late_prompt = out[1][1]["prompt"]
+        self.assertIn("Visual identity reference: <ref_image_0>", early_prompt)
+        self.assertIn("Structural pose control reference: <ref_image_1>", early_prompt)
+        self.assertNotIn("Visual identity reference", late_prompt)
+        self.assertIn("Structural pose control reference: <ref_image_0>", late_prompt)
+        self.assertEqual(len(out[0][1]["reference_latents"]), 2)
+        self.assertEqual(len(out[1][1]["reference_latents"]), 1)
+
+    def test_scheduled_reference_conditioning_releases_vision_and_latents_after_cutoffs(self):
+        class _FakeClip:
+            def tokenize(self, text, **kwargs):
+                images = kwargs.get("images") or []
+                return (text, len(images))
+
+            def encode_from_tokens_scheduled(self, tokens):
+                text, image_count = tokens
+                return [[torch.full((1, 1), float(image_count)), {"prompt": text, "vision_image_count": image_count}]]
+
+        id_ref = [torch.ones((1, 16, 4, 4))]
+        id_frame = [torch.zeros((1, 32, 32, 3))]
+        pose_ref = torch.full((1, 16, 4, 4), 2.0)
+        pose_frame = torch.ones((1, 32, 32, 3))
+        out = sheet_nodes._encode_scheduled_reference_conditioning(
+            _FakeClip(),
+            "Base prompt",
+            "front",
+            id_ref,
+            id_frame,
+            identity_end_percent=0.35,
+            pose_ref=pose_ref,
+            pose_frame=pose_frame,
+            pose_start_percent=0.2,
+            pose_end_percent=0.8,
+            reference_encoder="multimodal",
+            include_prompt_clauses=True,
+        )
+        self.assertEqual(len(out), 4)
+        self.assertEqual(len(out[0][1]["reference_latents"]), 1)
+        self.assertEqual(len(out[1][1]["reference_latents"]), 2)
+        self.assertEqual(len(out[2][1]["reference_latents"]), 1)
+        self.assertNotIn("reference_latents", out[3][1])
+        self.assertEqual(out[3][1]["vision_image_count"], 0)
+        self.assertEqual(out[3][1]["prompt"], "Base prompt")
+        self.assertNotIn("Visual identity reference", out[3][1]["prompt"])
+        self.assertNotIn("Structural pose control reference", out[3][1]["prompt"])
+
+    def test_from_control_pose_set_and_view_sheet_strip_conflicting_neutral_text(self):
+        fake_controls = torch.zeros((4, 64, 64, 3))
+        plan_fc = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(
+            character_description="Elf warrior",
+            sheet_mode="pose_sheet",
+            pose_set="from_control",
+            custom_poses="Hands on Hips, Seated on bench, Kneeling, Arms Raised",
+            view_set="front_only",
+            pose_control_images=fake_controls,
+            short_edge=512,
+        )
+        cells_fc = json.loads(plan_fc[1])["cells"]
+        self.assertEqual(len(cells_fc), 4)
+        self.assertEqual(cells_fc[1]["label"], "Seated on bench")
+        self.assertIn("Seated on bench", cells_fc[1]["prompt"])
+        self.assertNotIn("arms relaxed at the sides", cells_fc[1]["prompt"])
+        self.assertNotIn("Seated on the floor", cells_fc[1]["prompt"])
+
+        plan_vs = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(
+            character_description="Elf warrior",
+            sheet_mode="view_sheet",
+            view_set="core_4_views",
+            pose_control_images=fake_controls,
+            short_edge=512,
+        )
+        cells_vs = json.loads(plan_vs[1])["cells"]
+        self.assertEqual(len(cells_vs), 4)
+        for cell in cells_vs:
+            self.assertNotIn("arms relaxed at the sides", cell["prompt"])
+            self.assertIn("connected 3D pose control reference", cell["prompt"])
 
 
 if __name__ == "__main__":

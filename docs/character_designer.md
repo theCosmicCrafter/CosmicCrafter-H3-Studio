@@ -10,7 +10,7 @@ The suite still avoids forcing a monolithic character-sheet pattern. Integrated 
 | --- | --- |
 | **Character Designer \| 3D Poser** | Embedded large-preview Three.js posing/scene editor. Outputs the composed render, background, scene metadata, prompt hint, dimensions, and one in-memory `control_pack`. |
 | **Character Designer \| Control Pack Expander** | Expands `control_pack` only when needed into aligned shaded mesh, exact OpenPose, depth, normals, color ID, object masks, alpha, keypoints, and manifest JSON. This keeps the main editor node compact and its preview large. |
-| **Character Designer \| Pose Control Batch Builder** | Collects one `control_pack` per planned pose/cell from lightweight Poser nodes into one aligned IMAGE batch for exact internal-batch pose control. |
+| **Character Designer \| Pose Control Batch Builder** | Collects ordinary Poser `control_pack` outputs, or expands a captured turntable/13-pose sheet pack inside one Poser control pack, into one aligned IMAGE batch for exact internal-batch pose control. |
 | **Character Designer \| Pose Mask Selector** | Selects one object/body mask from the 3D Poser mask batch. |
 | **Character Designer \| Keypoint Formatter** | Formats exact projected keypoints as JSON or `POSE_KEYPOINT` for pose-control ecosystems. |
 | **Character Designer \| Region Composer** | Builds color-region layout/control images from object masks for regional prompting or region-aware backends. |
@@ -54,10 +54,12 @@ The interface provides:
 - pose-sheet mode tabs for poses, views, and matrices;
 - preset dropdowns plus manual custom selection;
 - live selected-cell counts, including matrix cross-products;
+- an interactive cell inspector for per-cell pose/view/prompt metadata and optional per-cell seed overrides;
 - Layout, Style, Prompts, and Settings tabs that expose the canonical text, negative-prompt, reference, sheet-name, layout, dimension, caption, backdrop, composer-color, fit, prompt-serialization, and internal-batch controls without showing duplicate raw widgets;
-- an exact-geometry layout preview derived from the same rows, columns, padding, gaps, captions, and aspect calculations used by the backend compositor, with mannequin artwork as a visual guide.
+- an exact-geometry layout preview derived from the same rows, columns, padding, gaps, captions, and aspect calculations used by the backend compositor, with mannequin artwork as a visual guide;
+- batch disk-cache controls for long runs (`off`, `save_cells`, `resume_and_save`).
 
-Selecting a preset stores that preset in the canonical widget. Changing any card stores an ordered comma-separated custom list in the corresponding custom-key widget. Wide nodes use the full-width planner layout; narrow nodes use one scrollable column. A plan larger than the backend's 64-cell cap is called out in the footer rather than silently truncated. Batch width, height, base seed, steps, CFG, sampler, scheduler, fixed/per-cell seed behavior, native reference mode, and reference-release fraction are exposed in Settings. The batch widgets append after the original planner widgets so old positional serialized workflows remain compatible.
+Selecting a preset stores that preset in the canonical widget. Changing any card stores an ordered comma-separated custom list in the corresponding custom-key widget. Wide nodes use the full-width planner layout; narrow nodes use one scrollable column. A plan larger than the backend's 64-cell cap is called out in the footer rather than silently truncated. Batch width, height, base seed, steps, CFG, sampler, scheduler, fixed/per-cell seed behavior, native reference mode, pose-control strength/timestep range, reference encoder, and disk-cache mode are exposed in Settings. The batch widgets append after the original planner widgets so old positional serialized workflows remain compatible.
 
 ## Pose-sheet modes
 
@@ -114,6 +116,7 @@ The package also includes backend-ready checkpoint workflows. They use ordinary 
 | `CharacterDesigner_Sheet_Recompose_From_Disk.json` | Reload a completed sequential disk store, compose the sheet, and extract panels without re-rendering. |
 | `CharacterDesigner_Poser_Guided_OnePass_Checkpoint.json` | Wire 3D Poser prompt guidance and control planes into a one-pass sheet skeleton; click **Send to node** in the Poser before queueing. |
 | `CharacterDesigner_PoserControlledBatch_Krea2.json` | Browser-validated concise GUI graph: two large-preview Poser nodes -> Pose Control Batch Builder -> one internally batched Pose Sheet Planner using the Krea2 OpenPose control LoRA. Pose the embedded Poser nodes and click **Send to node** before queueing. |
+| `CharacterDesigner_3DPoser_Batch_Flux3Klein.json` | Poser-guided Flux3 Klein batch reference with control-pass previews, showing how the embedded Poser, Control Pack Expander, Pose Control Batch Builder, and internal planner batch fit together. |
 
 “Parallel” means independent graph branches with independent settings. ComfyUI's scheduler still decides how much GPU work can run at once.
 
@@ -123,7 +126,7 @@ The package also includes backend-ready checkpoint workflows. They use ordinary 
 
 Connect `MODEL`, `CLIP`, and `VAE` to the planner to enable internal batch rendering. The planner loops through exactly the selected cells inside one node execution, samples them in order, decodes them, composes the sheet, and returns `sheet_image`, `cell_images`, and `batch_report_json` in addition to the ordinary planning outputs. Disconnect all three diffusion inputs to return to lightweight planning mode. Connect only some of them and execution fails with a clear missing-input error rather than silently choosing the wrong mode.
 
-Internal batch mode is intentionally simple and backend-agnostic: it uses ComfyUI's core sampler API and does not load models itself. `fixed` seed mode reuses the same noise for identity continuity; `per_cell` increments the base seed when more variation is wanted. It supports one shared pose-control path for the batch, but not independently varied per-cell LoRAs, retries, or mixed sampler/backend settings; use the modular external-branch workflows for those advanced cases.
+Internal batch mode is intentionally simple and backend-agnostic: it uses ComfyUI's core sampler API and does not load models itself. `fixed` seed mode reuses the same noise for identity continuity; `per_cell` increments the base seed when more variation is wanted. `batch_cache_mode` (`off`, `save_cells`, `resume_and_save`) lets long internal batches checkpoint finished cells to `output/CharacterDesignerSheets/<sheet_name>/cells` and resume without re-rendering completed cells. It supports one shared pose-control path for the batch, but not independently varied per-cell LoRAs, retries, or mixed sampler/backend settings; use the modular external-branch workflows for those advanced cases.
 
 ### Native reference-conditioned identity
 
@@ -142,11 +145,11 @@ The lightweight Poser integration stays separate from the full Poser 3D project:
 
 The planner supports two backend-independent control routes:
 
-- `controlnet` applies a connected backend-appropriate ControlNet/Control LoRA object using ComfyUI's advanced control-conditioning semantics.
-- `reference` sends each aligned control image through the backend's native reference-latent path. This is the practical route for Krea2/Kontext-style edit adapters that consume OpenPose maps as structural references rather than classic CONTROL_NET objects.
+- `controlnet` applies a connected backend-appropriate ControlNet/Control LoRA object using ComfyUI's advanced control-conditioning semantics. Flux-family workflows require this route for strict spatial pose/prop-layout adherence; suitable external Flux ControlNet repos include [`Shakker-Labs/FLUX.1-dev-ControlNet-Union-Pro-2.0`](https://huggingface.co/Shakker-Labs/FLUX.1-dev-ControlNet-Union-Pro-2.0) and [`InstantX/FLUX.1-dev-Controlnet-Union`](https://huggingface.co/InstantX/FLUX.1-dev-Controlnet-Union).
+- `reference` sends each aligned control image through the backend's native reference-latent path. This is the practical route for Krea2/Kontext-style edit adapters that consume OpenPose maps as structural references rather than classic CONTROL_NET objects. On Flux3 Klein without a ControlNet, reference-only mode is best treated as identity/pose guidance rather than strict spatial enforcement.
 - `auto` uses a connected ControlNet when one exists and otherwise uses the reference path; `both` is available for experimental backends that benefit from both signals.
 
-The Krea2 example requires the external Ostris Krea2 edit-node pack plus the Krea2 Turbo UNet, OpenPose control LoRA, Qwen3-VL Krea2 text encoder, and Qwen Image VAE named in the workflow; H3 Studio wires and batches those components but does not bundle or lock you to them. `pose_control_map_mode=cell_order` expects one control image per planned cell. `repeat_first` applies one pose everywhere. `canonical_pose_order` expects controls in the canonical 13-pose order and is useful when a matrix repeats poses across multiple views. The controls are center-cropped/resized to each cell's render rectangle without changing aspect ratio, preserving the Poser scene's camera framing. For Krea2 pose control, use the Ostris edit model patch with **`kv_cache` enabled** and the OpenPose control LoRA around weight 0.8-1.0; upstream validation shows `kv_cache` disabled causes blotchy artifacts and weaker pose adherence. Kontext-friendly cell sizes near one megapixel, such as 1024×1024 or 1248×832, are the safest quality baseline. Structural visual references currently share the planner's native-reference timestep range mechanism; the separate start/end percentages apply directly only to the classic ControlNet route.
+The Krea2 example requires the external Ostris Krea2 edit-node pack plus the Krea2 Turbo UNet, OpenPose control LoRA, Qwen3-VL Krea2 text encoder, and Qwen Image VAE named in the workflow; H3 Studio wires and batches those components but does not bundle or lock you to them. `pose_control_map_mode=cell_order` expects one control image per planned cell. `repeat_first` applies one pose everywhere. `canonical_pose_order` expects controls in the canonical 13-pose order and is useful when a matrix repeats poses across multiple views. The controls are center-cropped/resized to each cell's render rectangle without changing aspect ratio, preserving the Poser scene's camera framing. For Krea2 pose control, use the Ostris edit model patch with **`kv_cache` enabled** and the OpenPose control LoRA around weight 0.8-1.0; upstream validation shows `kv_cache` disabled causes blotchy artifacts and weaker pose adherence. Kontext-friendly cell sizes near one megapixel, such as 1024×1024 or 1248×832, are the safest quality baseline. Structural visual references use the separate `pose_control_start_percent`/`pose_control_end_percent` timestep range, independent of the identity reference release range; the same start/end percentages also apply to the classic ControlNet route.
 
 ### Identity-preserving expression transfer
 
@@ -197,7 +200,7 @@ cells_json -> Cell Prompt Selector 1 -> generation branch 1 -> Frame Picker -> C
 Cell Image Assembler.images -> Sheet Composer.images
 ```
 
-ComfyUI does not dynamically loop ordinary nodes, so parallel branches are created explicitly. This is intentional: seeds, models, LoRAs, control inputs, and sampling settings can differ per cell. **Cell Image Assembler** keeps the graph explicit while preventing accidental batch-order mistakes: numbered slots map to planned cell numbers, multi-frame cell outputs are rejected until **Frame Picker** chooses one frame, and contiguous-slot checking catches skipped branches. Disable `require_contiguous` only when intentionally omitting cells.
+ComfyUI does not dynamically loop ordinary nodes, so parallel branches are created explicitly. This is intentional: seeds, models, LoRAs, control inputs, and sampling settings can differ per cell. **Cell Prompt Selector** supports lookup by `cell_index` or `cell_id`. **Cell Image Assembler** keeps the graph explicit while preventing accidental batch-order mistakes: numbered slots map to planned cell numbers, multi-frame cell outputs are rejected until **Frame Picker** chooses one frame, contiguous-slot checking catches skipped branches, and `size_mismatch_mode` (`error`, `pad_to_max`, `fit_first`, `stretch_to_first`) handles mixed-dimension layouts such as `hero-left`. Disable `require_contiguous` only when intentionally omitting cells.
 
 For sequential or resumable operation, insert **Cell Image Saver** after each generation branch. It writes one image plus a small manifest to `output/CharacterDesignerSheets/<sheet-name>/cells`. Manifest identity comes from the planned cell ID, not only its pass-local index, so separate pose/view passes can contribute to one larger matrix without overwriting each other. After the independent branches or queue runs finish, use **Saved Cell Batch Loader** with the final matrix `cells_json`; it reloads every cell in planned order and feeds **Sheet Composer** without re-rendering. Set the planner's `sheet_name` when multiple characters or independent sheets coexist so their stores cannot collide. The loader fails closed when cells are missing; `black_placeholder` is available only for intentional partial/in-progress sheets.
 
@@ -209,11 +212,11 @@ Use the selector's `width` and `height` outputs where the backend accepts dynami
 
 **Sheet Cell Extractor** uses `layout_json` geometry to crop panels back out of a composed sheet or a correctly sized one-pass generated sheet:
 
-- `single_cell` extracts one planned panel by `cell_index`.
+- `single_cell` extracts one planned panel by `cell_index` or `cell_id`.
 - `all_uniform_batch` extracts every panel when all rectangles have the same dimensions, as in ordinary grid layouts.
 - `include_caption_band` is off by default so references contain the image rather than the compositor's label text.
 
-The sheet image resolution must match the `layout_json` dimensions. This fail-closed check prevents silently cropping the wrong regions after a resize. Mixed-size `hero-left` sheets should be extracted with multiple single-cell nodes; uniform grids can be extracted as one batch.
+The sheet image resolution must match the `layout_json` dimensions unless `scale_to_image` is enabled for upscaled/resized sheets. This fail-closed check prevents silently cropping the wrong regions after a resize. Mixed-size `hero-left` sheets can be extracted with `single_cell` or with `all_uniform_batch` plus `non_uniform_mode` (`pad_to_max` / `resize_to_first`); uniform grids can be extracted as one batch.
 
 ## 3D Poser integration
 
@@ -232,11 +235,15 @@ Graphs created with the initial monolithic-output integration need one manual mi
 
 The Poser `prompt_hint` output can connect to either planner's optional `pose_guidance` input. For exact pose transfer, prefer connecting the Poser's visual/keypoint controls to the generation backend as well; prompt text alone is not exact pose control.
 
+The Poser dock includes **Capture Pack** presets for aligned multi-angle turntables, four core poses, or the full 13-pose sheet. The captured sheet pack travels inside the same `control_pack` output; **Pose Control Batch Builder** automatically expands it into one control image per frame, so `canonical_pose_order` can map the full 13-pose batch onto matching planner cells. Capture the pack and click **Send to node** before queueing.
+
+**Photo → Pose** matches the mannequin to a reference photo entirely through local inference when optional user-supplied packages/weights are installed. The feature looks for Ultralytics YOLO pose weights such as `yolo11s-pose.pt` or `yolo11n-pose.pt` under ComfyUI's `models` directory, and optionally uses DepthAnything V2 ONNX weights plus `onnxruntime` for approximate forward/back depth. These optional dependencies and weights are not bundled; if they are absent the button reports that pose estimation is unavailable and the rest of the Poser still works. A photo can also be dragged onto the viewport.
+
 ## Reference Privacy Blur
 
-Use this before feeding non-identity references into a character pipeline. For example, a full-body outfit photo can supply clothing without also supplying the photographed person's face. The node uses the same YOLO face detector convention as the upstream 5tar5ystem pack: `models/ultralytics/bbox/face_yolov8m.pt` when available.
+Use this before feeding non-identity references into a character pipeline. For example, a full-body outfit photo can supply clothing without also supplying the photographed person's face. The node uses the YOLO face detector (`models/ultralytics/bbox/face_yolov8m.pt`) when available and automatically falls back to the bundled OpenCV YuNet detector when YOLO is absent.
 
-By default a missing detector or detection failure passes the original image through and reports a warning, matching the upstream safety policy. Enable `strict` when a missing blur should fail the graph instead.
+By default, if neither detector is available or detection fails, the original image passes through with a warning, matching the upstream safety policy. Enable `strict` when a missing blur should fail the graph instead.
 
 ## Provenance and licensing
 
@@ -250,4 +257,4 @@ The 3D Poser is adapted from an upstream Apache-2.0 3D pose-editor codebase and 
 - Expression transfer preserves identity and face geometry but is not a detail-synthesis model. Use `transfer_refine_mode` for tears, tongue geometry, pores, teeth, and other absent high-frequency features; geometric capture can reproduce expression motion across identities, but it cannot invent mouth/teeth detail that was never present in a closed-mouth target anchor. A future parametric-3D control-reference path can improve geometry further but is not required for the current hybrid.
 - Expression capture requires a detectable humanlike face in the selected frame. It extracts one frame at a time; video-file decoding should happen through ComfyUI's normal video/frame loading nodes before capture.
 - H3-specific RefMod export and the upstream monolithic web app are not copied into this integration.
-- Face-blur detection is optional and depends on the local YOLO face model being present.
+- Face-blur detection uses the local YOLO face model when present and otherwise falls back to the bundled YuNet detector.

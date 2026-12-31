@@ -56,6 +56,17 @@ def sheet_canvas_size(layout: SheetLayoutSpec) -> tuple[int, int]:
     return width, height
 
 
+def caption_band_height(layout: SheetLayoutSpec, canvas: tuple[int, int] | None = None) -> int:
+    """Scaled caption band height in pixels (22px at <=1536px short edge)."""
+    if not layout.captions:
+        return 0
+    if canvas is not None:
+        short = max(256, min(int(canvas[0]), int(canvas[1])))
+    else:
+        short = max(256, int(layout.short_edge or DEFAULT_SHORT_EDGE))
+    return max(_CAPTION_BAND, min(48, int(round(_CAPTION_BAND * max(1.0, short / 1536.0)))))
+
+
 def _grid_slots(cells: Sequence[SheetCell], layout: SheetLayoutSpec) -> tuple[int, int]:
     """``(total_columns, rows)`` for a layout.
 
@@ -113,8 +124,7 @@ def layout_rects(
     if count == 0:
         return (sheet_w, sheet_h), []
 
-    def band_height(rows: int) -> int:
-        return _CAPTION_BAND if layout.captions else 0
+    band = caption_band_height(layout, (sheet_w, sheet_h))
 
     if layout.layout == "custom":
         columns, rows = _custom_slots(cells)
@@ -131,6 +141,8 @@ def layout_rects(
             y = pad + round(row * (row_h + gap))
             w = round(col_w * col_span + gap * (col_span - 1))
             h = round(row_h * row_span + gap * (row_span - 1))
+            if band:
+                h -= band
             rects.append((x, y, max(_MIN_CELL_PX, w), max(_MIN_CELL_PX, h)))
         return (sheet_w, sheet_h), rects
 
@@ -157,8 +169,8 @@ def layout_rects(
         y = pad + round(row * (row_h + gap))
         w = round(col_w * col_span + gap * (col_span - 1))
         h = round(row_h * row_span + gap * (row_span - 1))
-        if band_height(rows):
-            h -= band_height(rows)
+        if band:
+            h -= band
         rects.append((x, y, max(_MIN_CELL_PX, w), max(_MIN_CELL_PX, h)))
     return (sheet_w, sheet_h), rects
 
@@ -189,9 +201,16 @@ def _fit(image: Image.Image, box: tuple[int, int], mode: str) -> Image.Image:
     return resized
 
 
-def _caption_font(width: int) -> Any:
-    """Best small caption font for a cell width, with Pillow-version fallback."""
-    size = 11 if width >= 180 else 9 if width >= 110 else 8
+def _caption_color(bg_rgb: tuple[int, int, int]) -> tuple[int, int, int]:
+    """Choose dark or light caption ink from the sheet background's relative luminance."""
+    luminance = 0.2126 * bg_rgb[0] + 0.7152 * bg_rgb[1] + 0.0722 * bg_rgb[2]
+    return (24, 26, 32) if luminance >= 145.0 else (232, 232, 238)
+
+
+def _caption_font(width: int, band: int = _CAPTION_BAND) -> Any:
+    """Best small caption font for a cell width and band height, with Pillow-version fallback."""
+    base = max(11, int(round(max(_CAPTION_BAND, int(band)) * 0.56)))
+    size = base if width >= 180 else (min(base, 10) if width >= 110 else 8)
     try:
         return ImageFont.load_default(size=size)
     except TypeError:  # Pillow before sized bitmap defaults
@@ -236,7 +255,10 @@ def compose_sheet(
     partially failed run still produces a usable sheet plus visible gaps.
     """
     (sheet_w, sheet_h), rects = layout_rects(cells, layout)
-    sheet = Image.new("RGB", (sheet_w, sheet_h), _parse_color(layout.background))
+    bg_rgb = _parse_color(layout.background)
+    fg_rgb = _caption_color(bg_rgb)
+    band = caption_band_height(layout, (sheet_w, sheet_h))
+    sheet = Image.new("RGB", (sheet_w, sheet_h), bg_rgb)
     draw = ImageDraw.Draw(sheet)
     for position, rect in enumerate(rects):
         image = images[position] if position < len(images) else None
@@ -244,19 +266,19 @@ def compose_sheet(
         if image is not None:
             placed = _fit(image.convert("RGB"), (w, h), layout.fit)
             sheet.paste(placed, (x + (w - placed.width) // 2, y + (h - placed.height) // 2))
-        if layout.captions:
+        if band > 0:
             text = ""
             if captions is not None and position < len(captions):
                 text = str(captions[position] or "")
             elif position < len(cells):
                 text = cells[position].label
             if text:
-                band_y = y + h + 2
-                if band_y + _CAPTION_BAND <= sheet_h:
-                    font = _caption_font(w)
+                band_y = y + h + max(2, band // 8)
+                if band_y + 8 <= sheet_h:
+                    font = _caption_font(w, band)
                     fitted = _ellipsize(draw, text, font, max(0, w - 6))
                     if fitted:
-                        draw.text((x + 3, band_y), fitted, fill=(232, 232, 238), font=font)
+                        draw.text((x + 3, band_y), fitted, fill=fg_rgb, font=font)
     return sheet
 
 
@@ -387,6 +409,7 @@ def pick_frame_index(
 __all__ = [
     "CANVAS_ALIGN",
     "array_to_image",
+    "caption_band_height",
     "compose_from_arrays",
     "compose_sheet",
     "frame_sharpness",
