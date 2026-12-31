@@ -9,6 +9,7 @@ import asyncio
 import base64
 import os
 import re
+import tempfile
 from io import BytesIO
 
 from PIL import Image
@@ -71,10 +72,11 @@ def register() -> bool:
                 data.get("scene") if "scene" in data else data.get("scene_json", {})
             )
             control_bundle = data.get("control_bundle") if isinstance(data.get("control_bundle"), dict) else None
+            control_mode = str(data.get("control_mode") or "single_pose")
             if node_id:
-                CharacterDesigner3DPoser.store_node_state(node_id, pose, bg, scene_metadata, control_bundle)
+                CharacterDesigner3DPoser.store_node_state(node_id, pose, bg, scene_metadata, control_bundle, control_mode)
             else:
-                CharacterDesigner3DPoser.store_latest_state(pose, bg, scene_metadata, control_bundle)
+                CharacterDesigner3DPoser.store_latest_state(pose, bg, scene_metadata, control_bundle, control_mode)
             return web.json_response({"status": "success", "message": "Images and scene metadata synchronized with node memory"})
         except Exception as e:
             return web.json_response({"status": "error", "message": str(e)}, status=500)
@@ -123,9 +125,9 @@ def register() -> bool:
                 return web.json_response({"status": "error", "message": "Model upload exceeds the 256 MiB limit"}, status=413)
             models_dir = os.path.join(base_dir, "assets", "models")
             filepath = os.path.join(models_dir, "last_loaded.glb")
-            tmp_path = filepath + ".tmp"
+            fd, tmp_path = tempfile.mkstemp(prefix="last_loaded-", suffix=".tmp", dir=models_dir)
             total_bytes = 0
-            with open(tmp_path, "wb") as handle:
+            with os.fdopen(fd, "wb") as handle:
                 while True:
                     chunk = await field.read_chunk()
                     if not chunk:

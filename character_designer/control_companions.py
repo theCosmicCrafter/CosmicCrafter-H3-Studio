@@ -240,7 +240,9 @@ class CharacterDesignerPoseControlBatchBuilder(io.ComfyNode):
                 raise ValueError(f"{slot} is not a Character Designer control_pack; connect the control_pack output from Character Designer | 3D Poser")
             manifest = control_pack.get("manifest") or {}
             sheet_pack = control_pack.get("sheet_pack") or control_pack.get("turntable_pack")
-            if isinstance(sheet_pack, dict) and isinstance(sheet_pack.get("passes"), dict) and pass_type in sheet_pack["passes"]:
+            control_mode = str(manifest.get("control_mode") or "").strip().lower()
+            sheet_pack_active = not control_mode or control_mode == "sheet_pack"
+            if sheet_pack_active and isinstance(sheet_pack, dict) and isinstance(sheet_pack.get("passes"), dict) and pass_type in sheet_pack["passes"]:
                 pack_batch = sheet_pack["passes"][pass_type]
                 if torch.is_tensor(pack_batch) and pack_batch.ndim == 4 and int(pack_batch.shape[0]) > 0:
                     shape = tuple(int(value) for value in pack_batch.shape[1:3])

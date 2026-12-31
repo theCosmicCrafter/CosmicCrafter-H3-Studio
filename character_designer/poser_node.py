@@ -31,6 +31,7 @@ class CharacterDesigner3DPoser(io.ComfyNode):
     scene_metadata = {}
     control_bundles = {}
     sheet_packs = {}
+    control_modes = {}
     _state_lock = threading.RLock()
 
     latest_pose_b64 = ""
@@ -38,6 +39,7 @@ class CharacterDesigner3DPoser(io.ComfyNode):
     latest_scene_metadata = {}
     latest_control_bundle = {}
     latest_sheet_pack = {}
+    latest_control_mode = "single_pose"
 
     MAX_POSE_CACHE_BYTES = 128 * 1024 * 1024
     MAX_BASE64_CHARS = MAX_BASE64_CHARS
@@ -77,12 +79,13 @@ class CharacterDesigner3DPoser(io.ComfyNode):
             return total
 
     @classmethod
-    def store_latest_state(cls, pose_b64, bg_b64, scene_metadata, control_bundle=None):
+    def store_latest_state(cls, pose_b64, bg_b64, scene_metadata, control_bundle=None, control_mode="single_pose"):
         with cls._state_lock:
             cls.latest_pose_b64 = pose_b64
             cls.latest_bg_b64 = bg_b64
             cls.latest_scene_metadata = scene_metadata
             cls.latest_control_bundle = cls.normalize_control_bundle(control_bundle)
+            cls.latest_control_mode = "sheet_pack" if control_mode == "sheet_pack" else "single_pose"
 
     @classmethod
     def store_sheet_pack(cls, node_id, sheet_pack):
@@ -90,8 +93,10 @@ class CharacterDesigner3DPoser(io.ComfyNode):
         with cls._state_lock:
             if node_id:
                 cls.sheet_packs[node_id] = clean
+                cls.control_modes[node_id] = "sheet_pack"
             else:
                 cls.latest_sheet_pack = clean
+                cls.latest_control_mode = "sheet_pack"
         return clean
 
     @classmethod
@@ -113,8 +118,10 @@ class CharacterDesigner3DPoser(io.ComfyNode):
                 return clean, False, "memory_limit"
             if node_id:
                 cls.sheet_packs[node_id] = clean
+                cls.control_modes[node_id] = "sheet_pack"
             else:
                 cls.latest_sheet_pack = clean
+                cls.latest_control_mode = "sheet_pack"
         return clean, True, ""
 
     @classmethod
@@ -122,8 +129,10 @@ class CharacterDesigner3DPoser(io.ComfyNode):
         with cls._state_lock:
             if node_id:
                 cls.sheet_packs.pop(node_id, None)
+                cls.control_modes[node_id] = "single_pose"
             else:
                 cls.latest_sheet_pack = {}
+                cls.latest_control_mode = "single_pose"
 
     @classmethod
     def describe_node_state(cls, node_id=""):
@@ -176,7 +185,7 @@ class CharacterDesigner3DPoser(io.ComfyNode):
         }
 
     @classmethod
-    def store_node_state(cls, node_id, pose_b64, bg_b64, scene_metadata, control_bundle=None):
+    def store_node_state(cls, node_id, pose_b64, bg_b64, scene_metadata, control_bundle=None, control_mode="single_pose"):
         with cls._state_lock:
             if node_id in cls.poses:
                 cls.poses.pop(node_id, None)
@@ -185,6 +194,7 @@ class CharacterDesigner3DPoser(io.ComfyNode):
             cls.poses[node_id] = (pose_b64, bg_b64)
             cls.scene_metadata[node_id] = scene_metadata
             cls.control_bundles[node_id] = cls.normalize_control_bundle(control_bundle)
+            cls.control_modes[node_id] = "sheet_pack" if control_mode == "sheet_pack" else "single_pose"
 
             while len(cls.poses) > 1 and cls.cache_bytes() > cls.MAX_POSE_CACHE_BYTES:
                 oldest_id = next(iter(cls.poses))
@@ -194,6 +204,7 @@ class CharacterDesigner3DPoser(io.ComfyNode):
                 cls.scene_metadata.pop(oldest_id, None)
                 cls.control_bundles.pop(oldest_id, None)
                 cls.sheet_packs.pop(oldest_id, None)
+                cls.control_modes.pop(oldest_id, None)
 
     @classmethod
     def define_schema(cls):
@@ -239,6 +250,7 @@ class CharacterDesigner3DPoser(io.ComfyNode):
             sheet_pack_raw = cls.sheet_packs.get(node_id)
             if not isinstance(sheet_pack_raw, dict) or not sheet_pack_raw:
                 sheet_pack_raw = cls.latest_sheet_pack
+            control_mode = cls.control_modes.get(node_id, cls.latest_control_mode)
         if not pose_b64:
             raise RuntimeError(
                 "Character Designer 3D Poser has no pose to output — open the editor inside "
@@ -271,6 +283,7 @@ class CharacterDesigner3DPoser(io.ComfyNode):
         render["height"] = height
 
         control = cls.decode_control_bundle(bundle_raw, flip_horizontal, actual_width, actual_height)
+        control["manifest"]["control_mode"] = "sheet_pack" if control_mode == "sheet_pack" else "single_pose"
         decoded_pack = cls.decode_sheet_pack(sheet_pack_raw, flip_horizontal, actual_width, actual_height)
         if decoded_pack is not None:
             control["sheet_pack"] = decoded_pack
