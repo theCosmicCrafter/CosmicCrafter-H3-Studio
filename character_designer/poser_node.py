@@ -607,7 +607,10 @@ class CharacterDesigner3DPoser(io.ComfyNode):
                     source.draft("RGB", target_size)
                 except Exception:
                     pass
-                img = source.resize(target_size, Image.Resampling.LANCZOS).convert("RGB")
+                resize_source = source if source.mode == "RGB" else source.convert("RGB")
+                img = resize_source.resize(target_size, Image.Resampling.LANCZOS)
+                if img.mode != "RGB":
+                    img = img.convert("RGB")
             else:
                 img = source.convert("RGB").copy()
         if flip:

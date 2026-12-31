@@ -1908,6 +1908,18 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         background = Poser.decode_pil("data:image/png;base64," + b64, max_pixels=4096, resize_to=(16, 16))
         self.assertEqual(background.size, (16, 16))
 
+        indexed = Image.new("P", (64, 64))
+        indexed.putpalette([channel for value in range(256) for channel in (value, value, value)])
+        for y in range(64):
+            for x in range(64):
+                indexed.putpixel((x, y), (x * 4 + y) % 256)
+        indexed_buf = io.BytesIO()
+        indexed.save(indexed_buf, format="PNG")
+        indexed_b64 = "data:image/png;base64," + base64.b64encode(indexed_buf.getvalue()).decode("ascii")
+        resized_indexed = Poser.decode_pil(indexed_b64, max_pixels=4096, resize_to=(16, 16))
+        self.assertEqual(resized_indexed.mode, "RGB")
+        self.assertGreater(len({pixel[0] % 4 for pixel in resized_indexed.getdata()}), 1)
+
         parsed = spec_mod.parse_sheet_spec({"cells": [{
             "id": "control-1",
             "pose": "neutral",
