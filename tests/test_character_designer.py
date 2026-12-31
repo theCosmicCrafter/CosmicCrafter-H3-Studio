@@ -1804,6 +1804,8 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
 
         repo = Path(__file__).resolve().parents[1]
         rig_src = (repo / "character_designer" / "frontend" / "skeletonRig.js").read_text(encoding="utf-8")
+        self.assertIn("originalTransformsByModel", rig_src)
+        self.assertIn("skinnedMesh.updateMatrixWorld(true);", rig_src)
         app_src = (repo / "character_designer" / "frontend" / "app.js").read_text(encoding="utf-8")
         planner_js = (repo / "js" / "character_designer_sheet_planner.js").read_text(encoding="utf-8")
         dyn_js = (repo / "js" / "h3_dynamic_ui.js").read_text(encoding="utf-8")

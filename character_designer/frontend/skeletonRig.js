@@ -22,6 +22,7 @@
     var isDraggingGizmo = false;
     var skinnedMeshes = [];          // SkinnedMesh objects found in the model
     var originalTransforms = {};     // Original bone pose {boneName: {pos, rot, scl}}
+    var originalTransformsByModel = new Map(); // Stable rest poses keyed by model root uuid
     var isIKEnabled = false;         // Inverse kinematics state
     var jointToBoneMap = new Map();
     var skeletonRaycaster = new THREE.Raycaster();
@@ -88,16 +89,23 @@
      * Save the original pose (bind pose) of every bone so it can be reset later.
      * Also save boneInverse to ensure the skinning rest pose is correct.
      */
-    function saveOriginalTransforms(bones) {
-        originalTransforms = {};
-        bones.forEach(function (bone) {
-            originalTransforms[bone.uuid] = {
-                px: bone.position.x, py: bone.position.y, pz: bone.position.z,
-                rx: bone.rotation.x, ry: bone.rotation.y, rz: bone.rotation.z,
-                order: bone.rotation.order || "XYZ",
-                sx: bone.scale.x,    sy: bone.scale.y,    sz: bone.scale.z
-            };
-        });
+    function saveOriginalTransforms(bones, modelRoot) {
+        var cacheKey = modelRoot && modelRoot.uuid ? modelRoot.uuid : currentModelName;
+        var cached = originalTransformsByModel.get(cacheKey);
+        if (cached) {
+            originalTransforms = cached;
+        } else {
+            originalTransforms = {};
+            bones.forEach(function (bone) {
+                originalTransforms[bone.uuid] = {
+                    px: bone.position.x, py: bone.position.y, pz: bone.position.z,
+                    rx: bone.rotation.x, ry: bone.rotation.y, rz: bone.rotation.z,
+                    order: bone.rotation.order || "XYZ",
+                    sx: bone.scale.x,    sy: bone.scale.y,    sz: bone.scale.z
+                };
+            });
+            originalTransformsByModel.set(cacheKey, originalTransforms);
+        }
         
         // GLB inverse-bind matrices are authoritative; only refresh GPU matrices.
         skinnedMeshes.forEach(function (mesh) {
@@ -408,15 +416,16 @@
                 reparentRootBone = true;
             }
         }
-        skinnedMesh.bind(skeleton);
-
-        // 6. Replace in the scene
+        // 6. Replace in the scene, then bind after the mesh and bone hierarchy
+        // have their final parents so the bind matrix uses the composed transform.
         var parent = mesh.parent;
         if (parent) {
             parent.add(skinnedMesh);
             if (reparentRootBone) skinnedMesh.attach(rootBone);
             parent.remove(mesh);
+            skinnedMesh.updateMatrixWorld(true);
         }
+        skinnedMesh.bind(skeleton);
 
         // Update module references
         skinnedMeshes.push(skinnedMesh);
@@ -1054,7 +1063,7 @@
             skeletonBones = bones;
             currentModel = object3D;
             currentModelName = object3D.name || "UnknownModel";
-            saveOriginalTransforms(bones);
+            saveOriginalTransforms(bones, object3D);
             createSkeletonVisualization(bones, object3D);
             if (!transformCtrl) initTransformControls();
 
