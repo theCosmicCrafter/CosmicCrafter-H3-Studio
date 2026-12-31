@@ -310,6 +310,7 @@ class CharacterDesigner3DPoser(io.ComfyNode):
                 sheet_pack = cls.latest_sheet_pack
             else:
                 pose_b64, bg_b64, metadata, bundle, sheet_pack = "", "", {}, {}, {}
+            snapshot_revision = int(cls.state_revisions.get(cls._revision_key(key), -1))
 
         if not pose_b64:
             return {
@@ -318,7 +319,7 @@ class CharacterDesigner3DPoser(io.ComfyNode):
                 "has_background": False,
                 "control_pack_available": False,
                 "sheet_pack_frames": len((sheet_pack or {}).get("frames") or []) if isinstance(sheet_pack, dict) else 0,
-                "state_revision": cls.current_state_revision(key),
+                "state_revision": snapshot_revision,
                 "summary": "Character Designer 3D Poser has not received a scene yet.",
             }
         if not isinstance(metadata, dict):
@@ -334,7 +335,7 @@ class CharacterDesigner3DPoser(io.ComfyNode):
             "has_background": bool(bg_b64),
             "control_pack_available": bool(normalized_bundle),
             "sheet_pack_frames": pack_frames,
-            "state_revision": cls.current_state_revision(key),
+            "state_revision": snapshot_revision,
             "width": width,
             "height": height,
             "passes": list(normalized_bundle.get("passes", {}).keys()),
@@ -346,7 +347,8 @@ class CharacterDesigner3DPoser(io.ComfyNode):
         with cls._state_lock:
             if not cls._accept_revision_locked(node_id, revision):
                 return False
-            if control_mode == "sheet_pack" and not (cls.sheet_packs.get(node_id) or cls.latest_sheet_pack):
+            available_sheet_pack = cls.sheet_packs.get(node_id) if node_id else cls.latest_sheet_pack
+            if control_mode == "sheet_pack" and not available_sheet_pack:
                 control_mode = "single_pose"
             if node_id in cls.poses:
                 cls.poses.pop(node_id, None)
@@ -684,9 +686,22 @@ class CharacterDesigner3DPoser(io.ComfyNode):
                     "sheet_pack decoded image data exceeds the "
                     f"{cls.MAX_SHEET_PACK_DECODED_BYTES // (1024 * 1024)} MiB safety limit; capture fewer frames or a smaller resolution"
                 )
+            color_entries = list(pack.get("objects") or [])
+            known_labels = set()
+            for entry in color_entries:
+                try:
+                    known_labels.add(int(entry.get("label", 0)))
+                except (TypeError, ValueError, AttributeError):
+                    continue
+            observed_labels = set()
+            for index in range(frame_count):
+                frame_labels = np.rint(label_tensor[index, :, :, 0].detach().cpu().numpy() * 255.0).astype(np.int32)
+                observed_labels.update(int(value) for value in np.unique(frame_labels) if value > 0)
+            for label in sorted(observed_labels - known_labels):
+                color_entries.append({"label": label})
             color_pass = torch.empty_like(label_tensor)
             for index in range(frame_count):
-                color_frame = cls.color_id_from_label_tensor(label_tensor[index:index + 1], pack.get("objects") or [])
+                color_frame = cls.color_id_from_label_tensor(label_tensor[index:index + 1], color_entries)
                 if not torch.is_tensor(color_frame):
                     color_pass = None
                     break
