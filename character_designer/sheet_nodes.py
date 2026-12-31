@@ -989,19 +989,16 @@ def _diffusion_component_digest(component: Any) -> str | None:
     try:
         if getattr(component, "current_hooks", None) is not None or getattr(component, "forced_hooks", None) is not None:
             return None
-        model_options = getattr(component, "model_options", None)
-        if isinstance(model_options, dict):
-            meaningful_options = {
-                key: value for key, value in model_options.items()
-                if key != "transformer_options" or value
-            }
-            if meaningful_options:
-                return None
         additional_models = getattr(component, "additional_models", None)
         if additional_models:
             return None
 
         digest = hashlib.sha256()
+        model_options = getattr(component, "model_options", None)
+        if model_options:
+            digest.update(b"model_options")
+            if not isinstance(model_options, dict) or not _digest_patch_value(model_options, digest):
+                return None
         digest.update((type(component).__module__ + "." + type(component).__qualname__).encode("utf-8", "replace"))
         owner = _state_dict_owner(component)
         if owner is None:
