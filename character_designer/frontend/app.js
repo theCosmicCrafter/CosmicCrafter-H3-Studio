@@ -412,19 +412,27 @@ window.addEventListener("pointerdown", (e) => {
             cameraFlatNormal.normalize();
             verticalDragPlane.setFromNormalAndCoplanarPoint(cameraFlatNormal, dragTarget.position);
             verticalGrabOffsetY = 0;
-            if (raycaster.ray.intersectPlane(verticalDragPlane, planeIntersect)) {
-                verticalGrabOffsetY = planeIntersect.y - dragTarget.position.y;
+            if (!raycaster.ray.intersectPlane(verticalDragPlane, planeIntersect)) {
+                dragTarget = null;
+                isDragging = false;
+                controls.enabled = true;
+                return;
             }
+            verticalGrabOffsetY = planeIntersect.y - dragTarget.position.y;
         } else {
             // Normal placement stays on the ground plane through the object root:
             // horizontal mouse movement changes X/Z, including depth, without
             // accidentally lifting the character off the floor.
             dragPlane.setFromNormalAndCoplanarPoint(worldUp, dragTarget.position);
             dragOffset.set(0, 0, 0);
-            if (raycaster.ray.intersectPlane(dragPlane, planeIntersect)) {
-                dragOffset.copy(planeIntersect).sub(dragTarget.position);
-                dragOffset.y = 0;
+            if (!raycaster.ray.intersectPlane(dragPlane, planeIntersect)) {
+                dragTarget = null;
+                isDragging = false;
+                controls.enabled = true;
+                return;
             }
+            dragOffset.copy(planeIntersect).sub(dragTarget.position);
+            dragOffset.y = 0;
         }
     }
 });
@@ -1129,6 +1137,9 @@ async function sendMemoryToNode(controlMode = null, retryStale = true) {
     renderForExport();
     const dataURL = renderer.domElement.toDataURL("image/png");
     const node_id = await ensureNodeId();
+    if (sceneEditRevision !== sendRevision) {
+        return sendMemoryToNode(null, retryStale);
+    }
     const controlBundle = window.CharacterDesignerControlPasses?.capture({
         scene,
         camera,
@@ -1203,7 +1214,10 @@ async function autoSyncScene() {
         autoSyncInFlight = false;
         if (autoSyncQueued) {
             autoSyncQueued = false;
-            markSceneDirty();
+            if (autoSyncEnabled) {
+                clearTimeout(autoSyncTimer);
+                autoSyncTimer = setTimeout(autoSyncScene, 0);
+            }
         }
     }
 }
@@ -1596,29 +1610,42 @@ async function captureTurntableSheetPack(presetKey) {
         return;
     }
     sceneEditRevision += 1;
-    const captureRevision = sceneEditRevision;
+    let captureRevision = sceneEditRevision;
     if (!frames.length) {
         showStatus("No frames captured for Sheet Pack.", "error");
         return;
     }
     const node_id = await ensureNodeId();
-    const res = await fetch("/CharacterDesigner/SheetPack", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-            node_id,
-            state_revision: captureRevision,
-            sheet_pack: {
-                schema: "character-designer-sheet-pack/v1",
-                preset: presetKey,
-                width: targetWidth,
-                height: targetHeight,
-                objects: packObjects,
-                frames,
-            },
-        }),
-    });
-    const out = await res.json();
+    const postSheetPack = async revision => {
+        const uploadRes = await fetch("/CharacterDesigner/SheetPack", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                node_id,
+                state_revision: revision,
+                sheet_pack: {
+                    schema: "character-designer-sheet-pack/v1",
+                    preset: presetKey,
+                    width: targetWidth,
+                    height: targetHeight,
+                    objects: packObjects,
+                    frames,
+                },
+            }),
+        });
+        return { res: uploadRes, out: await uploadRes.json().catch(() => ({})) };
+    };
+    let upload = await postSheetPack(captureRevision);
+    if (upload.out.status === "stale" && sceneEditRevision === captureRevision) {
+        const serverRevision = Number(upload.out.state_revision);
+        if (Number.isFinite(serverRevision) && serverRevision >= 0) {
+            sceneEditRevision = Math.max(sceneEditRevision, Math.floor(serverRevision) + 1);
+            captureRevision = sceneEditRevision;
+            upload = await postSheetPack(captureRevision);
+        }
+    }
+    const res = upload.res;
+    const out = upload.out;
     if (!res.ok || (out.status !== "success" && out.status !== "stale")) {
         throw new Error(out.message || "Sheet pack upload failed");
     }
