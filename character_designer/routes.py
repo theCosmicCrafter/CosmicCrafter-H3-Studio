@@ -189,14 +189,14 @@ def register() -> bool:
                 return web.json_response({"status": "error", "message": "sheet_pack.frames must be a non-empty list"}, status=400)
             if len(raw_frames) > 64:
                 return web.json_response({"status": "error", "message": "sheet_pack.frames exceeds 64-frame limit"}, status=400)
-            stored = CharacterDesigner3DPoser.store_sheet_pack(node_id, sheet_pack)
+            stored, accepted, reject_reason = CharacterDesigner3DPoser.try_store_sheet_pack(
+                node_id,
+                sheet_pack,
+                CharacterDesigner3DPoser.MAX_POSE_CACHE_BYTES,
+            )
             if not stored:
                 return web.json_response({"status": "error", "message": "sheet_pack contained no valid image passes"}, status=400)
-            if (
-                CharacterDesigner3DPoser.sheet_pack_bytes(stored) > CharacterDesigner3DPoser.MAX_POSE_CACHE_BYTES
-                or CharacterDesigner3DPoser.cache_bytes() > CharacterDesigner3DPoser.MAX_POSE_CACHE_BYTES
-            ):
-                CharacterDesigner3DPoser.clear_sheet_pack(node_id)
+            if not accepted:
                 return web.json_response({"status": "error", "message": "sheet_pack payload exceeds memory limit"}, status=413)
             return web.json_response({
                 "status": "success",

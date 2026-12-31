@@ -95,6 +95,29 @@ class CharacterDesigner3DPoser(io.ComfyNode):
         return clean
 
     @classmethod
+    def try_store_sheet_pack(cls, node_id, sheet_pack, max_bytes):
+        """Atomically store a normalized pack only when it fits the shared memory budget."""
+        clean = cls.normalize_sheet_pack(sheet_pack)
+        if not clean:
+            return {}, False, "invalid"
+        with cls._state_lock:
+            if node_id:
+                previous = cls.sheet_packs.get(node_id) or {}
+            else:
+                previous = cls.latest_sheet_pack or {}
+            clean_bytes = cls.sheet_pack_bytes(clean)
+            if clean_bytes > int(max_bytes):
+                return clean, False, "memory_limit"
+            projected_total = cls.cache_bytes() - cls.sheet_pack_bytes(previous) + clean_bytes
+            if projected_total > int(max_bytes):
+                return clean, False, "memory_limit"
+            if node_id:
+                cls.sheet_packs[node_id] = clean
+            else:
+                cls.latest_sheet_pack = clean
+        return clean, True, ""
+
+    @classmethod
     def clear_sheet_pack(cls, node_id=""):
         with cls._state_lock:
             if node_id:

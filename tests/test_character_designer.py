@@ -1424,6 +1424,19 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertEqual(color_count, 1)
         self.assertGreater(float(color_batch[0, 0, 0, 0]), 0.99)
 
+        recapture_id = "test-rejected-recapture-preserves-pack"
+        original_pack = {"schema": "character-designer-sheet-pack/v1", "frames": [{"id": "front", "passes": {"openpose": b64}}]}
+        stored, accepted, _ = Poser.try_store_sheet_pack(recapture_id, original_pack, 10**9)
+        self.assertTrue(accepted)
+        current_cache_bytes = Poser.cache_bytes()
+        bigger_pack = {"schema": "character-designer-sheet-pack/v1", "frames": [{"id": "front", "passes": {"openpose": b64, "depth": b64, "normal": b64, "shaded_mesh": b64}}]}
+        _, accepted_replacement, reason = Poser.try_store_sheet_pack(recapture_id, bigger_pack, current_cache_bytes)
+        self.assertFalse(accepted_replacement)
+        self.assertEqual(reason, "memory_limit")
+        with Poser._state_lock:
+            self.assertEqual(list(Poser.sheet_packs[recapture_id]["frames"][0]["passes"].keys()), ["openpose"])
+        Poser.clear_sheet_pack(recapture_id)
+
         pack_only_id = "test-sheet-pack-status-node"
         Poser.store_sheet_pack(
             pack_only_id,
