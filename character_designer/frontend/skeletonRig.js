@@ -3093,9 +3093,9 @@
         };
 
         var hipsBone = findSkeletonBone("hips");
-        var yawRad = THREE.MathUtils.degToRad(Math.max(-75, Math.min(75, Number(estimate.yaw_deg) || 0)));
+        var yawRad = projectionYawRad;
         if (hipsBone && Math.abs(yawRad) > 0.03) {
-            applyWorldRotationDelta(hipsBone, new THREE.Quaternion().setFromAxisAngle(ctx.up, yawRad * 0.45));
+            applyWorldRotationDelta(hipsBone, new THREE.Quaternion().setFromAxisAngle(ctx.up, yawRad));
         }
         var spineBone = findSkeletonBone("spine") || findSkeletonBone("chest");
         var leanRad = THREE.MathUtils.degToRad(Math.max(-30, Math.min(30, Number(estimate.torso_lean_deg) || 0)));
