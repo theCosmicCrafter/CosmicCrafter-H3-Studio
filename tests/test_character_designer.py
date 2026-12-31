@@ -1492,6 +1492,7 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
             self.assertIn(f'"{pose_name}"', rig_src)
         self.assertIn("poses_sheet_13", app_src)
         self.assertIn("hand-through-hair", app_src)
+        self.assertIn("/CharacterDesigner/ClearSheetPack", app_src)
         self.assertNotIn("setInterval(", planner_js)
         self.assertIn("widget.hidden = true", dyn_js)
 

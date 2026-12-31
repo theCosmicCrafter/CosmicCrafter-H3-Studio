@@ -1586,6 +1586,11 @@ if (btnConfirmClear && modal) {
         refreshSceneGraph();
 
         fetch("/CharacterDesigner/ClearGLB", { method: "POST" }).catch(() => {});
+        ensureNodeId().then((node_id) => fetch("/CharacterDesigner/ClearSheetPack", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ node_id }),
+        })).catch(() => {});
         markSceneDirty();
         showStatus("Scene cleared successfully!");
     });
