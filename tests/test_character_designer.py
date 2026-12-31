@@ -1535,6 +1535,91 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
                 Poser.control_modes.pop(old_id, None)
                 Poser.control_modes.pop(new_id, None)
 
+    def test_sheet_pack_rejection_rolls_back_reclaimed_packs(self):
+        poser_mod = importlib.import_module("h3studio_test.character_designer.poser_node")
+        Poser = poser_mod.CharacterDesigner3DPoser
+        old_id = "test-memory-rollback-old-node"
+        new_id = "test-memory-rollback-new-node"
+        small_image = "data:image/png;base64," + ("A" * 512)
+        large_image = "data:image/png;base64," + ("B" * 1024)
+        small_pack = {"schema": "character-designer-sheet-pack/v1", "frames": [{"id": "front", "passes": {"openpose": small_image}}]}
+        large_pack = {"schema": "character-designer-sheet-pack/v1", "frames": [{"id": "front", "passes": {"openpose": large_image}}]}
+        old_latest = None
+        with Poser._state_lock:
+            old_latest = (Poser.latest_pose_b64, Poser.latest_bg_b64, Poser.latest_scene_metadata, Poser.latest_control_bundle, Poser.latest_control_mode)
+            Poser.latest_pose_b64 = "x" * 4096
+            Poser.latest_bg_b64 = ""
+            Poser.latest_scene_metadata = {}
+            Poser.latest_control_bundle = {}
+            Poser.latest_control_mode = "single_pose"
+        try:
+            Poser.store_sheet_pack(old_id, small_pack)
+            max_bytes = Poser.cache_bytes()
+            _, accepted, reason = Poser.try_store_sheet_pack(new_id, large_pack, max_bytes)
+            self.assertFalse(accepted)
+            self.assertEqual(reason, "memory_limit")
+            with Poser._state_lock:
+                self.assertIn(old_id, Poser.sheet_packs)
+                self.assertEqual(Poser.control_modes.get(old_id), "sheet_pack")
+        finally:
+            Poser.clear_sheet_pack(old_id)
+            Poser.clear_sheet_pack(new_id)
+            with Poser._state_lock:
+                Poser.poses.pop(old_id, None)
+                Poser.poses.pop(new_id, None)
+                Poser.scene_metadata.pop(old_id, None)
+                Poser.scene_metadata.pop(new_id, None)
+                Poser.control_bundles.pop(old_id, None)
+                Poser.control_bundles.pop(new_id, None)
+                Poser.control_modes.pop(old_id, None)
+                Poser.control_modes.pop(new_id, None)
+                if old_latest is not None:
+                    (Poser.latest_pose_b64, Poser.latest_bg_b64, Poser.latest_scene_metadata, Poser.latest_control_bundle, Poser.latest_control_mode) = old_latest
+
+    def test_sheet_pack_send_without_pack_is_downgraded(self):
+        poser_mod = importlib.import_module("h3studio_test.character_designer.poser_node")
+        Poser = poser_mod.CharacterDesigner3DPoser
+        node_id = "test-sheet-pack-downgrade-node"
+        try:
+            with Poser._state_lock:
+                Poser.latest_sheet_pack = {}
+                Poser.sheet_packs.pop(node_id, None)
+            accepted = Poser.store_node_state(node_id, "pose", "", {}, None, "sheet_pack")
+            self.assertTrue(accepted)
+            self.assertEqual(Poser.current_control_mode(node_id), "single_pose")
+        finally:
+            with Poser._state_lock:
+                Poser.poses.pop(node_id, None)
+                Poser.scene_metadata.pop(node_id, None)
+                Poser.control_bundles.pop(node_id, None)
+                Poser.sheet_packs.pop(node_id, None)
+                Poser.control_modes.pop(node_id, None)
+
+    def test_sheet_pack_recapture_becomes_newest_eviction_candidate(self):
+        poser_mod = importlib.import_module("h3studio_test.character_designer.poser_node")
+        Poser = poser_mod.CharacterDesigner3DPoser
+        first_id = "test-sheet-pack-recency-first"
+        second_id = "test-sheet-pack-recency-second"
+        image = "data:image/png;base64," + ("A" * 256)
+        pack = {"schema": "character-designer-sheet-pack/v1", "frames": [{"id": "front", "passes": {"openpose": image}}]}
+        with Poser._state_lock:
+            original_packs = dict(Poser.sheet_packs)
+            original_modes = dict(Poser.control_modes)
+            Poser.sheet_packs.clear()
+            Poser.control_modes.clear()
+        try:
+            Poser.store_sheet_pack(first_id, pack)
+            Poser.store_sheet_pack(second_id, pack)
+            Poser.store_sheet_pack(first_id, pack)
+            with Poser._state_lock:
+                self.assertEqual(list(Poser.sheet_packs.keys()), [second_id, first_id])
+        finally:
+            with Poser._state_lock:
+                Poser.sheet_packs.clear()
+                Poser.sheet_packs.update(original_packs)
+                Poser.control_modes.clear()
+                Poser.control_modes.update(original_modes)
+
     def test_expression_engine_offload_and_restore(self):
         eng_mod = importlib.import_module("h3studio_test.character_designer.expression_engine.engine")
         eng = eng_mod.Engine()
@@ -2085,6 +2170,7 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertIn("postSheetPack", app_src)
         self.assertIn("scheduleAutoSync", app_src)
         self.assertIn("restorePendingAutoSync", app_src)
+        self.assertIn('out.control_mode === "single_pose"', app_src)
         self.assertIn("sceneEditRevision !== sendRevision", app_src)
         self.assertIn("scheduleAutoSync(0)", app_src)
         self.assertIn("projectionYawRad", rig_src)

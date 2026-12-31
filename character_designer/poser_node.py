@@ -131,6 +131,8 @@ class CharacterDesigner3DPoser(io.ComfyNode):
         with cls._state_lock:
             if not cls._accept_revision_locked("", revision):
                 return False
+            if control_mode == "sheet_pack" and not cls.latest_sheet_pack:
+                control_mode = "single_pose"
             cls.latest_pose_b64 = pose_b64
             cls.latest_bg_b64 = bg_b64
             cls.latest_scene_metadata = scene_metadata
@@ -145,6 +147,7 @@ class CharacterDesigner3DPoser(io.ComfyNode):
             if not cls._accept_revision_locked(node_id, revision):
                 return {}
             if node_id:
+                cls.sheet_packs.pop(node_id, None)
                 cls.sheet_packs[node_id] = clean
                 cls.control_modes[node_id] = "sheet_pack"
             else:
@@ -163,11 +166,21 @@ class CharacterDesigner3DPoser(io.ComfyNode):
         if projected_total <= int(max_bytes):
             return projected_total
 
+        original_sheet_packs = dict(cls.sheet_packs)
+        original_latest_pack = cls.latest_sheet_pack
+        original_latest_mode = cls.latest_control_mode
+        affected_modes = {}
+
+        def remember_mode(key):
+            if key not in affected_modes:
+                affected_modes[key] = (key in cls.control_modes, cls.control_modes.get(key))
+
         def evict_node_pack(key):
             nonlocal projected_total
             pack = cls.sheet_packs.pop(key, None)
             if not isinstance(pack, dict):
                 return
+            remember_mode(key)
             projected_total -= cls.sheet_pack_bytes(pack)
             if key in cls.poses or key in cls.scene_metadata or key in cls.control_bundles:
                 cls.control_modes[key] = "single_pose"
@@ -181,6 +194,17 @@ class CharacterDesigner3DPoser(io.ComfyNode):
             projected_total -= cls.sheet_pack_bytes(cls.latest_sheet_pack)
             cls.latest_sheet_pack = {}
             cls.latest_control_mode = "single_pose"
+
+        def rollback_evictions():
+            cls.sheet_packs.clear()
+            cls.sheet_packs.update(original_sheet_packs)
+            for key, (had_mode, mode) in affected_modes.items():
+                if had_mode:
+                    cls.control_modes[key] = mode
+                else:
+                    cls.control_modes.pop(key, None)
+            cls.latest_sheet_pack = original_latest_pack
+            cls.latest_control_mode = original_latest_mode
 
         inactive_keys = []
         active_keys = []
@@ -206,6 +230,8 @@ class CharacterDesigner3DPoser(io.ComfyNode):
 
         if node_id and projected_total > int(max_bytes):
             evict_latest_pack()
+        if projected_total > int(max_bytes):
+            rollback_evictions()
         return projected_total
 
     @classmethod
@@ -230,6 +256,7 @@ class CharacterDesigner3DPoser(io.ComfyNode):
             if projected_total > int(max_bytes):
                 return clean, False, "memory_limit"
             if node_id:
+                cls.sheet_packs.pop(node_id, None)
                 cls.sheet_packs[node_id] = clean
                 cls.control_modes[node_id] = "sheet_pack"
             else:
@@ -247,6 +274,15 @@ class CharacterDesigner3DPoser(io.ComfyNode):
             else:
                 cls.latest_sheet_pack = {}
                 cls.latest_control_mode = "single_pose"
+
+
+    @classmethod
+    def current_control_mode(cls, node_id=""):
+        key = str(node_id or "")
+        with cls._state_lock:
+            if key:
+                return cls.control_modes.get(key, cls.latest_control_mode)
+            return cls.latest_control_mode
 
     @classmethod
     def describe_node_state(cls, node_id=""):
@@ -305,6 +341,8 @@ class CharacterDesigner3DPoser(io.ComfyNode):
         with cls._state_lock:
             if not cls._accept_revision_locked(node_id, revision):
                 return False
+            if control_mode == "sheet_pack" and not (cls.sheet_packs.get(node_id) or cls.latest_sheet_pack):
+                control_mode = "single_pose"
             if node_id in cls.poses:
                 cls.poses.pop(node_id, None)
                 cls.scene_metadata.pop(node_id, None)

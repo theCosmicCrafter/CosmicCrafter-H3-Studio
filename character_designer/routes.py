@@ -80,7 +80,7 @@ def register() -> bool:
                 accepted = CharacterDesigner3DPoser.store_latest_state(pose, bg, scene_metadata, control_bundle, control_mode, revision)
             if not accepted:
                 return web.json_response({"status": "stale", "message": "A newer scene state has already been synchronized", "state_revision": CharacterDesigner3DPoser.current_state_revision(node_id)})
-            return web.json_response({"status": "success", "message": "Images and scene metadata synchronized with node memory"})
+            return web.json_response({"status": "success", "message": "Images and scene metadata synchronized with node memory", "control_mode": CharacterDesigner3DPoser.current_control_mode(node_id)})
         except Exception as e:
             return web.json_response({"status": "error", "message": str(e)}, status=500)
 

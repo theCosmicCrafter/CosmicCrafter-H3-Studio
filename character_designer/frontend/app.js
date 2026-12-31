@@ -1189,6 +1189,9 @@ async function sendMemoryToNode(controlMode = null, retryStale = true) {
         throw new Error("Character Designer node has a newer scene state");
     }
     if (out.status && out.status !== "success") throw new Error(out.message || "Character Designer POST failed");
+    if (out.control_mode === "single_pose" && effectiveControlMode === "sheet_pack") {
+        activeControlMode = "single_pose";
+    }
     window.parent?.postMessage({ type: "characterDesigner:scene_state", scene: workflowSceneMetadata }, "*");
 }
 
