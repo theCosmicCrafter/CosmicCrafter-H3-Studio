@@ -776,7 +776,7 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
                 "manifest": {"width": width, "height": height, "passes": ["openpose"]},
             }
 
-        with self.assertRaisesRegex(ValueError, "dimensions"):
+        with self.assertRaisesRegex(ValueError, "aspect"):
             control_companions.CharacterDesignerPoseControlBatchBuilder.execute(
                 control_packs={"control_pack0": pack(8, 6), "control_pack1": pack(9, 6)},
                 pass_type="openpose",
