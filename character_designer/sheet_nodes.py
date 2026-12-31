@@ -822,6 +822,7 @@ def _render_cells_internally(model: Any, clip: Any, vae: Any, cells: list[dict[s
     active_pose_reference_encoder = _resolve_pose_reference_encoder(clip, requested_pose_reference_encoder)
     pose_control_indices: list[int] = []
     pose_control_reference_latent_cache: dict[tuple[int, int, int], Any] = {}
+    structural_reference_used = False
     if active_pose_control_method != "off":
         if active_pose_control_method in {"controlnet", "both"} and pose_control_net is None:
             raise ValueError(f"pose_control_method={active_pose_control_method} requires pose_control_net to be connected")
@@ -870,6 +871,7 @@ def _render_cells_internally(model: Any, clip: Any, vae: Any, cells: list[dict[s
                 active_references.append(pose_control_reference_latent_cache[cache_key])
                 active_reference_frames.append(aligned_control_image)
                 structural_reference_active = True
+                structural_reference_used = True
             if active_pose_control_method in {"controlnet", "both"}:
                 control_image = aligned_control_image
         identity_reference_count = len(active_references) - (1 if structural_reference_active else 0)
@@ -973,7 +975,7 @@ def _render_cells_internally(model: Any, clip: Any, vae: Any, cells: list[dict[s
         "reference_mode": reference_mode,
         "user_reference_count": len(user_references),
         "self_reference_count": len(self_references),
-        "reference_latents_used": bool(user_references or self_references),
+        "reference_latents_used": bool(user_references or self_references or structural_reference_used),
         "reference_end_percent": float(reference_end_percent),
         "pose_control_method": active_pose_control_method,
         "requested_pose_control_method": requested_pose_control_method,

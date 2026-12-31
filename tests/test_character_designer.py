@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import inspect
 import json
 import os
 import sys
@@ -538,6 +539,12 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertNotIn("reference_latents", conditioned[1][1])
         self.assertNotIn("reference_latents_method", conditioned[1][1])
         self.assertAlmostEqual(conditioned[1][1]["start_percent"], 0.35 + 1e-5)
+
+    def test_structural_pose_references_count_toward_reference_latents_used_report(self):
+        source = inspect.getsource(sheet_nodes._render_cells_internally)
+        self.assertIn("structural_reference_used = False", source)
+        self.assertIn("structural_reference_used = True", source)
+        self.assertIn('"reference_latents_used": bool(user_references or self_references or structural_reference_used)', source)
 
     def test_reference_image_encoding_uses_each_batch_item_in_order(self):
         class FakeVae:
