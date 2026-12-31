@@ -801,6 +801,7 @@ function buildSceneMetadata(nodeId, options = {}) {
     const metadata = {
         schema: "character-designer-scene/v1",
         node_id: String(nodeId || ""),
+        state_revision: sceneEditRevision,
         body: {
             variant: currentBodyKey,
             label: BODY_VARIANTS[currentBodyKey]?.label || currentBodyKey
@@ -1016,6 +1017,10 @@ function restoreBackgroundState(sceneData) {
 
 function restoreSceneState(sceneData) {
     if (!sceneData || sceneData.schema !== "character-designer-scene/v1") return true;
+    const restoredRevision = Number(sceneData.state_revision);
+    if (Number.isFinite(restoredRevision) && restoredRevision >= 0) {
+        sceneEditRevision = Math.max(sceneEditRevision, Math.floor(restoredRevision));
+    }
 
     const render = sceneData.render || {};
     if (resSelector && render.width && render.height) {
@@ -1116,7 +1121,7 @@ let activeControlMode = "single_pose";
 let controlModeTrackingSuspended = false;
 let sceneEditRevision = 0;
 
-async function sendMemoryToNode(controlMode = null) {
+async function sendMemoryToNode(controlMode = null, retryStale = true) {
     if (controlMode === "single_pose" || controlMode === "sheet_pack") activeControlMode = controlMode;
     const effectiveControlMode = controlMode || activeControlMode;
     renderForExport();
@@ -1146,7 +1151,7 @@ async function sendMemoryToNode(controlMode = null) {
     const res = await fetch("/CharacterDesigner", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ 
+        body: JSON.stringify({
             image_base64: dataURL,
             background_base64: currentBgBase64,
             scene: backendSceneMetadata,
@@ -1157,6 +1162,16 @@ async function sendMemoryToNode(controlMode = null) {
         })
     });
     if (!res.ok) throw new Error("Character Designer POST failed");
+    const out = await res.json().catch(() => ({}));
+    if (out.status === "stale") {
+        const serverRevision = Number(out.state_revision);
+        if (retryStale && Number.isFinite(serverRevision) && serverRevision >= 0) {
+            sceneEditRevision = Math.max(sceneEditRevision, Math.floor(serverRevision) + 1);
+            return sendMemoryToNode(controlMode, false);
+        }
+        throw new Error("Character Designer node has a newer scene state");
+    }
+    if (out.status && out.status !== "success") throw new Error(out.message || "Character Designer POST failed");
     window.parent?.postMessage({ type: "characterDesigner:scene_state", scene: workflowSceneMetadata }, "*");
 }
 

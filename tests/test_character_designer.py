@@ -1865,6 +1865,7 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
             Poser.poses.pop(node_id, None)
             Poser.control_modes.pop(node_id, None)
         self.assertTrue(Poser.store_node_state(node_id, b64, "", {}, None, "single_pose", revision=5))
+        self.assertEqual(Poser.current_state_revision(node_id), 5)
         self.assertFalse(Poser.store_node_state(node_id, b64, "", {}, None, "sheet_pack", revision=4))
         self.assertEqual(Poser.control_modes[node_id], "single_pose")
         raw_pack = {"schema": "character-designer-sheet-pack/v1", "frames": [{"id": "front", "passes": {"openpose": b64}}]}
@@ -1941,6 +1942,8 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertIn("sceneEditRevision += 1", app_src)
         self.assertIn("state_revision: sceneEditRevision", app_src)
         self.assertIn("state_revision: captureRevision", app_src)
+        self.assertIn("retryStale", app_src)
+        self.assertIn("restoredRevision", app_src)
         self.assertIn("activeControlMode = \"single_pose\"", app_src)
         self.assertIn("from_control", planner_js)
         self.assertIn("splitControlLabels", planner_js)

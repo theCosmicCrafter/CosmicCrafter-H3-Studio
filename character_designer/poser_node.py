@@ -104,6 +104,11 @@ class CharacterDesigner3DPoser(io.ComfyNode):
         return True
 
     @classmethod
+    def current_state_revision(cls, node_id=""):
+        with cls._state_lock:
+            return int(cls.state_revisions.get(cls._revision_key(node_id), -1))
+
+    @classmethod
     def store_latest_state(cls, pose_b64, bg_b64, scene_metadata, control_bundle=None, control_mode="single_pose", revision=None):
         with cls._state_lock:
             if not cls._accept_revision_locked("", revision):
@@ -195,6 +200,7 @@ class CharacterDesigner3DPoser(io.ComfyNode):
                 "has_background": False,
                 "control_pack_available": False,
                 "sheet_pack_frames": len((sheet_pack or {}).get("frames") or []) if isinstance(sheet_pack, dict) else 0,
+                "state_revision": cls.current_state_revision(key),
                 "summary": "Character Designer 3D Poser has not received a scene yet.",
             }
         if not isinstance(metadata, dict):
@@ -210,6 +216,7 @@ class CharacterDesigner3DPoser(io.ComfyNode):
             "has_background": bool(bg_b64),
             "control_pack_available": bool(normalized_bundle),
             "sheet_pack_frames": pack_frames,
+            "state_revision": cls.current_state_revision(key),
             "width": width,
             "height": height,
             "passes": list(normalized_bundle.get("passes", {}).keys()),

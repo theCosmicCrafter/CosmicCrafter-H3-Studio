@@ -79,7 +79,7 @@ def register() -> bool:
             else:
                 accepted = CharacterDesigner3DPoser.store_latest_state(pose, bg, scene_metadata, control_bundle, control_mode, revision)
             if not accepted:
-                return web.json_response({"status": "stale", "message": "A newer scene state has already been synchronized"})
+                return web.json_response({"status": "stale", "message": "A newer scene state has already been synchronized", "state_revision": CharacterDesigner3DPoser.current_state_revision(node_id)})
             return web.json_response({"status": "success", "message": "Images and scene metadata synchronized with node memory"})
         except Exception as e:
             return web.json_response({"status": "error", "message": str(e)}, status=500)
@@ -203,7 +203,7 @@ def register() -> bool:
             if not stored:
                 return web.json_response({"status": "error", "message": "sheet_pack contained no valid image passes"}, status=400)
             if not accepted and reject_reason == "stale":
-                return web.json_response({"status": "stale", "message": "A newer scene state has already been synchronized", "frame_count": len(stored["frames"]), "preset": stored["preset"]})
+                return web.json_response({"status": "stale", "message": "A newer scene state has already been synchronized", "state_revision": CharacterDesigner3DPoser.current_state_revision(node_id), "frame_count": len(stored["frames"]), "preset": stored["preset"]})
             if not accepted:
                 return web.json_response({"status": "error", "message": "sheet_pack payload exceeds memory limit"}, status=413)
             return web.json_response({
