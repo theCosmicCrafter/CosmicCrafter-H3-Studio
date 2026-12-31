@@ -1428,7 +1428,15 @@ async function captureTurntableSheetPack(presetKey) {
         const horizontal = (Math.max(0.01, width) * 0.5) / (Math.tan(halfFov) * captureAspect);
         return (Math.max(vertical, horizontal) + Math.max(0, depth) * 0.5) * margin;
     };
-    const baseDist = Math.max(2.4, fitDistance(size.x, size.y, size.z));
+    const projectedBoxDimensions = (yawDeg, width, depth) => {
+        const rad = THREE.MathUtils.degToRad(yawDeg || 0);
+        const sin = Math.abs(Math.sin(rad));
+        const cos = Math.abs(Math.cos(rad));
+        return {
+            width: cos * Math.max(0.01, width) + sin * Math.max(0.01, depth),
+            depth: sin * Math.max(0.01, width) + cos * Math.max(0.01, depth),
+        };
+    };
     const frames = [];
     let packObjects = [];
 
@@ -1478,14 +1486,17 @@ async function captureTurntableSheetPack(presetKey) {
                 if (step.focus === "head") {
                     const headY = box.min.y + size.y * 0.86;
                     controls.target.set(center.x, headY, center.z);
-                    const d = Math.max(0.95, fitDistance(size.x * 0.5, size.y * 0.26, size.z * 0.45, 1.08));
+                    const headProjected = projectedBoxDimensions(step.yaw || 0, size.x * 0.5, size.z * 0.45);
+                    const d = Math.max(0.95, fitDistance(headProjected.width, size.y * 0.26, headProjected.depth, 1.08));
                     camera.position.set(center.x + Math.sin(rad) * d, headY + 0.03, center.z + Math.cos(rad) * d);
                 } else {
                     controls.target.copy(center);
+                    const projected = projectedBoxDimensions(step.yaw || 0, size.x, size.z);
+                    const viewDist = Math.max(2.4, fitDistance(projected.width, size.y, projected.depth));
                     camera.position.set(
-                        center.x + Math.sin(rad) * baseDist,
+                        center.x + Math.sin(rad) * viewDist,
                         center.y + size.y * 0.06,
-                        center.z + Math.cos(rad) * baseDist
+                        center.z + Math.cos(rad) * viewDist
                     );
                 }
                 camera.lookAt(controls.target);

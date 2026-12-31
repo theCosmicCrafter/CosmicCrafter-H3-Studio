@@ -1811,6 +1811,8 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertIn("fitDistance", app_src)
         self.assertIn("camera.fov", app_src)
         self.assertIn("captureAspect", app_src)
+        self.assertIn("projectedBoxDimensions", app_src)
+        self.assertIn("fitDistance(projected.width, size.y, projected.depth)", app_src)
         self.assertIn('sendMemoryToNode("sheet_pack")', app_src)
         self.assertIn("control_mode: effectiveControlMode", app_src)
         self.assertIn("const effectiveControlMode = controlMode || activeControlMode", app_src)
