@@ -8,3 +8,6 @@ h3_context/
 
 # local provider config -- may contain API keys, never commit it
 config.json
+
+# The tiny OpenCV YuNet detector is an intentional vendored runtime asset.
+!character_designer/expression_engine/yunet/face_detection_yunet_2023mar.onnx
