@@ -1909,7 +1909,7 @@ class CharacterDesignerPoseSheetPlanner(io.ComfyNode):
         )
         custom_control_labels = [
             part.strip()
-            for part in re.split(r"[\r\n,]+", str(custom_poses or ""))
+            for part in re.split(r"[\r\n,;]+", str(custom_poses or ""))
             if part.strip()
         ] if is_from_control else []
         if is_from_control:

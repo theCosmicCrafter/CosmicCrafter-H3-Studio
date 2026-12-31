@@ -274,6 +274,8 @@ class CharacterDesignerPoseControlBatchBuilder(io.ComfyNode):
                             "height": shape[0],
                         })
                     continue
+                if control_mode in pack_control_modes:
+                    raise ValueError(f"{slot} sheet_pack pass {pass_type!r} is missing or is not a non-empty IMAGE batch; recapture the Sheet Pack or send a single pose")
 
             passes = manifest.get("passes", [])
             required_source_passes = {"label_id", "color_id"} if pass_type == "color_id" else {pass_type}
@@ -296,8 +298,10 @@ class CharacterDesignerPoseControlBatchBuilder(io.ComfyNode):
             sources.append({
                 "slot": str(slot),
                 "output_index": len(frames) - 1,
-                "width": int(manifest.get("width", shape[1]) or shape[1]),
-                "height": int(manifest.get("height", shape[0]) or shape[0]),
+                "width": shape[1],
+                "height": shape[0],
+                "source_width": int(manifest.get("width", shape[1]) or shape[1]),
+                "source_height": int(manifest.get("height", shape[0]) or shape[0]),
                 "object_count": int(manifest.get("object_count", 0) or 0),
                 "people_count": int(manifest.get("people_count", 0) or 0),
                 "passes": list(passes) if isinstance(passes, list) else [],
