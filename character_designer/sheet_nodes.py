@@ -1000,6 +1000,9 @@ def _diffusion_component_digest(component: Any) -> str | None:
             if not isinstance(model_options, dict) or not _digest_patch_value(model_options, digest):
                 return None
         digest.update((type(component).__module__ + "." + type(component).__qualname__).encode("utf-8", "replace"))
+        layer_idx = getattr(component, "layer_idx", None)
+        digest.update(b"clip_layer_idx")
+        digest.update(repr(layer_idx).encode("utf-8", "replace"))
         owner = _state_dict_owner(component)
         if owner is None:
             return None

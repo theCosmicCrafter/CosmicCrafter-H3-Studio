@@ -1714,6 +1714,15 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertTrue(digest_a)
         self.assertNotEqual(digest_a, digest_b)
 
+        clip_a = Component(1.0)
+        clip_b = Component(1.0)
+        clip_a.layer_idx = -1
+        clip_b.layer_idx = -2
+        self.assertNotEqual(
+            sheet_nodes._diffusion_component_digest(clip_a),
+            sheet_nodes._diffusion_component_digest(clip_b),
+        )
+
         class Hooked(Component):
             current_hooks = object()
 
