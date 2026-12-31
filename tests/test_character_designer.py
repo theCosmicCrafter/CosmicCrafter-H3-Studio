@@ -1832,6 +1832,8 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertIn("CharacterDesignerUseSinglePoseControl?.()", rig_src)
         self.assertIn("from_control", planner_js)
         self.assertIn("splitControlLabels", planner_js)
+        self.assertIn("controlIndex += 1", planner_js)
+        self.assertIn("fromControl ? `control-${controlIndex}`", planner_js)
         self.assertIn('host.addEventListener("focusout"', planner_js)
         self.assertIn("Date.now()", designer_js)
         self.assertIn("self.device = None", engine_src)

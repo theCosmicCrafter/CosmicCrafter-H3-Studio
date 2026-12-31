@@ -412,8 +412,13 @@ function cellDescriptors(node, type) {
     return poses.map((key, index) => ({ key, iconKind: "pose", label: poseLabel(key), id: fromControl ? `control-${index + 1}` : `${activeView}-${key}-neutral` }));
   }
   if (mode === "view_sheet") return views.map(key => ({ key, iconKind: "view", label: viewLabel(key), id: `${key}-neutral-neutral` }));
+  const fromControl = widgetValue(node, "pose_set", "") === "from_control";
   const cells = [];
-  for (const view of views) for (const pose of poses) cells.push({ key: view, pose, iconKind: "view", label: `${viewLabel(view)} · ${poseLabel(pose)}`, id: `${view}-${pose}-neutral` });
+  let controlIndex = 0;
+  for (const view of views) for (const pose of poses) {
+    controlIndex += 1;
+    cells.push({ key: view, pose, iconKind: "view", label: `${viewLabel(view)} · ${poseLabel(pose)}`, id: fromControl ? `control-${controlIndex}` : `${view}-${pose}-neutral` });
+  }
   return cells;
 }
 function makeSelect(options, current, onChange) {
