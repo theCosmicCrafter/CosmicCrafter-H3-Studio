@@ -1939,6 +1939,11 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertEqual(resized_indexed.mode, "RGB")
         self.assertGreater(len({pixel[0] % 4 for pixel in resized_indexed.getdata()}), 1)
 
+        decoded_named = Poser.decode_sheet_pack({"schema": "character-designer-sheet-pack/v1", "frames": [
+            {"id": "one", "pose_name": "Attention", "passes": {"openpose": b64}},
+        ]}, False, 64, 64)
+        self.assertEqual(decoded_named["frames"][0]["pose_name"], "Attention")
+
         parsed = spec_mod.parse_sheet_spec({"cells": [{
             "id": "control-1",
             "pose": "neutral",

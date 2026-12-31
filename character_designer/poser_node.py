@@ -535,6 +535,7 @@ class CharacterDesigner3DPoser(io.ComfyNode):
                 "id": frame["id"],
                 "label": frame["label"],
                 "angle_deg": frame["angle_deg"],
+                "pose_name": frame.get("pose_name") or "",
             })
             for pass_name in ("openpose", "depth", "normal", "shaded_mesh", "label_id"):
                 encoded = frame["passes"].get(pass_name)
