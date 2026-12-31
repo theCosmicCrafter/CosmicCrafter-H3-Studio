@@ -963,7 +963,7 @@
       "widgets_values": [
         "original realistic adult woman with short copper hair, green eyes, black cropped jacket, dark pants, consistent face and body proportions",
         "pose_sheet",
-        "custom",
+        "from_control",
         "front_only",
         "photo",
         "plain_roles",
@@ -979,7 +979,7 @@
         "#181820",
         "contain",
         false,
-        "neutral,a-pose",
+        "",
         "",
         "blurry, extra limbs, bad hands, bad anatomy, watermark, text, cropped, inconsistent identity, skeleton lines, control map colors",
         "",

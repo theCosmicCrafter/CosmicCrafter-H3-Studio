@@ -242,8 +242,11 @@ class CharacterDesignerPoseControlBatchBuilder(io.ComfyNode):
             sheet_pack = control_pack.get("sheet_pack") or control_pack.get("turntable_pack")
             control_mode = str(manifest.get("control_mode") or "").strip().lower()
             sheet_pack_active = not control_mode or control_mode == "sheet_pack"
-            if sheet_pack_active and isinstance(sheet_pack, dict) and isinstance(sheet_pack.get("passes"), dict) and pass_type in sheet_pack["passes"]:
-                pack_batch = sheet_pack["passes"][pass_type]
+            sheet_pack_passes = sheet_pack.get("passes") if isinstance(sheet_pack, dict) else None
+            if sheet_pack_active and isinstance(sheet_pack_passes, dict) and sheet_pack_passes and pass_type not in sheet_pack_passes:
+                raise ValueError(f"{slot} active sheet pack does not contain the requested {pass_type!r} pass; recapture including that pass or choose one of: {', '.join(sorted(str(name) for name in sheet_pack_passes))}")
+            if sheet_pack_active and isinstance(sheet_pack_passes, dict) and pass_type in sheet_pack_passes:
+                pack_batch = sheet_pack_passes[pass_type]
                 if torch.is_tensor(pack_batch) and pack_batch.ndim == 4 and int(pack_batch.shape[0]) > 0:
                     shape = tuple(int(value) for value in pack_batch.shape[1:3])
                     if expected_shape is None:

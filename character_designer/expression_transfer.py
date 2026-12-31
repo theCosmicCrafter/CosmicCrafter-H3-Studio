@@ -8,6 +8,7 @@ keeps identity stable across an expression sheet.
 
 from __future__ import annotations
 
+import functools
 import json
 import math
 import os
@@ -23,6 +24,17 @@ import torch
 from .expression_engine import engine as FE
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def serialized_expression_operation(func):
+    """Hold the engine inference lock across preparation, rendering, and offload."""
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        with FE.ENGINE.inference():
+            return func(*args, **kwargs)
+    return wrapper
+
+
 PRESET_FILE = os.path.join(HERE, "expression_presets", "expressions.json")
 CAPTURE_FORMAT = "character-designer-captured-expression/v1"
 SLIDERS = ("pitch", "yaw", "roll", "blink", "eyebrow", "wink", "pupil_x", "pupil_y", "aaa", "eee", "woo", "smile")
@@ -277,6 +289,7 @@ def _validate_expression_matrix(value: Any) -> list[list[float]]:
     return matrix
 
 
+@serialized_expression_operation
 def read_expression_frame(images: torch.Tensor, crop_factor: float = 1.7, frame_index: int = 0, auto_offload: bool = True) -> dict[str, Any]:
     """Read LivePortrait's absolute expression coefficients from one frame of an IMAGE batch."""
     if images is None or not torch.is_tensor(images) or len(images.shape) != 4 or int(images.shape[0]) < 1:
@@ -472,6 +485,7 @@ def image_to_tensor(rgb: np.ndarray) -> torch.Tensor:
     return torch.from_numpy(rgb.astype(np.float32) / 255.0)[None].float()
 
 
+@serialized_expression_operation
 def render_expression(image: torch.Tensor, expression: str, strength: float = 1.0, crop_factor: float = 1.7, style_index: int = 0, captured_expression: Any = None, auto_offload: bool = True) -> tuple[torch.Tensor, torch.Tensor, dict[str, Any]]:
     """Render one expression on one IMAGE tensor item.
 
@@ -517,6 +531,7 @@ def render_expression(image: torch.Tensor, expression: str, strength: float = 1.
             FE.ENGINE.offload()
 
 
+@serialized_expression_operation
 def render_expression_batch(image: torch.Tensor, expressions: list[str], strength: float = 1.0, crop_factor: float = 1.7, style_index: int = 0, captured_expression: Any = None, auto_offload: bool = True) -> tuple[torch.Tensor, torch.Tensor, list[dict[str, Any]]]:
     """Render several expressions from one prepared source portrait."""
     captured = parse_captured_expression(captured_expression)

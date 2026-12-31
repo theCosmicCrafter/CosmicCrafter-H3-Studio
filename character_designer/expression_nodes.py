@@ -182,22 +182,23 @@ class CharacterDesignerExpressionTransfer(io.ComfyNode):
         masks = []
         reports = []
         style_index = 1 if str(style).upper() == "B" else 0
-        try:
-            for index in range(int(image.shape[0])):
-                frame, mask, metadata = render_expression(
-                    image[index:index + 1],
-                    selected_expression,
-                    strength=float(strength),
-                    crop_factor=float(crop_factor),
-                    style_index=style_index,
-                    captured_expression=captured_expression_json,
-                    auto_offload=False,
-                )
-                metadata["batch_index"] = index
-                frames.append(frame)
-                masks.append(mask)
-                reports.append(metadata)
-        finally:
-            FE.ENGINE.offload()
+        with FE.ENGINE.inference():
+            try:
+                for index in range(int(image.shape[0])):
+                    frame, mask, metadata = render_expression(
+                        image[index:index + 1],
+                        selected_expression,
+                        strength=float(strength),
+                        crop_factor=float(crop_factor),
+                        style_index=style_index,
+                        captured_expression=captured_expression_json,
+                        auto_offload=False,
+                    )
+                    metadata["batch_index"] = index
+                    frames.append(frame)
+                    masks.append(mask)
+                    reports.append(metadata)
+            finally:
+                FE.ENGINE.offload()
         report = {"schema": "character-designer-expression-transfer/v1", "items": reports}
         return io.NodeOutput(torch.cat(frames, dim=0), torch.cat(masks, dim=0), json.dumps(report, ensure_ascii=False, sort_keys=True, separators=(",", ":")))

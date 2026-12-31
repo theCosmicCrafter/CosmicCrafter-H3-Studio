@@ -32,6 +32,7 @@ class CharacterDesigner3DPoser(io.ComfyNode):
     control_bundles = {}
     sheet_packs = {}
     control_modes = {}
+    state_revisions = {}
     _state_lock = threading.RLock()
 
     latest_pose_b64 = ""
@@ -43,6 +44,8 @@ class CharacterDesigner3DPoser(io.ComfyNode):
 
     MAX_POSE_CACHE_BYTES = 128 * 1024 * 1024
     MAX_BASE64_CHARS = MAX_BASE64_CHARS
+    MAX_IMAGE_PIXELS = 25_000_000
+    MAX_SHEET_PACK_DECODED_BYTES = 1536 * 1024 * 1024
 
     @classmethod
     def control_bundle_bytes(cls, bundle):
@@ -79,18 +82,45 @@ class CharacterDesigner3DPoser(io.ComfyNode):
             return total
 
     @classmethod
-    def store_latest_state(cls, pose_b64, bg_b64, scene_metadata, control_bundle=None, control_mode="single_pose"):
+    def _revision_key(cls, node_id=""):
+        return str(node_id or "")
+
+    @classmethod
+    def _accept_revision_locked(cls, node_id, revision):
+        """Return whether a browser state write is current under the state lock."""
+        if revision is None:
+            return True
+        try:
+            revision = int(revision)
+        except (TypeError, ValueError):
+            return True
+        if revision < 0:
+            return True
+        key = cls._revision_key(node_id)
+        current = int(cls.state_revisions.get(key, -1))
+        if revision < current:
+            return False
+        cls.state_revisions[key] = max(current, revision)
+        return True
+
+    @classmethod
+    def store_latest_state(cls, pose_b64, bg_b64, scene_metadata, control_bundle=None, control_mode="single_pose", revision=None):
         with cls._state_lock:
+            if not cls._accept_revision_locked("", revision):
+                return False
             cls.latest_pose_b64 = pose_b64
             cls.latest_bg_b64 = bg_b64
             cls.latest_scene_metadata = scene_metadata
             cls.latest_control_bundle = cls.normalize_control_bundle(control_bundle)
             cls.latest_control_mode = "sheet_pack" if control_mode == "sheet_pack" else "single_pose"
+        return True
 
     @classmethod
-    def store_sheet_pack(cls, node_id, sheet_pack):
+    def store_sheet_pack(cls, node_id, sheet_pack, revision=None):
         clean = cls.normalize_sheet_pack(sheet_pack)
         with cls._state_lock:
+            if not cls._accept_revision_locked(node_id, revision):
+                return {}
             if node_id:
                 cls.sheet_packs[node_id] = clean
                 cls.control_modes[node_id] = "sheet_pack"
@@ -100,12 +130,14 @@ class CharacterDesigner3DPoser(io.ComfyNode):
         return clean
 
     @classmethod
-    def try_store_sheet_pack(cls, node_id, sheet_pack, max_bytes):
-        """Atomically store a normalized pack only when it fits the shared memory budget."""
+    def try_store_sheet_pack(cls, node_id, sheet_pack, max_bytes, revision=None):
+        """Atomically store a normalized pack only when it is current and fits the memory budget."""
         clean = cls.normalize_sheet_pack(sheet_pack)
         if not clean:
             return {}, False, "invalid"
         with cls._state_lock:
+            if not cls._accept_revision_locked(node_id, revision):
+                return clean, False, "stale"
             if node_id:
                 previous = cls.sheet_packs.get(node_id) or {}
             else:
@@ -185,8 +217,10 @@ class CharacterDesigner3DPoser(io.ComfyNode):
         }
 
     @classmethod
-    def store_node_state(cls, node_id, pose_b64, bg_b64, scene_metadata, control_bundle=None, control_mode="single_pose"):
+    def store_node_state(cls, node_id, pose_b64, bg_b64, scene_metadata, control_bundle=None, control_mode="single_pose", revision=None):
         with cls._state_lock:
+            if not cls._accept_revision_locked(node_id, revision):
+                return False
             if node_id in cls.poses:
                 cls.poses.pop(node_id, None)
                 cls.scene_metadata.pop(node_id, None)
@@ -205,6 +239,7 @@ class CharacterDesigner3DPoser(io.ComfyNode):
                 cls.control_bundles.pop(oldest_id, None)
                 cls.sheet_packs.pop(oldest_id, None)
                 cls.control_modes.pop(oldest_id, None)
+        return True
 
     @classmethod
     def define_schema(cls):
@@ -447,10 +482,23 @@ class CharacterDesigner3DPoser(io.ComfyNode):
         pack = cls.normalize_sheet_pack(raw_pack)
         if not pack:
             return None
+        frame_count = len(pack["frames"])
         frames_meta = []
-        pass_lists = {}
+        pass_tensors = {}
+        pass_frame_counts = {}
         source_size = None
-        for frame in pack["frames"]:
+        reserved_decoded_bytes = 0
+
+        def reserve_pass_bytes(height_value, width_value):
+            nonlocal reserved_decoded_bytes
+            reserved_decoded_bytes += frame_count * int(height_value) * int(width_value) * 3 * 4
+            if reserved_decoded_bytes > cls.MAX_SHEET_PACK_DECODED_BYTES:
+                raise ValueError(
+                    "sheet_pack decoded image data exceeds the "
+                    f"{cls.MAX_SHEET_PACK_DECODED_BYTES // (1024 * 1024)} MiB safety limit; capture fewer frames or a smaller resolution"
+                )
+
+        for frame_index, frame in enumerate(pack["frames"]):
             frames_meta.append({
                 "id": frame["id"],
                 "label": frame["label"],
@@ -466,21 +514,40 @@ class CharacterDesigner3DPoser(io.ComfyNode):
                 elif img.size != source_size:
                     raise ValueError("sheet_pack frames must share one capture size; recapture the pack instead of mixing resolutions")
                 arr = np.array(img).astype(np.float32) / 255.0
-                pass_lists.setdefault(pass_name, []).append(torch.from_numpy(arr)[None,])
+                arr_height, arr_width = int(arr.shape[0]), int(arr.shape[1])
+                if pass_name not in pass_tensors:
+                    reserve_pass_bytes(arr_height, arr_width)
+                    pass_tensors[pass_name] = torch.empty((frame_count, arr_height, arr_width, 3), dtype=torch.float32)
+                    pass_frame_counts[pass_name] = 0
+                target = pass_tensors[pass_name]
+                if int(target.shape[1]) != arr_height or int(target.shape[2]) != arr_width:
+                    raise ValueError("sheet_pack passes must share one capture size; recapture the pack instead of mixing resolutions")
+                target[frame_index].copy_(torch.from_numpy(arr))
+                pass_frame_counts[pass_name] += 1
         if source_size is not None:
             width, height = source_size
         passes = {
-            name: torch.cat(tensors, dim=0).clamp(0, 1).contiguous()
-            for name, tensors in pass_lists.items()
-            if len(tensors) == len(frames_meta)
+            name: tensor.contiguous()
+            for name, tensor in pass_tensors.items()
+            if pass_frame_counts.get(name) == frame_count
         }
         if "label_id" in passes:
-            color_frames = [
-                cls.color_id_from_label_tensor(passes["label_id"][index:index + 1], pack.get("objects") or [])
-                for index in range(len(frames_meta))
-            ]
-            if all(torch.is_tensor(frame) for frame in color_frames):
-                passes["color_id"] = torch.cat(color_frames, dim=0).clamp(0, 1).contiguous()
+            label_tensor = passes["label_id"]
+            color_bytes = int(label_tensor.numel()) * int(label_tensor.element_size())
+            if reserved_decoded_bytes + color_bytes > cls.MAX_SHEET_PACK_DECODED_BYTES:
+                raise ValueError(
+                    "sheet_pack decoded image data exceeds the "
+                    f"{cls.MAX_SHEET_PACK_DECODED_BYTES // (1024 * 1024)} MiB safety limit; capture fewer frames or a smaller resolution"
+                )
+            color_pass = torch.empty_like(label_tensor)
+            for index in range(frame_count):
+                color_frame = cls.color_id_from_label_tensor(label_tensor[index:index + 1], pack.get("objects") or [])
+                if not torch.is_tensor(color_frame):
+                    color_pass = None
+                    break
+                color_pass[index].copy_(color_frame[0])
+            if torch.is_tensor(color_pass):
+                passes["color_id"] = color_pass.contiguous()
         if not passes:
             return None
         return {
@@ -515,6 +582,9 @@ class CharacterDesigner3DPoser(io.ComfyNode):
             raise ValueError("image payload exceeds the 100 million character safety limit")
         image_data = base64.b64decode(cls.strip_image_prefix(b64_str), validate=True)
         with Image.open(BytesIO(image_data)) as source:
+            width, height = source.size
+            if int(width) * int(height) > cls.MAX_IMAGE_PIXELS:
+                raise ValueError(f"image dimensions {width}x{height} exceed the {cls.MAX_IMAGE_PIXELS}-pixel safety limit")
             img = source.convert("RGB").copy()
         if flip:
             img = img.transpose(Image.FLIP_LEFT_RIGHT)

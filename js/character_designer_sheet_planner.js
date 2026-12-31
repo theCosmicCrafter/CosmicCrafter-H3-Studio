@@ -85,7 +85,7 @@ function injectStyle() {
 .cdsp-card-label{font-size:10px;line-height:1.15;text-align:center;min-height:22px;display:flex;align-items:center;color:#d7e4ee}.cdsp-check{position:absolute;top:5px;right:5px;width:16px;height:16px;border-radius:50%;display:grid;place-items:center;background:#23bd90;color:white;font-size:11px;opacity:0;box-shadow:0 1px 4px rgba(0,0,0,.35)}.cdsp-card.selected .cdsp-check{opacity:1}
 .cdsp-detail{margin-top:8px;border-top:1px solid #2c3d4c;padding-top:8px}.cdsp-tabs{display:flex;gap:4px;border-bottom:1px solid #314557;margin-bottom:8px}.cdsp-tab{border:1px solid transparent;border-bottom:none;background:transparent;color:#91a8ba;border-radius:8px 8px 0 0;padding:6px 10px;cursor:pointer}.cdsp-tab.active{color:#d9fff4;background:#16252e;border-color:#314557;margin-bottom:-1px}.cdsp-tab:hover{color:#d5e6f0}
 .cdsp-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.cdsp-control{min-width:0}.cdsp-control>label{display:block;color:#8fa7ba;font-size:10px;margin:0 1px 3px}.cdsp-control select,.cdsp-control input[type=number],.cdsp-control input[type=text],.cdsp-control textarea{width:100%;background:#0e161e;color:#dce8f1;border:1px solid #3a4e61;border-radius:8px;padding:6px 7px;outline:none}.cdsp-control select:focus,.cdsp-control input:focus,.cdsp-control textarea:focus{border-color:#2abb98}.cdsp-control textarea{min-height:76px;resize:vertical;line-height:1.35}.cdsp-control textarea.short{min-height:54px}.cdsp-control input[type=color]{width:100%;height:31px;padding:2px;background:#0e161e;border:1px solid #3a4e61;border-radius:8px}.cdsp-checkrow{display:flex!important;align-items:center;gap:6px;color:#c8d9e5!important;font-size:11px!important;padding-top:5px}.cdsp-wide2{grid-column:1/-1}
-.cdsp-previewwrap{margin-top:9px}.cdsp-preview-head{display:flex;justify-content:space-between;color:#93abbe;font-size:10px;text-transform:uppercase;letter-spacing:.05em;margin-bottom:5px}.cdsp-preview{position:relative;width:100%;overflow:hidden;border-radius:9px;border:1px solid #344858;background:#0d141b;margin:0 auto}.cdsp-cell{position:absolute;overflow:hidden;border:1px solid rgba(125,156,178,.5);background:#18232c;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;cursor:pointer;transition:border-color .1s}.cdsp-cell:hover{border-color:#78c2ad}.cdsp-cell.selected{border-color:#28c99e;box-shadow:inset 0 0 0 1px rgba(40,201,158,.45)}
+.cdsp-previewwrap{margin-top:9px}.cdsp-preview-head{display:flex;justify-content:space-between;color:#93abbe;font-size:10px;text-transform:uppercase;letter-spacing:.05em;margin-bottom:5px}.cdsp-preview{position:relative;width:100%;overflow:hidden;border-radius:9px;border:1px solid #344858;background:#0d141b;margin:0 auto}.cdsp-cell{position:absolute;overflow:hidden;border:1px solid rgba(125,156,178,.5);background:#18232c;padding:0;color:inherit;font:inherit;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;cursor:pointer;transition:border-color .1s}.cdsp-cell:hover{border-color:#78c2ad}.cdsp-cell.selected{border-color:#28c99e;box-shadow:inset 0 0 0 1px rgba(40,201,158,.45)}
 .cdsp-inspector{margin-top:6px;padding:5px 8px;border:1px solid #2e4254;border-radius:7px;background:#101820;color:#c8d9e5;font-size:10px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .cdsp-extrabar{display:flex;gap:6px;align-items:center;margin-top:6px}.cdsp-extrabar input{flex:1;min-width:120px;background:#0e161e;color:#dce8f1;border:1px solid #3a4e61;border-radius:8px;padding:5px 7px;outline:none}.cdsp-extrabar input:focus{border-color:#2abb98}.cdsp-seedrow{display:flex;gap:4px;align-items:center}.cdsp-seedrow input{flex:1;min-width:0}.cdsp-seedbtn{padding:5px 7px;flex:none}.cdsp-cell-art{position:absolute;inset:1px 1px 15px;display:grid;place-items:center;color:#bfcad4;opacity:.92}.cdsp-cell-art svg{width:100%;height:100%}.cdsp-cell>span{position:relative;z-index:2;width:100%;padding:1px 2px;color:#a9bdcc;background:rgba(8,13,18,.72);font-size:8px;line-height:1.1;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cdsp-caption{position:absolute;left:0;right:0;bottom:12px;height:1px;background:rgba(126,157,179,.35)}
 .cdsp-foot{display:flex;justify-content:space-between;gap:8px;border-top:1px solid #2c3d4c;color:#8fa7ba;font-size:10px;margin-top:9px;padding-top:7px}.cdsp-warn{color:#e7bc73}
@@ -311,10 +311,17 @@ function canvasSize(shortEdge, aspect) {
   else { width = short; height = Math.round(short / ratio); }
   return [Math.max(32, Math.floor(width / 16) * 16), Math.max(32, Math.floor(height / 16) * 16)];
 }
+function roundHalfEven(value) {
+  const floor = Math.floor(value);
+  const fraction = value - floor;
+  if (fraction < 0.5) return floor;
+  if (fraction > 0.5) return floor + 1;
+  return floor % 2 === 0 ? floor : floor + 1;
+}
 function captionBandHeight(captions, canvas) {
   if (!captions) return 0;
   const short = Math.max(256, Math.min(canvas[0], canvas[1]));
-  return short <= 1536 ? 22 : Math.min(48, Math.round(22 * (short / 1536)));
+  return short <= 1536 ? 22 : Math.min(48, roundHalfEven(22 * (short / 1536)));
 }
 function layoutRects(count, state) {
   const [sheetW, sheetH] = canvasSize(state.shortEdge, state.aspect);
@@ -582,7 +589,10 @@ function makeLayoutPreview(node, type, layout, cells) {
   let selectedIdx = Number.isInteger(node._cdspSelectedPreviewIndex) ? node._cdspSelectedPreviewIndex : -1;
   if (selectedIdx >= geometry.rects.length) selectedIdx = -1;
   geometry.rects.forEach((rect, index) => {
-    const cell = el("div", `cdsp-cell${selectedIdx === index ? " selected" : ""}`);
+    const cell = el("button", `cdsp-cell${selectedIdx === index ? " selected" : ""}`);
+    cell.type = "button";
+    cell.setAttribute("aria-pressed", selectedIdx === index ? "true" : "false");
+    cell.setAttribute("aria-label", `Inspect preview cell ${index + 1}: ${(cells[index] || {}).label || `Cell ${index + 1}`}`);
     Object.assign(cell.style, {
       left: `${rect[0] / sheetW * 100}%`, top: `${rect[1] / sheetH * 100}%`,
       width: `${rect[2] / sheetW * 100}%`, height: `${(rect[3] + captionBand) / sheetH * 100}%`,
@@ -610,7 +620,7 @@ function makeLayoutPreview(node, type, layout, cells) {
     );
     previewWrap.append(inspector);
   }
-  previewWrap.append(el("div", "cdsp-hint", "Click a preview panel to inspect its cell index and planned pixel dimensions."));
+  previewWrap.append(el("div", "cdsp-hint", "Click or tab to a preview panel to inspect its cell index and planned pixel dimensions."));
   return previewWrap;
 }
 function makeDetailPanel(node, type, layout, cells) {

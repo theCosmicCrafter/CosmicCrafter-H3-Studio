@@ -73,10 +73,13 @@ def register() -> bool:
             )
             control_bundle = data.get("control_bundle") if isinstance(data.get("control_bundle"), dict) else None
             control_mode = str(data.get("control_mode") or "single_pose")
+            revision = data.get("state_revision")
             if node_id:
-                CharacterDesigner3DPoser.store_node_state(node_id, pose, bg, scene_metadata, control_bundle, control_mode)
+                accepted = CharacterDesigner3DPoser.store_node_state(node_id, pose, bg, scene_metadata, control_bundle, control_mode, revision)
             else:
-                CharacterDesigner3DPoser.store_latest_state(pose, bg, scene_metadata, control_bundle, control_mode)
+                accepted = CharacterDesigner3DPoser.store_latest_state(pose, bg, scene_metadata, control_bundle, control_mode, revision)
+            if not accepted:
+                return web.json_response({"status": "stale", "message": "A newer scene state has already been synchronized"})
             return web.json_response({"status": "success", "message": "Images and scene metadata synchronized with node memory"})
         except Exception as e:
             return web.json_response({"status": "error", "message": str(e)}, status=500)
@@ -195,9 +198,12 @@ def register() -> bool:
                 node_id,
                 sheet_pack,
                 CharacterDesigner3DPoser.MAX_POSE_CACHE_BYTES,
+                data.get("state_revision"),
             )
             if not stored:
                 return web.json_response({"status": "error", "message": "sheet_pack contained no valid image passes"}, status=400)
+            if not accepted and reject_reason == "stale":
+                return web.json_response({"status": "stale", "message": "A newer scene state has already been synchronized", "frame_count": len(stored["frames"]), "preset": stored["preset"]})
             if not accepted:
                 return web.json_response({"status": "error", "message": "sheet_pack payload exceeds memory limit"}, status=413)
             return web.json_response({

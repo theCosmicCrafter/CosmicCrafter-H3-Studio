@@ -13,6 +13,7 @@ import hashlib
 import logging
 import os
 import threading
+from contextlib import contextmanager
 import urllib.request
 
 try:
@@ -276,13 +277,41 @@ class Engine:
         self._det = None
         self._mask = None
         self._lock = threading.Lock()
+        self._inference_lock = threading.RLock()
+
+    @contextmanager
+    def inference(self):
+        """Serialize complete expression operations, not just network acquisition."""
+        with self._inference_lock:
+            yield
+
+    @staticmethod
+    def _is_oom(exc):
+        return isinstance(exc, torch.cuda.OutOfMemoryError) or "out of memory" in str(exc).lower()
+
+    @staticmethod
+    def _evict_comfy_models_after_oom():
+        try:
+            import comfy.model_management as mm
+            mm.unload_all_models()
+            mm.soft_empty_cache(force=True)
+        except Exception:
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
 
     def nets(self):
         with self._lock:
             if self._nets is None:
                 self._nets = Nets()
             else:
-                self._nets.to(_device())
+                device = _device()
+                try:
+                    self._nets.to(device)
+                except Exception as exc:
+                    if device.type == "cpu" or not self._is_oom(exc):
+                        raise
+                    self._evict_comfy_models_after_oom()
+                    self._nets.to(device)
         return self._nets
 
     # ---- face finding
@@ -304,15 +333,17 @@ class Engine:
 
     def offload(self):
         """Move cached LivePortrait weights to CPU to free GPU VRAM while keeping RAM cache warm."""
-        with self._lock:
-            if self._nets is not None:
-                self._nets.to(torch.device("cpu"))
+        with self._inference_lock:
+            with self._lock:
+                if self._nets is not None:
+                    self._nets.to(torch.device("cpu"))
         self._empty_vram_cache()
 
     def unload(self):
         """Release cached LivePortrait GPU weights to free VRAM."""
-        with self._lock:
-            self._nets = None
+        with self._inference_lock:
+            with self._lock:
+                self._nets = None
         self._empty_vram_cache()
 
     def face_detection(self, rgb):

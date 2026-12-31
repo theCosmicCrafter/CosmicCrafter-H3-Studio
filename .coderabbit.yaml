@@ -1,12 +1,10 @@
-# yaml-language-server: $schema=https://www.coderabbit.ai/integrations/schema.v3.json
+# yaml-language-server: $schema=https://www.coderabbit.ai/integrations/schema.v2.json
 
-version: 3
 language: en-US
 reviews:
-  behavior:
-    profile: chill
+  profile: chill
   auto_review:
     enabled: true
     drafts: false
-    incremental_review: true
-    pause_after_reviewed_commits: 0
+    auto_incremental_review: true
+    auto_pause_after_reviewed_commits: 0

@@ -1833,6 +1833,88 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertEqual(count, 1)
         self.assertEqual(tuple(batch_tensor.shape), (1, 32, 32, 3))
 
+    def test_sheet_pack_missing_pass_and_stale_revisions_fail_closed(self):
+        import base64
+        import io
+        from PIL import Image
+        poser_mod = importlib.import_module("h3studio_test.character_designer.poser_node")
+        comp_mod = importlib.import_module("h3studio_test.character_designer.control_companions")
+        Poser = poser_mod.CharacterDesigner3DPoser
+        Builder = comp_mod.CharacterDesignerPoseControlBatchBuilder
+
+        pack = {
+            "manifest": {"control_mode": "sheet_pack", "passes": ["openpose", "normal"]},
+            "normal": torch.zeros((1, 16, 16, 3), dtype=torch.float32),
+            "sheet_pack": {
+                "frames": [{"id": "front"}],
+                "passes": {"openpose": torch.zeros((2, 16, 16, 3), dtype=torch.float32)},
+            },
+        }
+        with self.assertRaisesRegex(ValueError, "active sheet pack does not contain"):
+            Builder.execute(control_packs={"control_pack0": pack}, pass_type="normal")
+        pack["manifest"]["control_mode"] = "single_pose"
+        out = Builder.execute(control_packs={"control_pack0": pack}, pass_type="normal")
+        self.assertEqual(getattr(out, "args", out)[2], 1)
+
+        node_id = "test-state-revision-node"
+        buf = io.BytesIO()
+        Image.new("RGB", (4, 4), (1, 2, 3)).save(buf, format="PNG")
+        b64 = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+        with Poser._state_lock:
+            Poser.state_revisions.pop(node_id, None)
+            Poser.poses.pop(node_id, None)
+            Poser.control_modes.pop(node_id, None)
+        self.assertTrue(Poser.store_node_state(node_id, b64, "", {}, None, "single_pose", revision=5))
+        self.assertFalse(Poser.store_node_state(node_id, b64, "", {}, None, "sheet_pack", revision=4))
+        self.assertEqual(Poser.control_modes[node_id], "single_pose")
+        raw_pack = {"schema": "character-designer-sheet-pack/v1", "frames": [{"id": "front", "passes": {"openpose": b64}}]}
+        _, accepted, reason = Poser.try_store_sheet_pack(node_id, raw_pack, 10**9, revision=4)
+        self.assertFalse(accepted)
+        self.assertEqual(reason, "stale")
+        with Poser._state_lock:
+            Poser.state_revisions.pop(node_id, None)
+            Poser.poses.pop(node_id, None)
+            Poser.scene_metadata.pop(node_id, None)
+            Poser.control_bundles.pop(node_id, None)
+            Poser.sheet_packs.pop(node_id, None)
+            Poser.control_modes.pop(node_id, None)
+
+    def test_sheet_pack_decoded_memory_budget_and_pose_override_roundtrip(self):
+        import base64
+        import io
+        from PIL import Image
+        poser_mod = importlib.import_module("h3studio_test.character_designer.poser_node")
+        spec_mod = importlib.import_module("h3studio_test.character_designer.sheetlib.sheet_spec")
+        Poser = poser_mod.CharacterDesigner3DPoser
+
+        buf = io.BytesIO()
+        Image.new("RGB", (64, 64), (20, 40, 60)).save(buf, format="PNG")
+        b64 = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+        raw_pack = {"schema": "character-designer-sheet-pack/v1", "frames": [
+            {"id": "one", "passes": {"openpose": b64}},
+            {"id": "two", "passes": {"openpose": b64}},
+        ]}
+        old_limit = Poser.MAX_SHEET_PACK_DECODED_BYTES
+        Poser.MAX_SHEET_PACK_DECODED_BYTES = 1024
+        try:
+            with self.assertRaisesRegex(ValueError, "decoded image data exceeds"):
+                Poser.decode_sheet_pack(raw_pack, False, 64, 64)
+        finally:
+            Poser.MAX_SHEET_PACK_DECODED_BYTES = old_limit
+
+        parsed = spec_mod.parse_sheet_spec({"cells": [{
+            "id": "control-1",
+            "pose": "neutral",
+            "posePromptOverride": "Match the seated controlled pose.",
+            "poseLabelOverride": "Captured seated pose",
+        }]})
+        serialized = parsed.to_dict()["cells"][0]
+        self.assertEqual(serialized["posePromptOverride"], "Match the seated controlled pose.")
+        self.assertEqual(serialized["poseLabelOverride"], "Captured seated pose")
+        restored = spec_mod.parse_sheet_spec({"cells": [serialized]})
+        self.assertEqual(restored.cells[0].pose_prompt_override, "Match the seated controlled pose.")
+        self.assertEqual(restored.cells[0].pose_label_override, "Captured seated pose")
+
     def test_frontend_hardening_regressions_present(self):
         repo = Path(__file__).resolve().parents[1]
         rig_src = (repo / "character_designer" / "frontend" / "skeletonRig.js").read_text(encoding="utf-8")
@@ -1856,11 +1938,17 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertIn("control_mode: effectiveControlMode", app_src)
         self.assertIn("const effectiveControlMode = controlMode || activeControlMode", app_src)
         self.assertIn("controlModeTrackingSuspended", app_src)
-        self.assertIn('if (!controlModeTrackingSuspended) activeControlMode = "single_pose";', app_src)
+        self.assertIn("sceneEditRevision += 1", app_src)
+        self.assertIn("state_revision: sceneEditRevision", app_src)
+        self.assertIn("state_revision: captureRevision", app_src)
+        self.assertIn("activeControlMode = \"single_pose\"", app_src)
         self.assertIn("from_control", planner_js)
         self.assertIn("splitControlLabels", planner_js)
         self.assertIn("controlIndex += 1", planner_js)
         self.assertIn("fromControl ? `control-${controlIndex}`", planner_js)
+        self.assertIn("roundHalfEven", planner_js)
+        self.assertIn('el("button", `cdsp-cell', planner_js)
+        self.assertIn('cell.setAttribute("aria-pressed"', planner_js)
         self.assertIn('host.addEventListener("focusout"', planner_js)
         self.assertIn("Date.now()", designer_js)
         self.assertIn("self.device = None", engine_src)

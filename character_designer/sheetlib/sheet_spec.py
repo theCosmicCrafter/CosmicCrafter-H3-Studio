@@ -1434,6 +1434,8 @@ class SheetSpec:
                     "aspect": c.aspect,
                     "place": dict(c.place),
                     "continuity": c.continuity,
+                    "posePromptOverride": c.pose_prompt_override,
+                    "poseLabelOverride": c.pose_label_override,
                     # The panel's own face source rides the manifest too: a saved spec has to
                     # round-trip as the sheet that was run, panel choices included.
                     **({"faceRef": c.face_ref} if c.face_ref else {}),
@@ -1996,6 +1998,8 @@ def _parse_cells(raw: Any, render: SheetRenderSpec, warnings: list[str]) -> list
                 face_ref=face_ref,
                 place=place,
                 continuity=_parse_cell_continuity(item, cell_id, warnings),
+                pose_prompt_override=str(item.get("posePromptOverride") or item.get("pose_prompt_override") or "").strip(),
+                pose_label_override=str(item.get("poseLabelOverride") or item.get("pose_label_override") or "").strip(),
             )
         )
     return cells

@@ -393,9 +393,13 @@ window.addEventListener("pointerdown", (e) => {
     const intersects = raycaster.intersectObject(activeItem.root, true);
 
     if (intersects.length > 0) {
-        isDragging = true;
         dragTarget = activeItem.root;
         dragVertical = e.shiftKey;
+        if (!dragVertical && Math.abs(camera.position.y - dragTarget.position.y) < 0.01) {
+            dragTarget = null;
+            return;
+        }
+        isDragging = true;
         controls.enabled = false;
         dragStartPosition.copy(dragTarget.position);
 
@@ -1110,6 +1114,7 @@ window.addEventListener("message", (event) => {
 // ============================================================
 let activeControlMode = "single_pose";
 let controlModeTrackingSuspended = false;
+let sceneEditRevision = 0;
 
 async function sendMemoryToNode(controlMode = null) {
     if (controlMode === "single_pose" || controlMode === "sheet_pack") activeControlMode = controlMode;
@@ -1147,6 +1152,7 @@ async function sendMemoryToNode(controlMode = null) {
             scene: backendSceneMetadata,
             control_bundle: controlBundle,
             control_mode: effectiveControlMode,
+            state_revision: sceneEditRevision,
             node_id: node_id
         })
     });
@@ -1182,7 +1188,10 @@ async function autoSyncScene() {
 }
 
 function markSceneDirty() {
-    if (!controlModeTrackingSuspended) activeControlMode = "single_pose";
+    if (!controlModeTrackingSuspended) {
+        activeControlMode = "single_pose";
+        sceneEditRevision += 1;
+    }
     if (!autoSyncEnabled) return;
     clearTimeout(autoSyncTimer);
     autoSyncTimer = setTimeout(autoSyncScene, 800);
@@ -1551,6 +1560,11 @@ async function captureTurntableSheetPack(presetKey) {
         }
     }
 
+    if (autoSyncInFlight) {
+        throw new Error("A scene synchronization is still in flight; wait a moment and capture the Sheet Pack again");
+    }
+    sceneEditRevision += 1;
+    const captureRevision = sceneEditRevision;
     if (!frames.length) {
         showStatus("No frames captured for Sheet Pack.", "error");
         return;
@@ -1561,6 +1575,7 @@ async function captureTurntableSheetPack(presetKey) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
             node_id,
+            state_revision: captureRevision,
             sheet_pack: {
                 schema: "character-designer-sheet-pack/v1",
                 preset: presetKey,
@@ -1572,8 +1587,13 @@ async function captureTurntableSheetPack(presetKey) {
         }),
     });
     const out = await res.json();
-    if (!res.ok || out.status !== "success") {
+    if (!res.ok || (out.status !== "success" && out.status !== "stale")) {
         throw new Error(out.message || "Sheet pack upload failed");
+    }
+    if (out.status === "stale" || sceneEditRevision !== captureRevision) {
+        activeControlMode = "single_pose";
+        showStatus("Scene changed during Sheet Pack capture; using the current single pose instead.");
+        return;
     }
     await sendMemoryToNode("sheet_pack");
     showStatus(`Captured ${frames.length}-view Sheet Pack (${presetKey})!`);
