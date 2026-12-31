@@ -1504,6 +1504,26 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         Poser.clear_sheet_pack(node_id)
         Poser.clear_sheet_pack(pack_only_id)
 
+    def test_sheet_pack_clear_rejects_stale_revision(self):
+        poser_mod = importlib.import_module("h3studio_test.character_designer.poser_node")
+        Poser = poser_mod.CharacterDesigner3DPoser
+        node_id = "test-clear-pack-revision-node"
+        image = "data:image/png;base64," + ("A" * 128)
+        pack = {"schema": "character-designer-sheet-pack/v1", "frames": [{"id": "front", "passes": {"openpose": image}}]}
+        try:
+            Poser.store_sheet_pack(node_id, pack, revision=4)
+            self.assertFalse(Poser.clear_sheet_pack(node_id, revision=3))
+            with Poser._state_lock:
+                self.assertIn(node_id, Poser.sheet_packs)
+            self.assertTrue(Poser.clear_sheet_pack(node_id, revision=4))
+            with Poser._state_lock:
+                self.assertNotIn(node_id, Poser.sheet_packs)
+        finally:
+            with Poser._state_lock:
+                Poser.sheet_packs.pop(node_id, None)
+                Poser.control_modes.pop(node_id, None)
+                Poser.state_revisions.pop(node_id, None)
+
     def test_node_owned_pose_does_not_borrow_fallback_control_state(self):
         import base64
         import io
@@ -2251,6 +2271,7 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertIn('out.control_mode === "single_pose"', app_src)
         self.assertIn('await sendMemoryToNode("single_pose")', app_src)
         self.assertIn('-frame Sheet Pack', app_src)
+        self.assertIn('state_revision: sceneEditRevision', app_src)
         self.assertIn("sceneEditRevision !== sendRevision", app_src)
         self.assertIn("scheduleAutoSync(0)", app_src)
         self.assertIn("projectionYawRad", rig_src)

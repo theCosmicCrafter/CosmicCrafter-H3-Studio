@@ -1738,7 +1738,7 @@ if (btnConfirmClear && modal) {
         ensureNodeId().then((node_id) => fetch("/CharacterDesigner/ClearSheetPack", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ node_id }),
+            body: JSON.stringify({ node_id, state_revision: sceneEditRevision }),
         })).catch(() => {});
         markSceneDirty();
         showStatus("Scene cleared successfully!");

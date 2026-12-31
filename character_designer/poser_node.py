@@ -267,14 +267,18 @@ class CharacterDesigner3DPoser(io.ComfyNode):
         return clean, True, ""
 
     @classmethod
-    def clear_sheet_pack(cls, node_id=""):
+    def clear_sheet_pack(cls, node_id="", revision=None):
         with cls._state_lock:
+            if not cls._is_revision_current_locked(node_id, revision):
+                return False
             if node_id:
                 cls.sheet_packs.pop(node_id, None)
                 cls.control_modes[node_id] = "single_pose"
             else:
                 cls.latest_sheet_pack = {}
                 cls.latest_control_mode = "single_pose"
+            cls._commit_revision_locked(node_id, revision)
+        return True
 
 
     @classmethod

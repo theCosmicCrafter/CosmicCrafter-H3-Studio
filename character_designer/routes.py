@@ -219,7 +219,9 @@ def register() -> bool:
         try:
             data = await request.json() if request.can_read_body else {}
             node_id = str((data or {}).get("node_id") or "")
-            CharacterDesigner3DPoser.clear_sheet_pack(node_id)
+            accepted = CharacterDesigner3DPoser.clear_sheet_pack(node_id, (data or {}).get("state_revision"))
+            if not accepted:
+                return web.json_response({"status": "stale", "message": "A newer sheet pack has already been synchronized", "state_revision": CharacterDesigner3DPoser.current_state_revision(node_id)})
             return web.json_response({"status": "success"})
         except Exception as e:
             return web.json_response({"status": "error", "message": str(e)}, status=500)
