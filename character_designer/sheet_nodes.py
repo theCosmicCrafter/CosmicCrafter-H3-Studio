@@ -1588,7 +1588,7 @@ def _render_expression_transfer_sheet(model: Any, clip: Any, vae: Any, cells: li
     target_h = int(ordered_frames[0].shape[1])
     target_w = int(ordered_frames[0].shape[2])
     batch = torch.cat(
-        [_harmonize_frame_size(f, target_w, target_h, "fit_first") for f in ordered_frames],
+        [_harmonize_frame_size(f, target_h, target_w, "fit_first") for f in ordered_frames],
         dim=0,
     )
     report = {

@@ -937,6 +937,8 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertIn("connect exactly one control image per cell or use repeat_first/canonical_pose_order", sheet_src)
         self.assertIn("structural_reference_used = True", sheet_src)
         self.assertIn('"reference_latents_used": bool(user_references or self_references or structural_reference_used)', sheet_src)
+        self.assertIn('[_harmonize_frame_size(f, target_h, target_w, "fit_first") for f in ordered_frames]', module_src)
+        self.assertNotIn('[_harmonize_frame_size(f, target_w, target_h, "fit_first") for f in ordered_frames]', module_src)
 
     def test_opencv_runtime_dependency_is_declared(self):
         repo = Path(__file__).resolve().parents[1]
