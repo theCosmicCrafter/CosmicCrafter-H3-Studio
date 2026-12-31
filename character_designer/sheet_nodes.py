@@ -1059,6 +1059,7 @@ def _render_cells_internally(model: Any, clip: Any, vae: Any, cells: list[dict[s
         "reference_mode": reference_mode,
         "reference_end_percent": float(reference_end_percent),
         "reference_images_digest": _tensor_cache_digest(reference_images) if reference_mode in {"user", "user_and_first_cell"} else None,
+        "first_cell_reference_source": cells[0] if reference_mode in {"first_cell", "user_and_first_cell"} and cells else None,
         "pose_control_method": active_pose_control_method,
         "pose_control_mode": active_pose_control_mode,
         "pose_control_strength": float(pose_control_strength),

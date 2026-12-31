@@ -1139,6 +1139,25 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
                 self.assertEqual(rep3["cached_cell_count"], 0)
                 self.assertEqual(rep3["rendered_cell_count"], 2)
                 self.assertEqual(len(sample_calls), 2)
+
+                sheet_nodes._render_cells_internally(
+                    object(), FakeClip(), FakeVae(), cells, "neg", 32, 32, 10, 2, 1.0, "euler", "simple", "fixed",
+                    reference_mode="first_cell", sheet_name="cache_first_cell_test", batch_cache_mode="save_cells",
+                )
+                sample_calls.clear()
+                _batch_fc, rep_fc = sheet_nodes._render_cells_internally(
+                    object(), FakeClip(), FakeVae(), cells, "neg", 32, 32, 10, 2, 1.0, "euler", "simple", "fixed",
+                    reference_mode="first_cell", sheet_name="cache_first_cell_test", batch_cache_mode="resume_and_save",
+                )
+                self.assertEqual(rep_fc["cached_cell_count"], 2)
+                changed_first = [dict(cells[0], prompt=cells[0]["prompt"] + " identity change"), cells[1]]
+                sample_calls.clear()
+                _batch_fc2, rep_fc2 = sheet_nodes._render_cells_internally(
+                    object(), FakeClip(), FakeVae(), changed_first, "neg", 32, 32, 10, 2, 1.0, "euler", "simple", "fixed",
+                    reference_mode="first_cell", sheet_name="cache_first_cell_test", batch_cache_mode="resume_and_save",
+                )
+                self.assertEqual(rep_fc2["cached_cell_count"], 0)
+                self.assertEqual(rep_fc2["rendered_cell_count"], 2)
         finally:
             sheet_nodes._output_directory = orig_out_dir
             for k, v in prev_modules.items():
