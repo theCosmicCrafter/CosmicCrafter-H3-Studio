@@ -430,6 +430,9 @@ function cellDescriptors(node, type) {
     const activeView = views[0] || "front";
     const fromControl = widgetValue(node, "pose_set", "") === "from_control";
     if ((VIEW_VARIANT_AXIS[activeView] || "single") !== "pose") {
+      if (fromControl) {
+        return [{ key: "neutral", iconKind: "view", label: `${poses[0] || "Control Pose 1"} · ${viewLabel(activeView)}`, id: "control-1" }];
+      }
       return [{ key: "neutral", iconKind: "view", label: `${poseLabel("neutral")} · ${viewLabel(activeView)}`, id: `${activeView}-neutral-neutral` }];
     }
     return poses.map((key, index) => ({ key, iconKind: "pose", label: poseLabel(key), id: fromControl ? `control-${index + 1}` : `${activeView}-${key}-neutral` }));
