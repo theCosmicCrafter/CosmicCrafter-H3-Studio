@@ -1713,6 +1713,33 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertIn("connected 3D pose control reference", portrait_cell["prompt"])
         self.assertNotIn("arms relaxed at the sides", portrait_cell["prompt"])
 
+        for disabled_kwargs in ({"pose_control_map_mode": "off"}, {"pose_control_strength": 0.0}):
+            disabled_plan = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(
+                character_description="Elf warrior",
+                sheet_mode="view_sheet",
+                view_set="custom",
+                custom_views="portrait",
+                pose_control_images=fake_controls,
+                short_edge=512,
+                **disabled_kwargs,
+            )
+            disabled_cell = json.loads(disabled_plan[1])["cells"][0]
+            self.assertNotIn("connected 3D pose control reference", disabled_cell["prompt"])
+
+        inactive_fc = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(
+            character_description="Elf warrior",
+            sheet_mode="pose_sheet",
+            pose_set="from_control",
+            custom_poses="Hands on Hips, Seated on bench",
+            view_set="front_only",
+            pose_control_images=fake_controls,
+            pose_control_method="off",
+            short_edge=512,
+        )
+        inactive_cells = json.loads(inactive_fc[1])["cells"]
+        self.assertEqual([cell["id"] for cell in inactive_cells], ["control-1", "control-2"])
+        self.assertNotIn("connected 3D pose control reference", inactive_fc[0])
+
     def test_diffusion_component_cache_identity_and_cutoff_boundaries(self):
         class Component:
             def __init__(self, value):

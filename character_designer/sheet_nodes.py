@@ -1901,7 +1901,12 @@ class CharacterDesignerPoseSheetPlanner(io.ComfyNode):
     @classmethod
     def execute(cls, character_description="", sheet_name="pose_sheet", sheet_mode="pose_sheet", pose_set="all_13", custom_poses="", view_set="front_only", custom_views="", medium="photo", negative_prompt="", embed_negative_in_prompt=False, reference_roles="", reference_style="plain_roles", prompt_style="model_agnostic", pose_guidance=None, layout="grid", columns=5, short_edge=1536, aspect="3:2", gap=16, padding=24, captions=True, background="neutral", background_color="#101014", fit="contain", model=None, clip=None, vae=None, batch_width=768, batch_height=1024, batch_seed=0, batch_steps=16, batch_cfg=1.0, batch_sampler="euler", batch_scheduler="simple", batch_seed_mode="fixed", reference_images=None, batch_reference_mode="off", batch_reference_end_percent=1.0, pose_control_images=None, pose_control_net=None, pose_control_method="auto", pose_control_map_mode="auto", pose_control_strength=1.0, pose_control_start_percent=0.0, pose_control_end_percent=1.0, pose_reference_encoder="auto", batch_cache_mode="off") -> io.NodeOutput:
         is_from_control = str(pose_set or "").strip().lower() == "from_control"
-        pose_control_active = _pose_control_batch_count(pose_control_images) > 0 and str(pose_control_method or "auto").strip().lower() != "off"
+        pose_control_active = (
+            _pose_control_batch_count(pose_control_images) > 0
+            and str(pose_control_method or "auto").strip().lower() != "off"
+            and str(pose_control_map_mode or "auto").strip().lower() != "off"
+            and float(pose_control_strength) != 0.0
+        )
         custom_control_labels = [
             part.strip()
             for part in re.split(r"[\r\n,]+", str(custom_poses or ""))
@@ -1928,7 +1933,9 @@ class CharacterDesignerPoseSheetPlanner(io.ComfyNode):
                         "pose_prompt_override": "Keep the exact pose and limb positions shown in the connected 3D pose control reference for this camera angle.",
                     }
                 custom_label = custom_control_labels[index] if index < len(custom_control_labels) else f"Control Pose {index + 1}"
-                if index < len(custom_control_labels):
+                if not pose_control_active:
+                    replacement_pose = f"{custom_label}." if index < len(custom_control_labels) else "Hold the body pose selected for this sheet cell."
+                elif index < len(custom_control_labels):
                     replacement_pose = f"{custom_label} as described by the connected 3D pose control reference."
                 else:
                     replacement_pose = "Match the exact body pose, limb placement, and framing shown in the connected 3D pose control reference."
