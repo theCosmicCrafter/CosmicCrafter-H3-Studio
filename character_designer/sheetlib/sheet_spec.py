@@ -3480,7 +3480,7 @@ def cell_shot_lines(
     # A pose line always belongs on a full-body framing; on a face/portrait cell
     # it is still honoured when the user picked something other than neutral, so
     # unusual combinations (an angry full body, an A-pose close-up) survive.
-    if cell.view in POSE_FRAMINGS or cell.pose != "neutral":
+    if cell.pose_prompt_override.strip() or cell.view in POSE_FRAMINGS or cell.pose != "neutral":
         # A pose that needs the subject facing the viewer (a reach at the lens) reads as a
         # contradiction in a side or back view, and the model resolves it by turning the body -
         # the same failure the expressions have, so it is answered the same way: the option's

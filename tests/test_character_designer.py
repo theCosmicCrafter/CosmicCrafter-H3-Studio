@@ -1701,6 +1701,18 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
             self.assertNotIn("arms relaxed at the sides", cell["prompt"])
             self.assertIn("connected 3D pose control reference", cell["prompt"])
 
+        plan_portrait = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(
+            character_description="Elf warrior",
+            sheet_mode="view_sheet",
+            view_set="custom",
+            custom_views="portrait",
+            pose_control_images=fake_controls,
+            short_edge=512,
+        )
+        portrait_cell = json.loads(plan_portrait[1])["cells"][0]
+        self.assertIn("connected 3D pose control reference", portrait_cell["prompt"])
+        self.assertNotIn("arms relaxed at the sides", portrait_cell["prompt"])
+
     def test_diffusion_component_cache_identity_and_cutoff_boundaries(self):
         class Component:
             def __init__(self, value):
