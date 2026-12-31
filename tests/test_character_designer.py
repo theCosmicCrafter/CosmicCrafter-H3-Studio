@@ -1414,6 +1414,16 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertEqual(tuple(batch_tensor.shape), (4, 64, 64, 3))
         self.assertEqual(count, 4)
 
+        live_small = {
+            "manifest": {"passes": ["openpose"], "width": 32, "height": 32},
+            "openpose": torch.zeros((1, 32, 32, 3), dtype=torch.float32),
+        }
+        mixed_out = Builder.execute(control_packs={"control_pack0": core["control_pack"], "control_pack1": live_small}, pass_type="openpose")
+        mixed_batch, _, mixed_count, mixed_w, mixed_h = getattr(mixed_out, "args", mixed_out)
+        self.assertEqual(mixed_count, 5)
+        self.assertEqual(tuple(mixed_batch.shape), (5, 64, 64, 3))
+        self.assertEqual((mixed_w, mixed_h), (64, 64))
+
         decoded_native = Poser.decode_sheet_pack(
             {"schema": "character-designer-sheet-pack/v1", "frames": [{"id": "front", "passes": {"openpose": b64}}]},
             False,

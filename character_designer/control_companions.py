@@ -4,6 +4,7 @@ import re
 
 import numpy as np
 import torch
+import torch.nn.functional as F
 from comfy_api.latest import io
 
 
@@ -30,6 +31,20 @@ def parse_json_object(value, label):
     if not isinstance(parsed, dict):
         raise ValueError(f"{label} must contain a JSON object")
     return parsed
+
+
+def _resize_control_frames(batch, target_shape, pass_type):
+    target_h, target_w = int(target_shape[0]), int(target_shape[1])
+    mode = "nearest" if pass_type in {"color_id", "label_id"} else "bilinear"
+    kwargs = {} if mode == "nearest" else {"align_corners": False, "antialias": True}
+    resized = F.interpolate(batch.movedim(-1, 1), size=(target_h, target_w), mode=mode, **kwargs).movedim(1, -1)
+    return resized.clamp(0, 1).contiguous()
+
+
+def _compatible_control_aspect(shape, expected_shape):
+    aspect = float(shape[1]) / max(1.0, float(shape[0]))
+    expected_aspect = float(expected_shape[1]) / max(1.0, float(expected_shape[0]))
+    return abs(aspect - expected_aspect) <= 0.005
 
 
 def extract_control_pack(value):
@@ -232,7 +247,10 @@ class CharacterDesignerPoseControlBatchBuilder(io.ComfyNode):
                     if expected_shape is None:
                         expected_shape = shape
                     elif shape != expected_shape:
-                        raise ValueError(f"{slot} sheet_pack has dimensions {shape[1]}x{shape[0]}, but earlier control packs use {expected_shape[1]}x{expected_shape[0]}")
+                        if not _compatible_control_aspect(shape, expected_shape):
+                            raise ValueError(f"{slot} sheet_pack has aspect {shape[1]}x{shape[0]}, but earlier control packs use {expected_shape[1]}x{expected_shape[0]}; recapture with matching framing")
+                        pack_batch = _resize_control_frames(pack_batch, expected_shape, pass_type)
+                        shape = expected_shape
                     pack_frames = sheet_pack.get("frames") or []
                     for f_idx in range(int(pack_batch.shape[0])):
                         f_meta = pack_frames[f_idx] if f_idx < len(pack_frames) else {}
@@ -261,7 +279,10 @@ class CharacterDesignerPoseControlBatchBuilder(io.ComfyNode):
             if expected_shape is None:
                 expected_shape = shape
             elif shape != expected_shape:
-                raise ValueError(f"{slot} has dimensions {shape[1]}x{shape[0]}, but earlier control packs use {expected_shape[1]}x{expected_shape[0]}; use matching Poser render sizes")
+                if not _compatible_control_aspect(shape, expected_shape):
+                    raise ValueError(f"{slot} has aspect {shape[1]}x{shape[0]}, but earlier control packs use {expected_shape[1]}x{expected_shape[0]}; use matching Poser render aspect ratios")
+                frame = _resize_control_frames(frame, expected_shape, pass_type)
+                shape = expected_shape
             frames.append(frame[..., :3].detach().to(dtype=torch.float32))
             sources.append({
                 "slot": str(slot),
