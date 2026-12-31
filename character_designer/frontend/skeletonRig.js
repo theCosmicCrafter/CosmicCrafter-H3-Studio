@@ -559,8 +559,10 @@
     var _ikOnPointerDown = null;
     var _ikOnPointerMove = null;
     var _ikOnPointerUp = null;
+    var _ikReleaseActiveDrag = null;
 
     function disposeIK() {
+        if (_ikReleaseActiveDrag) _ikReleaseActiveDrag();
         if (_ikListenersBound) {
             if (_ikOnPointerDown) renderer.domElement.removeEventListener("pointerdown", _ikOnPointerDown);
             if (_ikOnPointerMove) renderer.domElement.removeEventListener("pointermove", _ikOnPointerMove);
@@ -568,6 +570,7 @@
             _ikOnPointerDown = null;
             _ikOnPointerMove = null;
             _ikOnPointerUp = null;
+            _ikReleaseActiveDrag = null;
             _ikListenersBound = false;
         }
         if (ikTargetGroup) {
@@ -639,7 +642,7 @@
             }
         };
 
-        _ikOnPointerUp = function() {
+        _ikReleaseActiveDrag = function() {
             if (isDragging) {
                 isDragging = false;
                 ikDragTarget = null;
@@ -647,6 +650,7 @@
                 isDraggingGizmo = false;
             }
         };
+        _ikOnPointerUp = _ikReleaseActiveDrag;
 
         renderer.domElement.addEventListener("pointerdown", _ikOnPointerDown);
         renderer.domElement.addEventListener("pointermove", _ikOnPointerMove);
@@ -3016,12 +3020,20 @@
         if (!estimate || !estimate.keypoints || skeletonBones.length === 0) {
             return { ok: false, reason: "No skeleton or keypoints available" };
         }
-        resetAllBones();
         var ctx = measurePoseSkeleton();
         if (!ctx) {
             return { ok: false, reason: "Pose matching requires the standard mannequin rig" };
         }
-        var kps = estimate.keypoints;
+        resetAllBones();
+        ctx = measurePoseSkeleton() || ctx;
+        var imageWidth = Number(estimate.width) || 0;
+        var imageHeight = Number(estimate.height) || 0;
+        var imageAspect = imageWidth > 0 && imageHeight > 0 ? imageWidth / imageHeight : 1;
+        var kps = {};
+        Object.keys(estimate.keypoints).forEach(function (name) {
+            var pt = estimate.keypoints[name];
+            kps[name] = Array.isArray(pt) ? [pt[0] * imageAspect, pt[1], pt[2]] : pt;
+        });
         var hasKp = function (name, minConf) {
             var pt = kps[name];
             return !!(pt && pt.length >= 3 && pt[2] >= (minConf || 0.3));

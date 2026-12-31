@@ -124,8 +124,14 @@ def _kp_ok(keypoints: dict[str, list[float]], name: str, min_conf: float = 0.3) 
     return bool(pt and len(pt) >= 3 and float(pt[2]) >= min_conf)
 
 
-def analyze_pose_geometry(keypoints: dict[str, list[float]]) -> dict[str, Any]:
+def analyze_pose_geometry(keypoints: dict[str, list[float]], width: int | None = None, height: int | None = None) -> dict[str, Any]:
     """Infer coarse body yaw (deg), facing label, and torso lean (deg) from COCO-17 keypoints."""
+    try:
+        x_scale = float(width) / float(height) if width and height else 1.0
+    except (TypeError, ValueError, ZeroDivisionError):
+        x_scale = 1.0
+    if not math.isfinite(x_scale) or x_scale <= 0:
+        x_scale = 1.0
     has_ls = _kp_ok(keypoints, "left_shoulder", 0.25)
     has_rs = _kp_ok(keypoints, "right_shoulder", 0.25)
     has_lh = _kp_ok(keypoints, "left_hip", 0.25)
@@ -155,9 +161,9 @@ def analyze_pose_geometry(keypoints: dict[str, list[float]]) -> dict[str, Any]:
 
     if s_mid_y is not None and h_mid_y is not None:
         dy = h_mid_y - s_mid_y
-        dx = (h_mid_x - s_mid_x) if (h_mid_x is not None and s_mid_x is not None) else 0.0
+        dx = ((h_mid_x - s_mid_x) * x_scale) if (h_mid_x is not None and s_mid_x is not None) else 0.0
         torso_h = max(0.08, math.hypot(dx, dy))
-        torso_lean_deg = math.degrees(math.atan2(s_mid_x - h_mid_x, max(1e-4, dy)))
+        torso_lean_deg = math.degrees(math.atan2((s_mid_x - h_mid_x) * x_scale, max(1e-4, dy)))
     else:
         torso_lean_deg = 0.0
 
@@ -165,7 +171,7 @@ def analyze_pose_geometry(keypoints: dict[str, list[float]]) -> dict[str, Any]:
     # In image coords (x right, y down), a front-facing person has their left_shoulder at larger x than right_shoulder.
     nose_ok = _kp_ok(keypoints, "nose", 0.35)
     eye_ok = _kp_ok(keypoints, "left_eye", 0.35) or _kp_ok(keypoints, "right_eye", 0.35)
-    shoulder_span = (ls[0] - rs[0]) if (has_ls and has_rs) else 0.0
+    shoulder_span = ((ls[0] - rs[0]) * x_scale) if (has_ls and has_rs) else 0.0
     expected_front_width = max(0.08, torso_h * 0.72)
 
     yaw_deg = 0.0
@@ -190,7 +196,7 @@ def analyze_pose_geometry(keypoints: dict[str, list[float]]) -> dict[str, Any]:
         else:
             # Front or three-quarter
             angle = math.degrees(math.acos(max(0.0, min(1.0, abs(ratio)))))
-            if nose_ok and s_mid_x is not None and abs(keypoints["nose"][0] - s_mid_x) > 0.01:
+            if nose_ok and s_mid_x is not None and abs((keypoints["nose"][0] - s_mid_x) * x_scale) > 0.01:
                 sign = -1.0 if keypoints["nose"][0] < s_mid_x else 1.0
             else:
                 sign = 1.0 if ratio >= 0 else -1.0
@@ -373,7 +379,7 @@ def estimate_pose_from_rgb(rgb_uint8: np.ndarray, conf: float = 0.25, use_depth:
             keypoints_z = {}
             depth_backend = None
 
-    geom = analyze_pose_geometry(keypoints)
+    geom = analyze_pose_geometry(keypoints, w, h)
     return {
         "found": True,
         "detected_count": int(len(kps_xy)),

@@ -1108,7 +1108,7 @@ window.addEventListener("message", (event) => {
 // ============================================================
 // SEND TO NODE MEMORY
 // ============================================================
-async function sendMemoryToNode() {
+async function sendMemoryToNode(controlMode = "single_pose") {
     renderForExport();
     const dataURL = renderer.domElement.toDataURL("image/png");
     const node_id = await ensureNodeId();
@@ -1141,6 +1141,7 @@ async function sendMemoryToNode() {
             background_base64: currentBgBase64,
             scene: backendSceneMetadata,
             control_bundle: controlBundle,
+            control_mode: controlMode,
             node_id: node_id
         })
     });
@@ -1415,7 +1416,14 @@ async function captureTurntableSheetPack(presetKey) {
     }
     const center = box.getCenter(new THREE.Vector3());
     const size = box.getSize(new THREE.Vector3());
-    const baseDist = Math.max(2.4, Math.max(size.x, size.y, size.z) * 2.45);
+    const captureAspect = Math.max(0.1, (Number(targetWidth) || 1) / Math.max(1, Number(targetHeight) || 1));
+    const fitDistance = (width, height, depth, margin = 1.12) => {
+        const halfFov = THREE.MathUtils.degToRad(Math.max(1, camera.fov || 50) * 0.5);
+        const vertical = (Math.max(0.01, height) * 0.5) / Math.tan(halfFov);
+        const horizontal = (Math.max(0.01, width) * 0.5) / (Math.tan(halfFov) * captureAspect);
+        return (Math.max(vertical, horizontal) + Math.max(0, depth) * 0.5) * margin;
+    };
+    const baseDist = Math.max(2.4, fitDistance(size.x, size.y, size.z));
     const frames = [];
     let packObjects = [];
 
@@ -1465,7 +1473,7 @@ async function captureTurntableSheetPack(presetKey) {
                 if (step.focus === "head") {
                     const headY = box.min.y + size.y * 0.86;
                     controls.target.set(center.x, headY, center.z);
-                    const d = Math.max(0.95, size.y * 0.68);
+                    const d = Math.max(0.95, fitDistance(size.x * 0.5, size.y * 0.26, size.z * 0.45, 1.08));
                     camera.position.set(center.x + Math.sin(rad) * d, headY + 0.03, center.z + Math.cos(rad) * d);
                 } else {
                     controls.target.copy(center);
@@ -1518,6 +1526,10 @@ async function captureTurntableSheetPack(presetKey) {
         camera.updateProjectionMatrix();
         controls.update();
         renderForExport();
+        clearTimeout(autoSyncTimer);
+        for (let i = 0; i < 40 && autoSyncInFlight; i += 1) {
+            await new Promise(resolve => setTimeout(resolve, 50));
+        }
     }
 
     if (!frames.length) {
@@ -1544,7 +1556,7 @@ async function captureTurntableSheetPack(presetKey) {
     if (!res.ok || out.status !== "success") {
         throw new Error(out.message || "Sheet pack upload failed");
     }
-    await sendMemoryToNode();
+    await sendMemoryToNode("sheet_pack");
     showStatus(`Captured ${frames.length}-view Sheet Pack (${presetKey})!`);
 }
 
