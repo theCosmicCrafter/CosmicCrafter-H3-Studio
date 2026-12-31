@@ -1425,7 +1425,10 @@ async function captureTurntableSheetPack(presetKey) {
                 return;
             }
             for (const step of poseSteps) {
-                window.SkeletonRig.applyBuiltinPose(step.pose);
+                const poseValidation = window.SkeletonRig.applyBuiltinPose(step.pose);
+                if (!poseValidation) {
+                    throw new Error(`Pose pack capture requires the standard mannequin rig; '${step.pose}' cannot be applied to the loaded model`);
+                }
                 camera.lookAt(controls.target);
                 camera.updateMatrixWorld(true);
                 controls.update();
