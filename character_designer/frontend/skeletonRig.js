@@ -3055,14 +3055,16 @@
         var forwardWeight = Math.sin(projectionYawRad);
         var depthLateralWeight = -Math.sin(projectionYawRad);
         var depthForwardWeight = Math.cos(projectionYawRad);
-        var toWorldTarget = function (pt, fallbackZ) {
+        var toWorldTarget = function (pt, zValue, isCameraDepth) {
             var dx = (pt[0] - hMidX) * pxToWorld;
             var dy = (hMidY - pt[1]) * pxToWorld;
-            var zWorld = (fallbackZ || 0) * ctx.scale;
+            var zWorld = (zValue || 0) * ctx.scale;
+            var zLeft = isCameraDepth ? zWorld * depthLateralWeight : 0;
+            var zForward = isCameraDepth ? zWorld * depthForwardWeight : zWorld;
             return hipWorld.clone()
-                .addScaledVector(ctx.left, dx * lateralWeight + zWorld * depthLateralWeight)
+                .addScaledVector(ctx.left, dx * lateralWeight + zLeft)
                 .addScaledVector(ctx.up, dy)
-                .addScaledVector(ctx.forward, dx * forwardWeight + zWorld * depthForwardWeight);
+                .addScaledVector(ctx.forward, dx * forwardWeight + zForward);
         };
 
         var hipsBone = findSkeletonBone("hips");
@@ -3085,10 +3087,12 @@
             var lower = findSkeletonBone(lowerName);
             var eff = findSkeletonBone(effName);
             if (!upper || !lower || !eff) return;
-            var endZ = Number.isFinite(kpZ[endKpName]) ? kpZ[endKpName] : forwardBias;
-            var midZ = Number.isFinite(kpZ[midKpName]) ? kpZ[midKpName] : forwardBias * 0.5;
-            var endTarget = toWorldTarget(kps[endKpName], endZ);
-            var midPt = toWorldTarget(kps[midKpName], midZ);
+            var endHasCameraDepth = Number.isFinite(kpZ[endKpName]);
+            var midHasCameraDepth = Number.isFinite(kpZ[midKpName]);
+            var endZ = endHasCameraDepth ? kpZ[endKpName] : forwardBias;
+            var midZ = midHasCameraDepth ? kpZ[midKpName] : forwardBias * 0.5;
+            var endTarget = toWorldTarget(kps[endKpName], endZ, endHasCameraDepth);
+            var midPt = toWorldTarget(kps[midKpName], midZ, midHasCameraDepth);
             var rootPos = boneWorldPosition(upper);
             var pole = rootPos ? midPt.clone().sub(rootPos).add(defaultPole.clone().multiplyScalar(0.35)) : defaultPole;
             if (pole.lengthSq() < 1e-6) pole = defaultPole;
