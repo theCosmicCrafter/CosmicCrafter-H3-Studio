@@ -15,6 +15,7 @@ from .sheet_nodes import CHARACTER_DESIGNER_SHEET_NODES
 
 
 CONTROL_SCHEMA = "character-designer-control-pack/v1"
+SHEET_PACK_PASS_KEYS = ("openpose", "depth", "normal", "shaded_mesh", "label_id")
 MAX_BASE64_CHARS = 100_000_000
 
 
@@ -545,7 +546,7 @@ class CharacterDesigner3DPoser(io.ComfyNode):
             clean_passes = {
                 key: value
                 for key, value in passes.items()
-                if isinstance(value, str) and value.startswith("data:image/")
+                if key in SHEET_PACK_PASS_KEYS and isinstance(value, str) and value.startswith("data:image/")
             }
             if not clean_passes:
                 continue
@@ -557,6 +558,11 @@ class CharacterDesigner3DPoser(io.ComfyNode):
                 "passes": clean_passes,
             })
         if not clean_frames:
+            return {}
+        complete_passes = set(SHEET_PACK_PASS_KEYS)
+        for frame in clean_frames:
+            complete_passes.intersection_update(frame["passes"].keys())
+        if not complete_passes:
             return {}
         clean_objects = []
         raw_objects = pack.get("objects")
@@ -633,7 +639,7 @@ class CharacterDesigner3DPoser(io.ComfyNode):
                 "angle_deg": frame["angle_deg"],
                 "pose_name": frame.get("pose_name") or "",
             })
-            for pass_name in ("openpose", "depth", "normal", "shaded_mesh", "label_id"):
+            for pass_name in SHEET_PACK_PASS_KEYS:
                 encoded = frame["passes"].get(pass_name)
                 if not encoded:
                     continue

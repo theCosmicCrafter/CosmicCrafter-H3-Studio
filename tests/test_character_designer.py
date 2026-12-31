@@ -1504,6 +1504,29 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         Poser.clear_sheet_pack(node_id)
         Poser.clear_sheet_pack(pack_only_id)
 
+    def test_sheet_pack_rejects_frames_without_shared_complete_pass(self):
+        poser_mod = importlib.import_module("h3studio_test.character_designer.poser_node")
+        Poser = poser_mod.CharacterDesigner3DPoser
+        image = "data:image/png;base64," + ("A" * 128)
+        mixed_pack = {
+            "schema": "character-designer-sheet-pack/v1",
+            "frames": [
+                {"id": "front", "passes": {"depth": image}},
+                {"id": "back", "passes": {"normal": image}},
+            ],
+        }
+        self.assertEqual(Poser.normalize_sheet_pack(mixed_pack), {})
+        valid_pack = {
+            "schema": "character-designer-sheet-pack/v1",
+            "frames": [
+                {"id": "front", "passes": {"openpose": image, "depth": image}},
+                {"id": "back", "passes": {"openpose": image}},
+            ],
+        }
+        normalized = Poser.normalize_sheet_pack(valid_pack)
+        self.assertEqual(len(normalized["frames"]), 2)
+        self.assertEqual(set(normalized["frames"][1]["passes"]), {"openpose"})
+
     def test_sheet_pack_memory_limit_reclaims_other_packs(self):
         poser_mod = importlib.import_module("h3studio_test.character_designer.poser_node")
         Poser = poser_mod.CharacterDesigner3DPoser
