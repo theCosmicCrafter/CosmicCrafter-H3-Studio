@@ -1504,6 +1504,47 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         Poser.clear_sheet_pack(node_id)
         Poser.clear_sheet_pack(pack_only_id)
 
+    def test_node_owned_pose_does_not_borrow_fallback_control_state(self):
+        import base64
+        import io
+        from PIL import Image
+        poser_mod = importlib.import_module("h3studio_test.character_designer.poser_node")
+        Poser = poser_mod.CharacterDesigner3DPoser
+        buf = io.BytesIO()
+        Image.new("RGB", (16, 16), (20, 40, 60)).save(buf, format="PNG")
+        b64 = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+        node_id = "test-node-owned-state-separation"
+        fallback_bundle = {
+            "schema": "character-designer-control-pack/v1",
+            "width": 16,
+            "height": 16,
+            "objects": [],
+            "keypoints": {"people": []},
+            "passes": {"openpose": b64},
+        }
+        try:
+            Poser.store_latest_state(b64, "", {"schema": "character-designer-scene/v1", "objects": [{"name": "fallback"}]}, fallback_bundle, None, "single_pose")
+            Poser.store_node_state(node_id, b64, "", {}, None, {}, "single_pose")
+            Poser.hidden = type("Hidden", (), {"unique_id": node_id})()
+            core = Poser.execute_core(False)
+            scene = json.loads(core["scene_json"])
+            self.assertNotIn({"name": "fallback"}, scene.get("objects") or [])
+            self.assertEqual(core["control_pack"]["manifest"].get("object_count"), 0)
+            self.assertFalse(core["control_pack"]["manifest"].get("available"))
+        finally:
+            with Poser._state_lock:
+                Poser.poses.pop(node_id, None)
+                Poser.scene_metadata.pop(node_id, None)
+                Poser.control_bundles.pop(node_id, None)
+                Poser.sheet_packs.pop(node_id, None)
+                Poser.control_modes.pop(node_id, None)
+                Poser.latest_pose_b64 = ""
+                Poser.latest_bg_b64 = ""
+                Poser.latest_scene_metadata = {}
+                Poser.latest_control_bundle = {}
+                Poser.latest_sheet_pack = {}
+                Poser.latest_control_mode = "single_pose"
+
     def test_sheet_pack_rejects_frames_without_shared_complete_pass(self):
         poser_mod = importlib.import_module("h3studio_test.character_designer.poser_node")
         Poser = poser_mod.CharacterDesigner3DPoser

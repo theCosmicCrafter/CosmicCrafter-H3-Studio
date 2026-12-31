@@ -398,17 +398,19 @@ class CharacterDesigner3DPoser(io.ComfyNode):
     def execute_core(cls, flip_horizontal: bool = False):
         node_id = str(getattr(cls.hidden, "unique_id", "") or "")
         with cls._state_lock:
-            pose_b64, bg_b64 = cls.poses.get(node_id, (cls.latest_pose_b64, cls.latest_bg_b64))
-            metadata_raw = cls.scene_metadata.get(node_id)
-            if not isinstance(metadata_raw, dict) or not metadata_raw:
+            node_pose_entry = cls.poses.get(node_id) if node_id else None
+            if node_pose_entry and node_pose_entry[0]:
+                pose_b64, bg_b64 = node_pose_entry
+                metadata_raw = cls.scene_metadata.get(node_id) or {}
+                bundle_raw = cls.control_bundles.get(node_id) or {}
+                sheet_pack_raw = cls.sheet_packs.get(node_id) or {}
+                control_mode = cls.control_modes.get(node_id, "single_pose")
+            else:
+                pose_b64, bg_b64 = cls.latest_pose_b64, cls.latest_bg_b64
                 metadata_raw = cls.latest_scene_metadata
-            bundle_raw = cls.control_bundles.get(node_id)
-            if not isinstance(bundle_raw, dict) or not bundle_raw:
                 bundle_raw = cls.latest_control_bundle
-            sheet_pack_raw = cls.sheet_packs.get(node_id)
-            if not isinstance(sheet_pack_raw, dict) or not sheet_pack_raw:
                 sheet_pack_raw = cls.latest_sheet_pack
-            control_mode = cls.control_modes.get(node_id, cls.latest_control_mode)
+                control_mode = cls.latest_control_mode
         if not pose_b64:
             raise RuntimeError(
                 "Character Designer 3D Poser has no pose to output — open the editor inside "
