@@ -9,6 +9,7 @@ when all three are present they can batch-render the selected cells internally.
 
 from __future__ import annotations
 
+import enum
 import hashlib
 import json
 import math
@@ -959,6 +960,33 @@ def _digest_patch_value(value: Any, digest: Any, depth: int = 0) -> bool:
         return True
     if value is None or isinstance(value, (str, bytes, int, float, bool)):
         digest.update(repr(value).encode("utf-8", "replace"))
+        return True
+    if isinstance(value, (torch.device, torch.dtype, torch.Size, enum.Enum, type)):
+        digest.update((type(value).__module__ + "." + type(value).__qualname__).encode("utf-8", "replace"))
+        digest.update(repr(value).encode("utf-8", "replace"))
+        return True
+    state_dict = getattr(value, "state_dict", None)
+    if callable(state_dict):
+        try:
+            state = state_dict()
+        except Exception:
+            return False
+        if not isinstance(state, dict) or len(state) > 4096:
+            return False
+        digest.update(b"module")
+        digest.update((type(value).__module__ + "." + type(value).__qualname__).encode("utf-8", "replace"))
+        for attr in sorted(vars(value)) if hasattr(value, "__dict__") else []:
+            if attr.startswith("_"):
+                continue
+            attr_value = getattr(value, attr, None)
+            if isinstance(attr_value, (str, bytes, int, float, bool, torch.device, torch.dtype, enum.Enum)):
+                digest.update(attr.encode("utf-8", "replace"))
+                if not _digest_patch_value(attr_value, digest, depth + 1):
+                    return False
+        for key in sorted(state.keys(), key=str):
+            digest.update(str(key).encode("utf-8", "replace"))
+            if not _digest_patch_value(state[key], digest, depth + 1):
+                return False
         return True
     return False
 

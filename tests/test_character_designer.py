@@ -2091,6 +2091,33 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertEqual(missing, "")
         self.assertTrue(all(digests.values()))
 
+        class RuntimePatcher:
+            def __init__(self):
+                self.model_options = {"load_device": torch.device("cpu"), "dtype": torch.float32}
+
+        class RuntimeWrapped(Component):
+            def __init__(self):
+                super().__init__(1.0)
+                self.patcher = RuntimePatcher()
+
+        self.assertTrue(sheet_nodes._diffusion_component_digest(RuntimeWrapped()))
+
+        class SamplingPatch(torch.nn.Module):
+            def __init__(self, shift):
+                super().__init__()
+                self.shift = shift
+                self.register_buffer("sigmas", torch.linspace(0.0, 1.0, 16))
+
+        class ObjectPatched(Component):
+            def __init__(self, shift):
+                super().__init__(1.0)
+                self.object_patches = {"model_sampling": SamplingPatch(shift)}
+
+        object_digest_a = sheet_nodes._diffusion_component_digest(ObjectPatched(1.15))
+        object_digest_b = sheet_nodes._diffusion_component_digest(ObjectPatched(2.0))
+        self.assertTrue(object_digest_a)
+        self.assertNotEqual(object_digest_a, object_digest_b)
+
         base_cond = [[torch.zeros(1, 1), {"pooled_output": "x"}]]
         conditioned = sheet_nodes._with_reference_latents(base_cond, [torch.ones(1, 4, 2, 2)], 0.35)
         self.assertEqual(conditioned[0][1]["end_percent"], 0.35)
