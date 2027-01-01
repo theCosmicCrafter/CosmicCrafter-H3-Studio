@@ -1147,6 +1147,10 @@ class SheetCell:
     #: Latent continuation for this cell: ``inherit`` (the render setting), ``on`` or
     #: ``off``. The first cell of a sheet never continues - there is nothing before it.
     continuity: str = DEFAULT_CELL_CONTINUITY
+    #: Optional pose text supplied by an external control rig. It replaces the canonical
+    #: pose option in prompts while keeping the original key available for serialization.
+    pose_prompt_override: str = ""
+    pose_label_override: str = ""
 
     @property
     def view_option(self) -> SheetOption:
@@ -1173,7 +1177,7 @@ class SheetCell:
             return self.caption.strip()
         parts = [self.view_option.label]
         if self.view in ("front", "profile", "back"):
-            parts.append(self.pose_option.label)
+            parts.append(self.pose_label_override.strip() or self.pose_option.label)
         if self.view in ("face", "portrait", "portrait-three-quarter"):
             parts.append(self.expression_label)
         return " · ".join(parts)
@@ -1430,6 +1434,8 @@ class SheetSpec:
                     "aspect": c.aspect,
                     "place": dict(c.place),
                     "continuity": c.continuity,
+                    "posePromptOverride": c.pose_prompt_override,
+                    "poseLabelOverride": c.pose_label_override,
                     # The panel's own face source rides the manifest too: a saved spec has to
                     # round-trip as the sheet that was run, panel choices included.
                     **({"faceRef": c.face_ref} if c.face_ref else {}),
@@ -1922,10 +1928,10 @@ def _parse_cells(raw: Any, render: SheetRenderSpec, warnings: list[str]) -> list
             pose = "neutral"
         expression = str(item.get("expression") or "neutral").strip().lower()
         if expression not in EXPRESSION_KEYS:
-            warnings.append(
-                f"cell {cell_id}: unknown expression {expression!r}; using 'neutral'."
-            )
-            expression = "neutral"
+            # Custom/captured expression keys are meaningful to the expression-transfer
+            # planner even though they have no built-in prompt recipe. Preserve them
+            # through saved-plan parsing instead of silently turning the cell neutral.
+            expression = expression or "neutral"
 
         # "<group>:<slot>", the way the payload writes it. Validated against the refs when the
         # cell prompt is built (see cell_face_reference): a cell can outlive a deleted reference,
@@ -1992,6 +1998,8 @@ def _parse_cells(raw: Any, render: SheetRenderSpec, warnings: list[str]) -> list
                 face_ref=face_ref,
                 place=place,
                 continuity=_parse_cell_continuity(item, cell_id, warnings),
+                pose_prompt_override=str(item.get("posePromptOverride") or item.get("pose_prompt_override") or "").strip(),
+                pose_label_override=str(item.get("poseLabelOverride") or item.get("pose_label_override") or "").strip(),
             )
         )
     return cells
@@ -3476,15 +3484,18 @@ def cell_shot_lines(
     # A pose line always belongs on a full-body framing; on a face/portrait cell
     # it is still honoured when the user picked something other than neutral, so
     # unusual combinations (an angry full body, an A-pose close-up) survive.
-    if cell.view in POSE_FRAMINGS or cell.pose != "neutral":
+    if cell.pose_prompt_override.strip() or cell.view in POSE_FRAMINGS or cell.pose != "neutral":
         # A pose that needs the subject facing the viewer (a reach at the lens) reads as a
         # contradiction in a side or back view, and the model resolves it by turning the body -
         # the same failure the expressions have, so it is answered the same way: the option's
         # ``aside`` is the version of the pose that framing can hold.
         option = cell.pose_option
-        lines.append(
-            option.aside if (option.aside and cell.view in NO_EYE_CONTACT_VIEWS) else option.prompt
-        )
+        if cell.pose_prompt_override.strip():
+            lines.append(cell.pose_prompt_override.strip())
+        else:
+            lines.append(
+                option.aside if (option.aside and cell.view in NO_EYE_CONTACT_VIEWS) else option.prompt
+            )
     if cell.view in FACE_FRAMINGS:
         if cell.expression not in _EXPRESSION_BY_KEY and cell.expression != "neutral":
             lines.append(
@@ -3499,7 +3510,11 @@ def cell_shot_lines(
         # A framing whose own text says there is no eye contact gets the expression
         # without its gaze clause (see expression_reads_in_view).
         scope = " Visible in profile only." if cell.view in PROFILE_FRAMINGS else ""
-        lines.append(f"{expression_reads_in_view(cell.expression_option, cell.view)}{scope}")
+        if cell.expression in _EXPRESSION_BY_KEY:
+            expression_text = expression_reads_in_view(cell.expression_option, cell.view)
+        else:
+            expression_text = f"Facial expression: {cell.expression_label}."
+        lines.append(f"{expression_text}{scope}")
     return lines
 
 
@@ -3520,7 +3535,12 @@ def cell_closing_lines(
     if spec.negative_prompt.strip():
         lines.append(f"Do not include: {spec.negative_prompt.strip()}.")
     detail_view = str(cell.view or "").strip().lower() in NO_HEAD_DETAIL_VIEWS
-    if cell.pose == "lying":
+    if cell.pose == "lying" and cell.pose_prompt_override.strip():
+        lines.append(
+            f"Single person posed on {lying_surface_clause(spec)}, no text, no watermark, no extra people. "
+            f"{light_clause_for_view(cell.view)}"
+        )
+    elif cell.pose == "lying":
         lines.append(
             f"Single person lying on {lying_surface_clause(spec)}, camera directly overhead, "
             f"no text, no watermark, no extra people. {light_clause_for_view(cell.view)}"

@@ -58,6 +58,11 @@ export function makeDynamicNodeExtension(nodeName, cfg) {
         const widget = stateWidget(node);
         if (!widget || widget._h3CustomHidden) return;
         widget._h3CustomHidden = true;
+        widget.hidden = true;
+        widget.options ??= {};
+        widget.options.hidden = true;
+        const element = widget.element ?? widget.inputEl;
+        if (element) element.hidden = true;
         widget.computeSize = () => [0, -4];
     }
 

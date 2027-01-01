@@ -1,13 +1,22 @@
 import colorsys
 import json
+import re
 
 import numpy as np
 import torch
+import torch.nn.functional as F
 from comfy_api.latest import io
 
 
 POSE_KEYPOINT_IO = io.Custom("POSE_KEYPOINT")
 CONTROL_PACK_IO = io.Custom("CHARACTER_DESIGNER_CONTROL_PACK")
+POSER3D_CONTROL_PACK_IO = io.Custom("POSER3D_CONTROL_PACK")
+
+
+def _control_pack_input(name, tooltip):
+    if hasattr(io, "MultiType"):
+        return io.MultiType.Input(name, types=[CONTROL_PACK_IO, POSER3D_CONTROL_PACK_IO], tooltip=tooltip)
+    return CONTROL_PACK_IO.Input(name, tooltip=tooltip)
 
 
 def parse_json_object(value, label):
@@ -24,12 +33,26 @@ def parse_json_object(value, label):
     return parsed
 
 
+def _resize_control_frames(batch, target_shape, pass_type):
+    target_h, target_w = int(target_shape[0]), int(target_shape[1])
+    mode = "nearest" if pass_type in {"color_id", "label_id"} else "bilinear"
+    kwargs = {} if mode == "nearest" else {"align_corners": False, "antialias": True}
+    resized = F.interpolate(batch.movedim(-1, 1), size=(target_h, target_w), mode=mode, **kwargs).movedim(1, -1)
+    return resized.clamp(0, 1).contiguous()
+
+
+def _compatible_control_aspect(shape, expected_shape):
+    aspect = float(shape[1]) / max(1.0, float(shape[0]))
+    expected_aspect = float(expected_shape[1]) / max(1.0, float(expected_shape[0]))
+    return abs(aspect - expected_aspect) <= 0.005
+
+
 def extract_control_pack(value):
     data = parse_json_object(value, "control_pack_json")
-    if data.get("schema") == "character-designer-control-pack/v1":
+    if data.get("schema") in {"character-designer-control-pack/v1", "poser3d-control-pack/v1"}:
         return data
     nested = data.get("control_pack")
-    if isinstance(nested, dict) and nested.get("schema") == "character-designer-control-pack/v1":
+    if isinstance(nested, dict) and nested.get("schema") in {"character-designer-control-pack/v1", "poser3d-control-pack/v1"}:
         return nested
     return data
 
@@ -114,7 +137,7 @@ class CharacterDesignerControlPackExpander(io.ComfyNode):
             description="Expand the 3D Poser control_pack output into aligned pose-control images, masks, keypoints, and manifest JSON only when a workflow needs them.",
             search_aliases=["Character Designer", "control pack", "OpenPose", "depth", "normal", "object masks", "ControlNet"],
             inputs=[
-                CONTROL_PACK_IO.Input("control_pack", tooltip="control_pack output from Character Designer | 3D Poser."),
+                _control_pack_input("control_pack", tooltip="control_pack output from Character Designer | 3D Poser or 3D Poser."),
             ],
             outputs=[
                 io.Image.Output("shaded_mesh_image", display_name="shaded_mesh_image", tooltip="Clean shaded objects on black, without helpers, grid, floor, or background."),
@@ -153,6 +176,153 @@ class CharacterDesignerControlPackExpander(io.ComfyNode):
             control_pack["alpha_mask"],
             keypoints_json,
             manifest_json,
+        )
+
+
+def _autogrow_slot_order(key):
+    match = re.search(r"(\d+)$", str(key))
+    return int(match.group(1)) if match else 0
+
+
+class CharacterDesignerPoseControlBatchBuilder(io.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="CharacterDesignerPoseControlBatchBuilder",
+            display_name="Character Designer | Pose Control Batch Builder",
+            category="Character Designer/Pose/Control",
+            description="Collect control_pack outputs from multiple lightweight 3D Poser nodes into one aligned control-image batch for exact per-cell pose control. This consumes Poser scene output; it does not embed or replace the full Poser 3D editor.",
+            search_aliases=["Character Designer", "pose control batch", "OpenPose batch", "depth batch", "ControlNet", "3D Poser"],
+            inputs=[
+                io.Autogrow.Input(
+                    "control_packs",
+                    template=io.Autogrow.TemplatePrefix(
+                        input=_control_pack_input("control_pack", tooltip="control_pack output from Character Designer | 3D Poser or 3D Poser. Connect slots in the same order as the planned sheet cells."),
+                        prefix="control_pack",
+                        min=1,
+                        max=64,
+                    ),
+                    tooltip="Connect one control_pack per pose/cell. Slots are ordered numerically: control_pack0, control_pack1, and so on.",
+                ),
+                io.Combo.Input("pass_type", options=["openpose", "depth", "normal", "shaded_mesh", "color_id"], default="openpose", tooltip="Which aligned Poser control pass to batch. Choose the pass expected by the ControlNet/Control LoRA you connect to the sheet planner."),
+            ],
+            outputs=[
+                io.Image.Output("control_images", display_name="control_images", tooltip="IMAGE batch ordered by control-pack slot index. Connect to pose_control_images on Character Designer | Pose Sheet Planner."),
+                io.String.Output("control_order_json", display_name="control_order_json", tooltip="Ordering, dimensions, pass availability, and source metadata for debugging exact pose-control wiring."),
+                io.Int.Output("image_count", display_name="image_count"),
+                io.Int.Output("width", display_name="width"),
+                io.Int.Output("height", display_name="height"),
+            ],
+        )
+
+    @classmethod
+    def execute(cls, control_packs: io.Autogrow.Type = None, pass_type="openpose", **kwargs) -> io.NodeOutput:
+        pass_type = str(pass_type or "openpose").strip().lower()
+        valid_passes = {"openpose", "depth", "normal", "shaded_mesh", "color_id"}
+        if pass_type not in valid_passes:
+            raise ValueError(f"Unknown pose-control pass_type {pass_type!r}; choose one of: {', '.join(sorted(valid_passes))}")
+        packs = dict(control_packs or {})
+        for key, value in kwargs.items():
+            if re.fullmatch(r"control_pack\d+", str(key)) or str(key).startswith("control_packs.control_pack"):
+                packs[str(key).rsplit(".", 1)[-1]] = value
+        entries = []
+        for key in sorted(packs.keys(), key=_autogrow_slot_order):
+            control_pack = packs.get(key)
+            if control_pack is not None:
+                entries.append((key, control_pack))
+        if not entries:
+            raise ValueError("Connect at least one control_pack output from Character Designer | 3D Poser")
+        frames = []
+        sources = []
+        expected_shape = None
+        for output_index, (slot, control_pack) in enumerate(entries):
+            if not isinstance(control_pack, dict) or not isinstance(control_pack.get("manifest"), dict):
+                raise ValueError(f"{slot} is not a Character Designer control_pack; connect the control_pack output from Character Designer | 3D Poser")
+            manifest = control_pack.get("manifest") or {}
+            sheet_pack = control_pack.get("sheet_pack") or control_pack.get("turntable_pack")
+            control_mode = str(manifest.get("control_mode") or "").strip().lower()
+            pack_control_modes = {"sheet_pack", "turntable_pack", "turntable"}
+            sheet_pack_active = not control_mode or control_mode in pack_control_modes
+            sheet_pack_passes = sheet_pack.get("passes") if isinstance(sheet_pack, dict) else None
+            if control_mode in pack_control_modes and (not isinstance(sheet_pack_passes, dict) or not sheet_pack_passes):
+                raise ValueError(f"{slot} is in sheet_pack mode, but its captured pack is missing or incomplete; recapture the Sheet Pack or send a single pose")
+            if sheet_pack_active and isinstance(sheet_pack_passes, dict) and sheet_pack_passes and pass_type not in sheet_pack_passes:
+                raise ValueError(f"{slot} active sheet pack does not contain the requested {pass_type!r} pass; recapture including that pass or choose one of: {', '.join(sorted(str(name) for name in sheet_pack_passes))}")
+            if sheet_pack_active and isinstance(sheet_pack_passes, dict) and pass_type in sheet_pack_passes:
+                pack_batch = sheet_pack_passes[pass_type]
+                if torch.is_tensor(pack_batch) and pack_batch.ndim == 4 and int(pack_batch.shape[0]) > 0:
+                    shape = tuple(int(value) for value in pack_batch.shape[1:3])
+                    if expected_shape is None:
+                        expected_shape = shape
+                    elif shape != expected_shape:
+                        if not _compatible_control_aspect(shape, expected_shape):
+                            raise ValueError(f"{slot} sheet_pack has aspect {shape[1]}x{shape[0]}, but earlier control packs use {expected_shape[1]}x{expected_shape[0]}; recapture with matching framing")
+                        pack_batch = _resize_control_frames(pack_batch, expected_shape, pass_type)
+                        shape = expected_shape
+                    pack_frames = sheet_pack.get("frames") or []
+                    for f_idx in range(int(pack_batch.shape[0])):
+                        f_meta = pack_frames[f_idx] if f_idx < len(pack_frames) else {}
+                        frames.append(pack_batch[f_idx:f_idx + 1, ..., :3].detach().to(dtype=torch.float32))
+                        sources.append({
+                            "slot": str(slot),
+                            "output_index": len(frames) - 1,
+                            "frame_id": str(f_meta.get("id") or f"frame_{f_idx + 1}"),
+                            "label": str(f_meta.get("label") or f"Angle {f_idx + 1}"),
+                            "pose_name": str(f_meta.get("pose_name") or ""),
+                            "angle_deg": float(f_meta.get("angle_deg") or 0.0),
+                            "width": shape[1],
+                            "height": shape[0],
+                        })
+                    continue
+                if sheet_pack_active:
+                    raise ValueError(f"{slot} sheet_pack pass {pass_type!r} is missing or is not a non-empty IMAGE batch; recapture the Sheet Pack or send a single pose")
+
+            passes = manifest.get("passes", [])
+            required_source_passes = {"label_id", "color_id"} if pass_type == "color_id" else {pass_type}
+            if isinstance(passes, list) and not passes:
+                raise ValueError(f"{slot} has no captured control passes; pose the Poser node and click Send to node before queueing")
+            if isinstance(passes, list) and not required_source_passes.intersection(str(item) for item in passes):
+                raise ValueError(f"{slot} does not contain the requested {pass_type!r} pass; available passes: {', '.join(str(item) for item in passes)}")
+            frame = control_pack.get(pass_type)
+            if frame is None or not torch.is_tensor(frame) or len(frame.shape) != 4 or int(frame.shape[0]) != 1:
+                raise ValueError(f"{slot} pass {pass_type!r} is missing or is not one IMAGE frame")
+            shape = tuple(int(value) for value in frame.shape[1:3])
+            if expected_shape is None:
+                expected_shape = shape
+            elif shape != expected_shape:
+                if not _compatible_control_aspect(shape, expected_shape):
+                    raise ValueError(f"{slot} has aspect {shape[1]}x{shape[0]}, but earlier control packs use {expected_shape[1]}x{expected_shape[0]}; use matching Poser render aspect ratios")
+                frame = _resize_control_frames(frame, expected_shape, pass_type)
+                shape = expected_shape
+            frames.append(frame[..., :3].detach().to(dtype=torch.float32))
+            sources.append({
+                "slot": str(slot),
+                "output_index": len(frames) - 1,
+                "width": shape[1],
+                "height": shape[0],
+                "source_width": int(manifest.get("width", shape[1]) or shape[1]),
+                "source_height": int(manifest.get("height", shape[0]) or shape[0]),
+                "object_count": int(manifest.get("object_count", 0) or 0),
+                "people_count": int(manifest.get("people_count", 0) or 0),
+                "passes": list(passes) if isinstance(passes, list) else [],
+            })
+        batch = torch.cat(frames, dim=0).clamp(0, 1).contiguous()
+        height, width = int(batch.shape[1]), int(batch.shape[2])
+        report = {
+            "schema": "character-designer-pose-control-batch/v1",
+            "pass_type": pass_type,
+            "image_count": int(batch.shape[0]),
+            "width": width,
+            "height": height,
+            "order": sources,
+            "mapping_note": "control_images batch index equals output_index; connect slots in planned sheet-cell order for cell_order mapping",
+        }
+        return io.NodeOutput(
+            batch,
+            json.dumps(report, ensure_ascii=False, sort_keys=True, separators=(",", ":")),
+            int(batch.shape[0]),
+            width,
+            height,
         )
 
 

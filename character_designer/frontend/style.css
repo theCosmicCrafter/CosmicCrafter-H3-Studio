@@ -189,6 +189,20 @@ canvas {
     background: rgba(255,255,255,0.02);
 }
 
+.scene-panel-hint {
+    padding: 7px 12px;
+    font-size: 10.5px;
+    line-height: 1.35;
+    color: var(--text-secondary);
+    border-bottom: 1px solid var(--border-color);
+    background: rgba(255,255,255,0.015);
+}
+
+.scene-panel-hint b {
+    color: var(--text-primary);
+    font-weight: 650;
+}
+
 .scene-list {
     list-style: none;
     margin: 0;
@@ -2235,7 +2249,8 @@ input[type="text"]::placeholder {
         flex-wrap: wrap;
         white-space: normal;
         justify-content: center;
-        row-gap: 6px;
+        gap: 4px;
+        row-gap: 5px;
         width: calc(100vw - 12px);
         max-width: calc(100vw - 12px);
         box-sizing: border-box;
@@ -2243,7 +2258,7 @@ input[type="text"]::placeholder {
         overflow-x: hidden;
         overflow-y: auto;
         bottom: 6px;
-        padding: 6px 8px;
+        padding: 5px 8px;
     }
     .dock-break {
         display: block;
@@ -2251,6 +2266,13 @@ input[type="text"]::placeholder {
         height: 0;
     }
     .dock-divider { display: none; }
+}
+
+@media (max-width: 900px), (max-height: 560px) {
+    .dock-group { padding: 0 4px; }
+    .dock-group--bg > .dock-label,
+    .dock-group--save > .dock-label { display: none; }
+    #turntable-preset { max-width: 118px; }
 }
 
 /* Truly compact nodes additionally shrink labels/padding and hide secondary
@@ -2295,4 +2317,37 @@ input[type="text"]::placeholder {
     border-radius: 3px !important;
 }
 .plp-builtin-pose .plp-item-name { color: var(--text-primary); }
+
+.dock-btn--photo {
+    border-color: rgba(56, 189, 248, 0.35);
+    color: var(--cyan);
+}
+.dock-btn--photo:hover {
+    background: rgba(56, 189, 248, 0.16);
+}
+.dock-btn--pack {
+    border-color: rgba(45, 212, 191, 0.4);
+    color: var(--green);
+}
+.dock-btn--pack:hover {
+    background: rgba(45, 212, 191, 0.16);
+}
+.photo-drop-overlay {
+    display: none;
+    position: fixed;
+    inset: 12px;
+    z-index: 999;
+    border: 2px dashed rgba(56, 189, 248, 0.85);
+    border-radius: 12px;
+    background: rgba(14, 18, 26, 0.78);
+    color: #e0f2fe;
+    font-size: 15px;
+    font-weight: 600;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+}
+.photo-drop-overlay.active {
+    display: flex;
+}
 

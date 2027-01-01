@@ -20,6 +20,15 @@ const VIEWS = [
   ["breasts", "Breasts"], ["groin", "Groin"], ["butt", "Butt"],
 ].map(([key, label]) => ({ key, label }));
 
+const VIEW_VARIANT_AXIS = {
+  front: "pose", "three-quarter": "pose", "three-quarter-right": "pose", profile: "pose",
+  "profile-left": "pose", "profile-right": "pose", "three-quarter-back": "pose", back: "pose",
+  "high-angle": "pose", "low-angle": "pose", "over-shoulder": "pose",
+  face: "expression", portrait: "expression", "portrait-three-quarter": "expression",
+  "face-profile": "expression", "face-profile-left": "expression", "face-profile-right": "expression",
+  "face-three-quarter": "expression", eyes: "expression", mouth: "expression",
+};
+
 const EXPRESSIONS = [
   ["neutral", "Neutral"], ["smile", "Smile"], ["smirk", "Smirk"], ["frown", "Frown"],
   ["anger", "Anger"], ["fear", "Fear"], ["surprised", "Surprised"], ["embarrassed", "Embarrassed"],
@@ -55,11 +64,12 @@ const ASPECTS = ["3:4", "9:16", "2:3", "1:1", "4:3", "3:2", "16:9", "21:9"];
 const COMMON_HIDDEN_WIDGETS = [
   "character_description", "negative_prompt", "reference_roles", "reference_style", "prompt_style",
   "embed_negative_in_prompt", "sheet_name",
-  "batch_width", "batch_height", "batch_seed", "batch_steps", "batch_cfg", "batch_sampler", "batch_scheduler", "batch_seed_mode", "batch_reference_mode", "batch_reference_end_percent",
+  "batch_width", "batch_height", "batch_seed", "batch_steps", "batch_cfg", "batch_sampler", "batch_scheduler", "batch_seed_mode", "batch_reference_mode", "batch_reference_end_percent", "batch_cache_mode",
 ];
 const HIDDEN_POSE_WIDGETS = [
   ...COMMON_HIDDEN_WIDGETS,
   "sheet_mode", "pose_set", "custom_poses", "view_set", "custom_views", "medium",
+  "pose_control_images", "pose_control_net", "pose_control_method", "pose_control_map_mode", "pose_control_strength", "pose_control_start_percent", "pose_control_end_percent", "pose_reference_encoder",
   "layout", "columns", "short_edge", "aspect", "gap", "padding", "captions", "background", "background_color", "fit",
 ];
 const HIDDEN_EXPRESSION_WIDGETS = [
@@ -84,7 +94,9 @@ function injectStyle() {
 .cdsp-card-label{font-size:10px;line-height:1.15;text-align:center;min-height:22px;display:flex;align-items:center;color:#d7e4ee}.cdsp-check{position:absolute;top:5px;right:5px;width:16px;height:16px;border-radius:50%;display:grid;place-items:center;background:#23bd90;color:white;font-size:11px;opacity:0;box-shadow:0 1px 4px rgba(0,0,0,.35)}.cdsp-card.selected .cdsp-check{opacity:1}
 .cdsp-detail{margin-top:8px;border-top:1px solid #2c3d4c;padding-top:8px}.cdsp-tabs{display:flex;gap:4px;border-bottom:1px solid #314557;margin-bottom:8px}.cdsp-tab{border:1px solid transparent;border-bottom:none;background:transparent;color:#91a8ba;border-radius:8px 8px 0 0;padding:6px 10px;cursor:pointer}.cdsp-tab.active{color:#d9fff4;background:#16252e;border-color:#314557;margin-bottom:-1px}.cdsp-tab:hover{color:#d5e6f0}
 .cdsp-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.cdsp-control{min-width:0}.cdsp-control>label{display:block;color:#8fa7ba;font-size:10px;margin:0 1px 3px}.cdsp-control select,.cdsp-control input[type=number],.cdsp-control input[type=text],.cdsp-control textarea{width:100%;background:#0e161e;color:#dce8f1;border:1px solid #3a4e61;border-radius:8px;padding:6px 7px;outline:none}.cdsp-control select:focus,.cdsp-control input:focus,.cdsp-control textarea:focus{border-color:#2abb98}.cdsp-control textarea{min-height:76px;resize:vertical;line-height:1.35}.cdsp-control textarea.short{min-height:54px}.cdsp-control input[type=color]{width:100%;height:31px;padding:2px;background:#0e161e;border:1px solid #3a4e61;border-radius:8px}.cdsp-checkrow{display:flex!important;align-items:center;gap:6px;color:#c8d9e5!important;font-size:11px!important;padding-top:5px}.cdsp-wide2{grid-column:1/-1}
-.cdsp-previewwrap{margin-top:9px}.cdsp-preview-head{display:flex;justify-content:space-between;color:#93abbe;font-size:10px;text-transform:uppercase;letter-spacing:.05em;margin-bottom:5px}.cdsp-preview{position:relative;width:100%;overflow:hidden;border-radius:9px;border:1px solid #344858;background:#0d141b;margin:0 auto}.cdsp-cell{position:absolute;overflow:hidden;border:1px solid rgba(125,156,178,.5);background:#18232c;display:flex;flex-direction:column;align-items:center;justify-content:flex-end}.cdsp-cell-art{position:absolute;inset:1px 1px 15px;display:grid;place-items:center;color:#bfcad4;opacity:.92}.cdsp-cell-art svg{width:100%;height:100%}.cdsp-cell>span{position:relative;z-index:2;width:100%;padding:1px 2px;color:#a9bdcc;background:rgba(8,13,18,.72);font-size:8px;line-height:1.1;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cdsp-caption{position:absolute;left:0;right:0;bottom:12px;height:1px;background:rgba(126,157,179,.35)}
+.cdsp-previewwrap{margin-top:9px}.cdsp-preview-head{display:flex;justify-content:space-between;color:#93abbe;font-size:10px;text-transform:uppercase;letter-spacing:.05em;margin-bottom:5px}.cdsp-preview{position:relative;width:100%;overflow:hidden;border-radius:9px;border:1px solid #344858;background:#0d141b;margin:0 auto}.cdsp-cell{position:absolute;overflow:hidden;border:1px solid rgba(125,156,178,.5);background:#18232c;padding:0;color:inherit;font:inherit;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;cursor:pointer;transition:border-color .1s}.cdsp-cell:hover{border-color:#78c2ad}.cdsp-cell.selected{border-color:#28c99e;box-shadow:inset 0 0 0 1px rgba(40,201,158,.45)}
+.cdsp-inspector{margin-top:6px;padding:5px 8px;border:1px solid #2e4254;border-radius:7px;background:#101820;color:#c8d9e5;font-size:10px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.cdsp-extrabar{display:flex;gap:6px;align-items:center;margin-top:6px}.cdsp-extrabar input{flex:1;min-width:120px;background:#0e161e;color:#dce8f1;border:1px solid #3a4e61;border-radius:8px;padding:5px 7px;outline:none}.cdsp-extrabar input:focus{border-color:#2abb98}.cdsp-seedrow{display:flex;gap:4px;align-items:center}.cdsp-seedrow input{flex:1;min-width:0}.cdsp-seedbtn{padding:5px 7px;flex:none}.cdsp-cell-art{position:absolute;inset:1px 1px 15px;display:grid;place-items:center;color:#bfcad4;opacity:.92}.cdsp-cell-art svg{width:100%;height:100%}.cdsp-cell>span{position:relative;z-index:2;width:100%;padding:1px 2px;color:#a9bdcc;background:rgba(8,13,18,.72);font-size:8px;line-height:1.1;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cdsp-caption{position:absolute;left:0;right:0;bottom:12px;height:1px;background:rgba(126,157,179,.35)}
 .cdsp-foot{display:flex;justify-content:space-between;gap:8px;border-top:1px solid #2c3d4c;color:#8fa7ba;font-size:10px;margin-top:9px;padding-top:7px}.cdsp-warn{color:#e7bc73}
 .cdsp.wide{display:block}.cdsp.wide .cdsp-grid{grid-template-columns:repeat(auto-fill,minmax(92px,1fr));max-height:330px}.cdsp.wide .cdsp-grid.compact{max-height:208px}.cdsp.wide .cdsp-controls{grid-template-columns:repeat(4,minmax(0,1fr))}.cdsp.wide .cdsp-matrix{display:grid;grid-template-columns:1fr 1fr;gap:8px}.cdsp-hint{color:#8fa7ba;font-size:10px;line-height:1.35;margin:6px 0}
 `;
@@ -92,14 +104,26 @@ function injectStyle() {
 }
 
 function splitKeys(value) {
-  return String(value || "").replace(/\n/g, ",").replace(/;/g, ",").split(",").map(x => x.trim().toLowerCase()).filter(Boolean);
+  return String(value || "").replace(/\n/g, ",").replace(/;/g, ",").split(",").map(x => x.trim().toLowerCase().replace(/\s+/g, "-")).filter(Boolean);
+}
+function splitControlLabels(value) {
+  return String(value || "").replace(/\n/g, ",").replace(/;/g, ",").split(",").map(x => x.trim()).filter(Boolean);
 }
 function sameKeys(a, b) {
   return a.length === b.length && a.every((value, index) => value === b[index]);
 }
-function uniqueCanonical(keys, canonical) {
-  const wanted = new Set(keys);
-  return canonical.map(x => x.key).filter(key => wanted.has(key));
+function normalizeSelectionKeys(keys, canonical, allowExtra = false, preserveOrder = false) {
+  const seen = new Set();
+  const deduped = [];
+  for (const key of keys) {
+    if (key && !seen.has(key)) { seen.add(key); deduped.push(key); }
+  }
+  const canonicalSet = new Set(canonical.map(x => x.key));
+  if (preserveOrder) return allowExtra ? deduped : deduped.filter(key => canonicalSet.has(key));
+  const ordered = canonical.map(x => x.key).filter(key => seen.has(key));
+  if (!allowExtra) return ordered;
+  for (const key of deduped) if (!canonicalSet.has(key)) ordered.push(key);
+  return ordered;
 }
 function findPreset(keys, presets) {
   for (const [name, values] of Object.entries(presets)) if (sameKeys(keys, values)) return name;
@@ -111,6 +135,12 @@ function widget(node, name) {
 function widgetValue(node, name, fallback = "") {
   const item = widget(node, name);
   return item && item.value !== undefined ? item.value : fallback;
+}
+function numericWidgetValue(node, name, fallback) {
+  const raw = widgetValue(node, name, fallback);
+  if (raw === "" || raw === null || raw === undefined) return fallback;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) ? parsed : fallback;
 }
 function graphTransaction(node, change) {
   const graph = node.graph;
@@ -291,13 +321,25 @@ function canvasSize(shortEdge, aspect) {
   else { width = short; height = Math.round(short / ratio); }
   return [Math.max(32, Math.floor(width / 16) * 16), Math.max(32, Math.floor(height / 16) * 16)];
 }
+function roundHalfEven(value) {
+  const floor = Math.floor(value);
+  const fraction = value - floor;
+  if (fraction < 0.5) return floor;
+  if (fraction > 0.5) return floor + 1;
+  return floor % 2 === 0 ? floor : floor + 1;
+}
+function captionBandHeight(captions, canvas) {
+  if (!captions) return 0;
+  const short = Math.max(256, Math.min(canvas[0], canvas[1]));
+  return short <= 1536 ? 22 : Math.min(48, roundHalfEven(22 * (short / 1536)));
+}
 function layoutRects(count, state) {
   const [sheetW, sheetH] = canvasSize(state.shortEdge, state.aspect);
   const pad = Math.max(0, Number(state.padding) || 0);
   const gap = Math.max(0, Number(state.gap) || 0);
   const contentW = Math.max(32, sheetW - 2 * pad);
   const contentH = Math.max(32, sheetH - 2 * pad);
-  if (!count) return { canvas: [sheetW, sheetH], rects: [] };
+  if (!count) return { canvas: [sheetW, sheetH], rects: [], captionBand: 0 };
   let columns = Math.max(1, Number(state.columns) || 1);
   let rows;
   if (state.layout === "turnaround") { columns = count; rows = 1; }
@@ -306,7 +348,11 @@ function layoutRects(count, state) {
   const totalColumns = state.layout === "hero-left" ? columns + 1 : columns;
   const colW = (contentW - gap * (totalColumns - 1)) / totalColumns;
   const rowH = (contentH - gap * (rows - 1)) / rows;
-  const captionBand = state.captions ? 22 : 0;
+  const rawCaptionBand = Math.max(0, Math.min(
+    captionBandHeight(state.captions, [sheetW, sheetH]),
+    Math.floor(rowH - 32)
+  ));
+  const captionBand = rawCaptionBand >= 14 ? rawCaptionBand : 0;
   const rects = [];
   for (let position = 0; position < count; position++) {
     let col, row, colSpan = 1, rowSpan = 1;
@@ -317,64 +363,102 @@ function layoutRects(count, state) {
       row = Math.floor(slot / columns);
     } else if (state.layout === "turnaround") { col = position; row = 0; }
     else { col = position % columns; row = Math.floor(position / columns); }
-    const x = pad + Math.round(col * (colW + gap));
-    const y = pad + Math.round(row * (rowH + gap));
-    const w = Math.round(colW * colSpan + gap * (colSpan - 1));
-    let h = Math.round(rowH * rowSpan + gap * (rowSpan - 1));
+    const x = pad + roundHalfEven(col * (colW + gap));
+    const y = pad + roundHalfEven(row * (rowH + gap));
+    const w = roundHalfEven(colW * colSpan + gap * (colSpan - 1));
+    let h = roundHalfEven(rowH * rowSpan + gap * (rowSpan - 1));
     if (captionBand) h -= captionBand;
     rects.push([x, y, Math.max(32, w), Math.max(32, h)]);
   }
-  return { canvas: [sheetW, sheetH], rects };
+  return { canvas: [sheetW, sheetH], rects, captionBand };
 }
 function readLayout(node) {
   return {
-    layout: widgetValue(node, "layout", "grid"), columns: Number(widgetValue(node, "columns", 5)) || 5,
-    shortEdge: Number(widgetValue(node, "short_edge", 1536)) || 1536, aspect: widgetValue(node, "aspect", "3:2"),
-    gap: Number(widgetValue(node, "gap", 16)) || 0, padding: Number(widgetValue(node, "padding", 24)) || 0,
+    layout: widgetValue(node, "layout", "grid"), columns: numericWidgetValue(node, "columns", 5),
+    shortEdge: numericWidgetValue(node, "short_edge", 1536), aspect: widgetValue(node, "aspect", "3:2"),
+    gap: numericWidgetValue(node, "gap", 16), padding: numericWidgetValue(node, "padding", 24),
     captions: widgetValue(node, "captions", true) === true, background: widgetValue(node, "background", "neutral"),
     backgroundColor: widgetValue(node, "background_color", "#101014"), fit: widgetValue(node, "fit", "contain"),
     medium: widgetValue(node, "medium", "photo"),
   };
 }
 function selectionConfig(type, kind) {
-  if (type === "expression") return { items: EXPRESSIONS, presets: EXPRESSION_PRESETS, setWidget: "expression_set", customWidget: "custom_expressions", icon: "expression" };
-  if (kind === "view") return { items: VIEWS, presets: VIEW_PRESETS, setWidget: "view_set", customWidget: "custom_views", icon: "view" };
-  return { items: POSES, presets: POSE_PRESETS, setWidget: "pose_set", customWidget: "custom_poses", icon: "pose" };
+  if (type === "expression") return { items: EXPRESSIONS, presets: EXPRESSION_PRESETS, setWidget: "expression_set", customWidget: "custom_expressions", icon: "expression", allowExtra: true };
+  if (kind === "view") return { items: VIEWS, presets: VIEW_PRESETS, setWidget: "view_set", customWidget: "custom_views", icon: "view", allowExtra: false };
+  return { items: POSES, presets: POSE_PRESETS, setWidget: "pose_set", customWidget: "custom_poses", icon: "pose", allowExtra: false };
 }
 function readSelection(node, config) {
   const preset = widgetValue(node, config.setWidget, "custom");
+  if (config.setWidget === "pose_set" && preset === "from_control") {
+    const labels = splitControlLabels(widgetValue(node, config.customWidget, ""));
+    return labels.length ? labels : ["Control Pose 1"];
+  }
   if (preset !== "custom" && config.presets[preset]) return [...config.presets[preset]];
-  return uniqueCanonical(splitKeys(widgetValue(node, config.customWidget, "")), config.items);
+  return normalizeSelectionKeys(splitKeys(widgetValue(node, config.customWidget, "")), config.items, Boolean(config.allowExtra), true);
 }
 function writeSelection(node, config, keys) {
-  const canonical = uniqueCanonical(keys, config.items);
-  const preset = findPreset(canonical, config.presets);
+  const normalized = normalizeSelectionKeys(keys, config.items, Boolean(config.allowExtra), true);
+  const preset = findPreset(normalized, config.presets);
   if (preset !== "custom") setWidget(node, config.setWidget, preset);
   else {
     setWidget(node, config.setWidget, "custom");
-    setWidget(node, config.customWidget, canonical.join(","));
+    setWidget(node, config.customWidget, normalized.join(","));
   }
+}
+function deferPlannerRender(node) {
+  setTimeout(() => node._cdspRender?.(), 0);
 }
 function selectionCount(node, type) {
   if (type === "expression") return readSelection(node, selectionConfig(type)).length;
   const mode = widgetValue(node, "sheet_mode", "pose_sheet");
   const poses = readSelection(node, selectionConfig(type, "pose")).length;
   const views = readSelection(node, selectionConfig(type, "view")).length;
-  if (mode === "pose_sheet") return poses;
+  if (mode === "pose_sheet") {
+    const activeView = readSelection(node, selectionConfig(type, "view"))[0] || "front";
+    return (VIEW_VARIANT_AXIS[activeView] || "single") === "pose" ? poses : (poses ? 1 : 0);
+  }
   if (mode === "view_sheet") return views;
   return poses * views;
 }
 function cellDescriptors(node, type) {
-  if (type === "expression") return readSelection(node, selectionConfig(type)).map(key => ({ key, iconKind: "expression", label: EXPRESSIONS.find(x => x.key === key)?.label || key }));
+  if (type === "expression") {
+    const view = widgetValue(node, "view", "face");
+    return readSelection(node, selectionConfig(type)).map(key => {
+      const known = EXPRESSIONS.find(x => x.key === key);
+      return { key, iconKind: "expression", label: known ? known.label : key, id: `${view}-neutral-${key}` };
+    });
+  }
   const mode = widgetValue(node, "sheet_mode", "pose_sheet");
   const poses = readSelection(node, selectionConfig(type, "pose"));
   const views = readSelection(node, selectionConfig(type, "view"));
+  const explicitControlLabels = splitControlLabels(widgetValue(node, "custom_poses", ""));
   const poseLabel = key => POSES.find(x => x.key === key)?.label || key;
   const viewLabel = key => VIEWS.find(x => x.key === key)?.label || key;
-  if (mode === "pose_sheet") return poses.map(key => ({ key, iconKind: "pose", label: poseLabel(key) }));
-  if (mode === "view_sheet") return views.map(key => ({ key, iconKind: "view", label: viewLabel(key) }));
+  if (mode === "pose_sheet") {
+    const activeView = views[0] || "front";
+    const fromControl = widgetValue(node, "pose_set", "") === "from_control";
+    if (!poses.length) return [];
+    if ((VIEW_VARIANT_AXIS[activeView] || "single") !== "pose") {
+      if (fromControl) {
+        return [{ key: activeView, iconKind: "view", label: `${poses[0] || "Control Pose 1"} · ${viewLabel(activeView)}`, id: "control-1" }];
+      }
+      return [{ key: activeView, iconKind: "view", label: `${poseLabel("neutral")} · ${viewLabel(activeView)}`, id: `${activeView}-neutral-neutral` }];
+    }
+    return poses.map((key, index) => ({ key, iconKind: "pose", label: poseLabel(key), id: fromControl ? `control-${index + 1}` : `${activeView}-${key}-neutral` }));
+  }
+  const fromControl = widgetValue(node, "pose_set", "") === "from_control";
+  if (mode === "view_sheet") {
+    return views.map((key, index) => fromControl
+      ? { key, iconKind: "view", label: `${poses[index] || `Control Pose ${index + 1}`} · ${viewLabel(key)}`, id: `control-${index + 1}` }
+      : { key, iconKind: "view", label: viewLabel(key), id: `${key}-neutral-neutral` });
+  }
   const cells = [];
-  for (const view of views) for (const pose of poses) cells.push({ key: view, pose, iconKind: "view", label: `${viewLabel(view)} · ${poseLabel(pose)}` });
+  let controlIndex = 0;
+  for (const view of views) for (const pose of poses) {
+    controlIndex += 1;
+    const generatedControlLabel = fromControl && !explicitControlLabels.length ? `Control Pose ${controlIndex}` : poseLabel(pose);
+    cells.push({ key: view, pose, iconKind: "view", label: `${viewLabel(view)} · ${generatedControlLabel}`, id: fromControl ? `control-${controlIndex}` : `${view}-${pose}-neutral` });
+  }
   return cells;
 }
 function makeSelect(options, current, onChange) {
@@ -402,7 +486,12 @@ function control(labelText, input, wide = false) {
 function numberInput(value, min, max, step, onChange) {
   const input = document.createElement("input");
   input.type = "number"; input.min = min; input.max = max; input.step = step; input.value = value;
-  input.addEventListener("change", () => onChange(Math.max(min, Math.min(max, Number(input.value) || min))));
+  input.addEventListener("change", () => {
+    const parsed = Number(input.value);
+    const clamped = Math.max(min, Math.min(max, Number.isFinite(parsed) ? parsed : min));
+    input.value = clamped;
+    onChange(clamped);
+  });
   return input;
 }
 function textInput(node, name, multiline = false, placeholder = "") {
@@ -432,6 +521,20 @@ function makeCardSection(node, type, kind, title, compact) {
   const section = el("div", "cdsp-section");
   const head = el("div", "cdsp-section-title");
   head.append(el("span", "", title), el("span", "", `${selected.length} selected`));
+  if (kind === "pose" && widgetValue(node, "pose_set", "") === "from_control") {
+    section.append(head);
+    const labelInput = document.createElement("textarea");
+    labelInput.value = widgetValue(node, "custom_poses", "");
+    labelInput.placeholder = "Control pose labels, one per line or comma-separated";
+    labelInput.rows = 4;
+    labelInput.spellcheck = false;
+    labelInput.addEventListener("change", () => {
+      setWidget(node, "custom_poses", labelInput.value);
+      deferPlannerRender(node);
+    });
+    section.append(labelInput, el("div", "cdsp-hint", "Labels are preserved in order and matched to the connected control frames. Leave blank to resolve the control batch count when the backend executes."));
+    return section;
+  }
   const grid = el("div", `cdsp-grid${compact ? " compact" : ""}`);
   for (const item of config.items) {
     const card = el("button", `cdsp-card${selected.includes(item.key) ? " selected" : ""}`);
@@ -446,10 +549,38 @@ function makeCardSection(node, type, kind, title, compact) {
       const current = readSelection(node, config);
       const next = current.includes(item.key) ? current.filter(key => key !== item.key) : [...current, item.key];
       writeSelection(node, config, next);
+      node._cdspRender?.();
     });
     grid.append(card);
   }
   section.append(head, grid);
+  if (type === "expression") {
+    const canonicalSet = new Set(config.items.map(x => x.key));
+    const extras = selected.filter(key => !canonicalSet.has(key));
+    const extraBar = el("div", "cdsp-extrabar");
+    const capBtn = el("button", `cdsp-mode${extras.includes("captured") ? " active" : ""}`, extras.includes("captured") ? "✓ captured" : "+ captured");
+    capBtn.type = "button";
+    capBtn.title = "Include 'captured' expression from connected Expression Capture / Preset node";
+    capBtn.addEventListener("click", () => {
+      const current = readSelection(node, config);
+      const next = current.includes("captured") ? current.filter(k => k !== "captured") : [...current, "captured"];
+      writeSelection(node, config, next);
+      node._cdspRender?.();
+    });
+    const extraInput = document.createElement("input");
+    extraInput.type = "text";
+    extraInput.value = extras.join(", ");
+    extraInput.placeholder = "Extra/captured keys (e.g. captured, my-smile)";
+    extraInput.spellcheck = false;
+    extraInput.addEventListener("change", () => {
+      const current = readSelection(node, config).filter(k => canonicalSet.has(k));
+      const typed = splitKeys(extraInput.value);
+      writeSelection(node, config, [...current, ...typed]);
+      deferPlannerRender(node);
+    });
+    extraBar.append(capBtn, extraInput);
+    section.append(extraBar);
+  }
   return section;
 }
 function makePresetControl(node, type, kind) {
@@ -460,21 +591,27 @@ function makePresetControl(node, type, kind) {
     ? [["basic_6", "Basic · 6 expressions"], ["extended_12", "Extended · 12 expressions"], ["all_22", "All · 22 expressions"], ["custom", "Custom expressions"]]
     : kind === "view"
       ? [["front_only", "Front view only"], ["core_4_views", "Core · 4 views"], ["classic_13_views", "Classic · 13 views"], ["all_safe_views", "All safe views"], ["custom", "Custom views"]]
-      : [["all_13", "All · 13 poses"], ["basic_5", "Basic · 5 poses"], ["action_6", "Action · 6 poses"], ["custom", "Custom poses"]];
+      : [["all_13", "All · 13 poses"], ["basic_5", "Basic · 5 poses"], ["action_6", "Action · 6 poses"], ["from_control", "From connected control"], ["custom", "Custom poses"]];
   for (const [value, label] of presetLabels) {
     const option = document.createElement("option"); option.value = value; option.textContent = label; select.append(option);
   }
   select.value = widgetValue(node, config.setWidget, "custom");
+  select.dataset.cdspPresetKind = `${type}-${kind}`;
   select.addEventListener("change", () => {
+    const hadFocus = document.activeElement === select;
     const value = select.value;
-    if (value !== "custom" && config.presets[value]) writeSelection(node, config, config.presets[value]);
+    if (value === "from_control") setWidget(node, config.setWidget, value);
+    else if (value !== "custom" && config.presets[value]) writeSelection(node, config, config.presets[value]);
     else setWidget(node, config.setWidget, "custom");
+    node._cdspRender?.();
+    if (hadFocus) node._cdspHost?.querySelector(`select[data-cdsp-preset-kind="${type}-${kind}"]`)?.focus();
   });
   return select;
 }
 function makeLayoutPreview(node, type, layout, cells) {
   const geometry = layoutRects(cells.length, layout);
   const [sheetW, sheetH] = geometry.canvas;
+  const captionBand = geometry.captionBand || 0;
   const previewWrap = el("div", "cdsp-previewwrap");
   const previewHead = el("div", "cdsp-preview-head");
   const pixels = sheetW * sheetH;
@@ -485,21 +622,44 @@ function makeLayoutPreview(node, type, layout, cells) {
   preview.style.aspectRatio = `${sheetW} / ${sheetH}`;
   preview.style.height = ratio >= 1 ? "auto" : "190px";
   if (ratio >= 1) preview.style.maxHeight = "190px";
+  let selectedIdx = Number.isInteger(node._cdspSelectedPreviewIndex) ? node._cdspSelectedPreviewIndex : -1;
+  if (selectedIdx >= geometry.rects.length) selectedIdx = -1;
   geometry.rects.forEach((rect, index) => {
-    const cell = el("div", "cdsp-cell");
+    const cell = el("button", `cdsp-cell${selectedIdx === index ? " selected" : ""}`);
+    cell.type = "button";
+    cell.setAttribute("aria-pressed", selectedIdx === index ? "true" : "false");
+    cell.setAttribute("aria-label", `Inspect preview cell ${index + 1}: ${(cells[index] || {}).label || `Cell ${index + 1}`}`);
+    cell.dataset.cdspCellIndex = String(index);
     Object.assign(cell.style, {
       left: `${rect[0] / sheetW * 100}%`, top: `${rect[1] / sheetH * 100}%`,
-      width: `${rect[2] / sheetW * 100}%`, height: `${(rect[3] + (layout.captions ? 22 : 0)) / sheetH * 100}%`,
+      width: `${rect[2] / sheetW * 100}%`, height: `${(rect[3] + captionBand) / sheetH * 100}%`,
     });
     const art = el("span", "cdsp-cell-art");
     const descriptor = cells[index] || { iconKind: "pose", key: "neutral" };
     art.innerHTML = iconFor(descriptor.iconKind, descriptor.key);
     cell.append(art);
-    if (layout.captions) cell.append(el("i", "cdsp-caption"));
+    if (captionBand > 0) cell.append(el("i", "cdsp-caption"));
     cell.append(el("span", "", descriptor.label || `Cell ${index + 1}`));
+    cell.addEventListener("click", () => {
+      const hadFocus = document.activeElement === cell;
+      node._cdspSelectedPreviewIndex = node._cdspSelectedPreviewIndex === index ? -1 : index;
+      node._cdspRender?.();
+      if (hadFocus) node._cdspHost?.querySelector(`[data-cdsp-cell-index="${index}"]`)?.focus();
+    });
     preview.append(cell);
   });
-  previewWrap.append(previewHead, preview, el("div", "cdsp-hint", "A prompt layout guide. Exact geometry and generation quality are not guaranteed."));
+  previewWrap.append(previewHead, preview);
+  if (selectedIdx >= 0 && geometry.rects[selectedIdx]) {
+    const r = geometry.rects[selectedIdx];
+    const desc = cells[selectedIdx] || {};
+    const inspector = el("div", "cdsp-inspector");
+    inspector.append(
+      el("span", "", `Cell #${selectedIdx + 1} (index ${selectedIdx}) · ${desc.id || `cell-${selectedIdx + 1}`}`),
+      el("span", "", `${r[2]}×${r[3]} px · ${desc.label || ""}`),
+    );
+    previewWrap.append(inspector);
+  }
+  previewWrap.append(el("div", "cdsp-hint", "Click or tab to a preview panel to inspect its cell index and planned pixel dimensions."));
   return previewWrap;
 }
 function makeDetailPanel(node, type, layout, cells) {
@@ -510,7 +670,7 @@ function makeDetailPanel(node, type, layout, cells) {
   for (const [id, label] of [["layout", "Layout"], ["style", "Style"], ["prompt", "Prompts"], ["advanced", "Settings"]]) {
     const tab = el("button", `cdsp-tab${active === id ? " active" : ""}`, label);
     tab.type = "button";
-    tab.addEventListener("click", () => { node._cdspActiveTab = id; });
+    tab.addEventListener("click", () => { node._cdspActiveTab = id; node._cdspRender?.(); });
     tabs.append(tab);
   }
   const controls = el("div", "cdsp-controls");
@@ -548,31 +708,65 @@ function makeDetailPanel(node, type, layout, cells) {
     controls.append(control("Reference style", makeSelect([["plain_roles", "Plain roles"], ["h3_tags", "H3 picture tags"], ["none", "None"]], widgetValue(node, "reference_style", "plain_roles"), value => setWidget(node, "reference_style", value)), true));
     controls.append(control("Prompt style", makeSelect([["model_agnostic", "Model agnostic"], ["h3_structured", "H3 structured"]], widgetValue(node, "prompt_style", "model_agnostic"), value => setWidget(node, "prompt_style", value)), true));
     controls.append(checkboxControl("Embed negative in positive", widgetValue(node, "embed_negative_in_prompt", false) === true, value => setWidget(node, "embed_negative_in_prompt", value)), true);
-    controls.append(control("Batch width", numberInput(Number(widgetValue(node, "batch_width", 768)) || 768, 256, 4096, 16, value => setWidget(node, "batch_width", value))));
-    controls.append(control("Batch height", numberInput(Number(widgetValue(node, "batch_height", 1024)) || 1024, 256, 4096, 16, value => setWidget(node, "batch_height", value))));
-    controls.append(control("Batch seed", numberInput(Number(widgetValue(node, "batch_seed", 0)) || 0, 0, Number.MAX_SAFE_INTEGER, 1, value => setWidget(node, "batch_seed", value))));
-    controls.append(control("Steps", numberInput(Number(widgetValue(node, "batch_steps", 16)) || 16, 1, 10000, 1, value => setWidget(node, "batch_steps", value))));
-    controls.append(control("CFG", numberInput(Number(widgetValue(node, "batch_cfg", 1)) || 1, 0, 100, 0.1, value => setWidget(node, "batch_cfg", value))));
+    controls.append(control("Batch width", numberInput(numericWidgetValue(node, "batch_width", 768), 256, 4096, 16, value => setWidget(node, "batch_width", value))));
+    controls.append(control("Batch height", numberInput(numericWidgetValue(node, "batch_height", 1024), 256, 4096, 16, value => setWidget(node, "batch_height", value))));
+    const seedWrap = el("div", "cdsp-seedrow");
+    const seedField = numberInput(numericWidgetValue(node, "batch_seed", 0), 0, Number.MAX_SAFE_INTEGER, 1, value => setWidget(node, "batch_seed", value));
+    const seedRand = el("button", "cdsp-smallbtn cdsp-seedbtn", "🎲");
+    seedRand.type = "button";
+    seedRand.title = "Randomize batch seed";
+    seedRand.addEventListener("click", () => {
+      const nextSeed = Math.floor(Math.random() * 0xffffffff);
+      setWidget(node, "batch_seed", nextSeed);
+      node._cdspRender?.();
+    });
+    seedWrap.append(seedField, seedRand);
+    controls.append(control("Batch seed", seedWrap));
+    controls.append(control("Steps", numberInput(numericWidgetValue(node, "batch_steps", 16), 1, 10000, 1, value => setWidget(node, "batch_steps", value))));
+    controls.append(control("CFG", numberInput(numericWidgetValue(node, "batch_cfg", 1), 0, 100, 0.1, value => setWidget(node, "batch_cfg", value))));
     controls.append(control("Sampler", makeSelect(widgetOptions(node, "batch_sampler", [["euler", "euler"]]), widgetValue(node, "batch_sampler", "euler"), value => setWidget(node, "batch_sampler", value))));
     controls.append(control("Scheduler", makeSelect(widgetOptions(node, "batch_scheduler", [["simple", "simple"]]), widgetValue(node, "batch_scheduler", "simple"), value => setWidget(node, "batch_scheduler", value))));
     controls.append(control("Seed behavior", makeSelect([["fixed", "Fixed noise · identity continuity"], ["per_cell", "Per-cell noise · more variation"]], widgetValue(node, "batch_seed_mode", "fixed"), value => setWidget(node, "batch_seed_mode", value)), true));
     controls.append(control("Identity references", makeSelect([["off", "Off"], ["user", "Connected reference images"], ["first_cell", "Reuse first generated cell"], ["user_and_first_cell", "Connected images + first cell"]], widgetValue(node, "batch_reference_mode", "off"), value => setWidget(node, "batch_reference_mode", value)), true));
-    controls.append(control("Reference release", numberInput(Number(widgetValue(node, "batch_reference_end_percent", 1)) || 1, 0.05, 1, 0.05, value => setWidget(node, "batch_reference_end_percent", value)), true));
+    controls.append(control("Reference release", numberInput(numericWidgetValue(node, "batch_reference_end_percent", 1), 0.05, 1, 0.05, value => setWidget(node, "batch_reference_end_percent", value)), true));
+    controls.append(control("Cell disk cache", makeSelect([["off", "Off · render in memory"], ["save_cells", "Save each finished cell"], ["resume_and_save", "Resume saved + save new cells"]], widgetValue(node, "batch_cache_mode", "off"), value => setWidget(node, "batch_cache_mode", value)), true));
+    if (type !== "expression") {
+      controls.append(control("Pose control method", makeSelect([["auto", "Auto · ControlNet if connected, otherwise reference"], ["controlnet", "ControlNet only"], ["reference", "Visual reference only"], ["both", "ControlNet + visual reference"], ["off", "Off"]], widgetValue(node, "pose_control_method", "auto"), value => setWidget(node, "pose_control_method", value)), true));
+      controls.append(control("Pose control mapping", makeSelect([["auto", "Auto · connected controls in cell order"], ["cell_order", "Cell order"], ["repeat_first", "Repeat first control"], ["canonical_pose_order", "Canonical 13-pose order"], ["off", "Off"]], widgetValue(node, "pose_control_map_mode", "auto"), value => setWidget(node, "pose_control_map_mode", value)), true));
+      controls.append(control("Pose control strength", numberInput(numericWidgetValue(node, "pose_control_strength", 1), 0, 2, 0.05, value => setWidget(node, "pose_control_strength", value))));
+      controls.append(control("Control start", numberInput(numericWidgetValue(node, "pose_control_start_percent", 0), 0, 1, 0.05, value => setWidget(node, "pose_control_start_percent", value))));
+      controls.append(control("Control end", numberInput(numericWidgetValue(node, "pose_control_end_percent", 1), 0, 1, 0.05, value => setWidget(node, "pose_control_end_percent", value))));
+      controls.append(control("Pose reference encoder", makeSelect([["auto", "Auto · exact adapter format when detected"], ["text_only", "Text-only references"], ["multimodal", "Generic multimodal references"], ["krea2_edit", "Krea2 edit reference format"]], widgetValue(node, "pose_reference_encoder", "auto"), value => setWidget(node, "pose_reference_encoder", value)), true));
+    }
     if (type === "expression") {
       controls.append(control("Expression render", makeSelect([["diffusion", "Independent diffusion cells"], ["transfer", "Transfer from one identity anchor"]], widgetValue(node, "batch_expression_mode", "diffusion"), value => setWidget(node, "batch_expression_mode", value)), true));
       controls.append(control("Transfer source", makeSelect([["generated_neutral", "Generated neutral anchor"], ["connected_reference", "First connected reference image"]], widgetValue(node, "transfer_source", "generated_neutral"), value => setWidget(node, "transfer_source", value)), true));
-      controls.append(control("Transfer strength", numberInput(Number(widgetValue(node, "transfer_strength", 1)) || 1, 0, 2, 0.05, value => setWidget(node, "transfer_strength", value))));
-      controls.append(control("Face crop context", numberInput(Number(widgetValue(node, "transfer_crop_factor", 1.7)) || 1.7, 1.2, 3, 0.05, value => setWidget(node, "transfer_crop_factor", value))));
+      controls.append(control("Transfer strength", numberInput(numericWidgetValue(node, "transfer_strength", 1), 0, 2, 0.05, value => setWidget(node, "transfer_strength", value))));
+      controls.append(control("Face crop context", numberInput(numericWidgetValue(node, "transfer_crop_factor", 1.7), 1.2, 3, 0.05, value => setWidget(node, "transfer_crop_factor", value))));
       controls.append(control("Expression style", makeSelect([["A", "Style A"], ["B", "Style B"]], widgetValue(node, "transfer_style", "A"), value => setWidget(node, "transfer_style", value))));
       controls.append(control("Detail refinement", makeSelect([["off", "Off · fastest"], ["non_neutral", "Expression cells only"], ["all", "All cells"]], widgetValue(node, "transfer_refine_mode", "off"), value => setWidget(node, "transfer_refine_mode", value)), true));
-      controls.append(control("Refine denoise", numberInput(Number(widgetValue(node, "transfer_refine_denoise", 0.35)) || 0.35, 0.05, 0.8, 0.05, value => setWidget(node, "transfer_refine_denoise", value))));
+      controls.append(control("Refine denoise", numberInput(numericWidgetValue(node, "transfer_refine_denoise", 0.50), 0.05, 0.8, 0.05, value => setWidget(node, "transfer_refine_denoise", value))));
     }
-    body.append(controls, el("div", "cdsp-hint", "Connect MODEL, CLIP, and VAE to run every selected cell as one internal batch. Leave them disconnected for lightweight planning only. Expression transfer uses one neutral/generated or connected portrait as the identity anchor and warps expressions from it, independent of the diffusion backend. Connect Character Designer | Expression Capture or Expression Preset to captured_expression_json, then use 'captured' or the capture name in Custom expressions. Optional low-denoise refinement can synthesize tears, teeth, pores, and other detail the geometric transfer cannot invent. Flux3 Klein can additionally use native reference latents."));
+    body.append(controls, el("div", "cdsp-hint", "Connect MODEL, CLIP, and VAE to run every selected cell as one internal batch. Leave them disconnected for lightweight planning only. For exact body poses, connect Poser control packs through Character Designer | Pose Control Batch Builder, then connect a backend-appropriate ControlNet or Control LoRA; H3 Studio does not lock that choice to one model. Expression transfer uses one neutral/generated or connected portrait as the identity anchor and warps expressions from it, independent of the diffusion backend. Connect Character Designer | Expression Capture or Expression Preset to captured_expression_json, then use 'captured' or the capture name in Custom expressions. Optional low-denoise refinement can synthesize tears, teeth, pores, and other detail the geometric transfer cannot invent. Flux3 Klein can additionally use native reference latents."));
   }
   wrap.append(tabs, body);
   return wrap;
 }
 function renderPlanner(root, node, type) {
+  const prevShell = root.querySelector(".cdsp");
+  const prevShellScroll = prevShell ? prevShell.scrollTop : 0;
+  const prevGridScrolls = Array.from(root.querySelectorAll(".cdsp-grid")).map(g => g.scrollTop);
+  const active = document.activeElement;
+  let focusState = null;
+  if (active && root.contains(active) && /^(BUTTON|INPUT|SELECT|TEXTAREA)$/.test(active.tagName)) {
+    const focusables = Array.from(root.querySelectorAll("button,input,select,textarea"));
+    focusState = {
+      index: focusables.indexOf(active),
+      tag: active.tagName,
+      selectionStart: typeof active.selectionStart === "number" ? active.selectionStart : null,
+      selectionEnd: typeof active.selectionEnd === "number" ? active.selectionEnd : null,
+    };
+  }
   root.textContent = "";
   const shell = el("div", `cdsp${(node.size?.[0] || 0) >= 710 ? " wide" : ""}`);
   const header = el("div", "cdsp-header");
@@ -589,7 +783,7 @@ function renderPlanner(root, node, type) {
     for (const [value, label] of [["pose_sheet", "Poses"], ["view_sheet", "Views"], ["pose_view_matrix", "Matrix"]]) {
       const button = el("button", `cdsp-mode${mode === value ? " active" : ""}`, label);
       button.type = "button";
-      button.addEventListener("click", () => setWidget(node, "sheet_mode", value));
+      button.addEventListener("click", () => { setWidget(node, "sheet_mode", value); node._cdspRender?.(); });
       modeRow.append(button);
     }
   }
@@ -597,16 +791,37 @@ function renderPlanner(root, node, type) {
   else if (widgetValue(node, "sheet_mode", "pose_sheet") === "view_sheet") modeRow.append(makePresetControl(node, type, "view"));
   else if (widgetValue(node, "sheet_mode", "pose_sheet") === "pose_view_matrix") {
     modeRow.append(makePresetControl(node, type, "pose"), makePresetControl(node, type, "view"));
-  } else modeRow.append(makePresetControl(node, type, "pose"));
+  } else {
+    modeRow.append(makePresetControl(node, type, "pose"));
+    const viewConfig = selectionConfig(type, "view");
+    const activeView = readSelection(node, viewConfig)[0] || "front";
+    const viewSelect = makeSelect(VIEWS.map(v => [v.key, `View: ${v.label}`]), activeView, value => {
+      const hadFocus = document.activeElement === viewSelect;
+      if (value === "front") setWidget(node, "view_set", "front_only");
+      else {
+        setWidget(node, "view_set", "custom");
+        setWidget(node, "custom_views", value);
+      }
+      node._cdspRender?.();
+      if (hadFocus) node._cdspHost?.querySelector('select[data-cdsp-active-view="true"]')?.focus();
+    });
+    viewSelect.dataset.cdspActiveView = "true";
+    viewSelect.className = "cdsp-preset";
+    modeRow.append(viewSelect);
+  }
   const clear = el("button", "cdsp-smallbtn", "Clear");
   clear.type = "button";
   clear.addEventListener("click", () => {
     if (type === "expression") writeSelection(node, selectionConfig(type), []);
     else {
       const mode = widgetValue(node, "sheet_mode", "pose_sheet");
-      if (mode !== "view_sheet") writeSelection(node, selectionConfig(type, "pose"), []);
+      if (mode !== "view_sheet") {
+        if (widgetValue(node, "pose_set", "") === "from_control") setWidget(node, "custom_poses", "");
+        else writeSelection(node, selectionConfig(type, "pose"), []);
+      }
       if (mode !== "pose_sheet") writeSelection(node, selectionConfig(type, "view"), []);
     }
+    node._cdspRender?.();
   });
   modeRow.append(clear);
   shell.append(modeRow);
@@ -632,6 +847,21 @@ function renderPlanner(root, node, type) {
   foot.append(el("span", "", count > MAX_SHEET_CELLS ? `${MAX_SHEET_CELLS}-cell backend cap exceeded` : "A prompt layout guide. Exact geometry and generation quality are not guaranteed."), el("span", count > MAX_SHEET_CELLS ? "cdsp-warn" : "", count > MAX_SHEET_CELLS ? "Reduce selection" : "Saved immediately"));
   shell.append(foot);
   root.append(shell);
+  if (prevShellScroll) shell.scrollTop = prevShellScroll;
+  const newGrids = shell.querySelectorAll(".cdsp-grid");
+  prevGridScrolls.forEach((scrollTop, idx) => {
+    if (newGrids[idx] && scrollTop) newGrids[idx].scrollTop = scrollTop;
+  });
+  if (focusState && focusState.index >= 0) {
+    const focusables = Array.from(shell.querySelectorAll("button,input,select,textarea"));
+    const replacement = focusables[focusState.index];
+    if (replacement && replacement.tagName === focusState.tag) {
+      replacement.focus({ preventScroll: true });
+      if (focusState.selectionStart !== null && typeof replacement.setSelectionRange === "function") {
+        try { replacement.setSelectionRange(focusState.selectionStart, focusState.selectionEnd); } catch (_) { /* unsupported input type */ }
+      }
+    }
+  }
 }
 function installPlannerUI(node, type) {
   injectStyle();
@@ -658,39 +888,88 @@ function installPlannerUI(node, type) {
     mode: widgetValue(node, "sheet_mode", ""), poseSet: widgetValue(node, "pose_set", ""), poses: widgetValue(node, "custom_poses", ""),
     viewSet: widgetValue(node, "view_set", ""), views: widgetValue(node, "custom_views", ""), expressionSet: widgetValue(node, "expression_set", ""),
     expressions: widgetValue(node, "custom_expressions", ""), layout: readLayout(node), view: widgetValue(node, "view", ""),
+    charDesc: widgetValue(node, "character_description", ""), negPrompt: widgetValue(node, "negative_prompt", ""),
+    refRoles: widgetValue(node, "reference_roles", ""), embedNeg: widgetValue(node, "embed_negative_in_prompt", false),
     referenceStyle: widgetValue(node, "reference_style", ""), promptStyle: widgetValue(node, "prompt_style", ""), sheetName: widgetValue(node, "sheet_name", ""),
     batchWidth: widgetValue(node, "batch_width", ""), batchHeight: widgetValue(node, "batch_height", ""), batchSeed: widgetValue(node, "batch_seed", ""),
     batchSteps: widgetValue(node, "batch_steps", ""), batchCfg: widgetValue(node, "batch_cfg", ""), batchSampler: widgetValue(node, "batch_sampler", ""),
     batchScheduler: widgetValue(node, "batch_scheduler", ""), batchSeedMode: widgetValue(node, "batch_seed_mode", ""),
     batchReferenceMode: widgetValue(node, "batch_reference_mode", ""), batchReferenceEnd: widgetValue(node, "batch_reference_end_percent", ""),
+    batchCacheMode: widgetValue(node, "batch_cache_mode", ""),
+    poseControlMethod: widgetValue(node, "pose_control_method", ""), poseControlMap: widgetValue(node, "pose_control_map_mode", ""), poseControlStrength: widgetValue(node, "pose_control_strength", ""),
+    poseControlStart: widgetValue(node, "pose_control_start_percent", ""), poseControlEnd: widgetValue(node, "pose_control_end_percent", ""),
+    poseReferenceEncoder: widgetValue(node, "pose_reference_encoder", ""),
     expressionMode: widgetValue(node, "batch_expression_mode", ""), transferSource: widgetValue(node, "transfer_source", ""),
     transferStrength: widgetValue(node, "transfer_strength", ""), transferCrop: widgetValue(node, "transfer_crop_factor", ""),
     transferStyle: widgetValue(node, "transfer_style", ""), transferRefineMode: widgetValue(node, "transfer_refine_mode", ""),
     transferRefineDenoise: widgetValue(node, "transfer_refine_denoise", ""),
-    tab: node._cdspActiveTab || "layout", width: node.size?.[0] || 0,
+    tab: node._cdspActiveTab || "layout", selectedPreviewIndex: node._cdspSelectedPreviewIndex ?? -1, width: node.size?.[0] || 0,
   });
   const renderIfNeeded = force => {
-    const active = document.activeElement;
-    if (!force && active && host.contains(active) && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)) return;
+    if (node._cdspTextEditing) return;
     const next = signature();
     if (force || next !== lastSignature) {
       lastSignature = next;
       renderPlanner(host, node, type);
     }
   };
+  let pendingRaf = 0;
+  let pendingForce = false;
+  const scheduleRender = (force = false) => {
+    if (force) pendingForce = true;
+    if (pendingRaf) return;
+    pendingRaf = requestAnimationFrame(() => {
+      pendingRaf = 0;
+      const runForce = pendingForce;
+      pendingForce = false;
+      renderIfNeeded(runForce);
+    });
+  };
+  const isPlainTextControl = target => target?.tagName === "TEXTAREA" || (target?.tagName === "INPUT" && target.type === "text");
+  host.addEventListener("focusin", event => {
+    if (isPlainTextControl(event.target)) node._cdspTextEditing = true;
+  });
+  host.addEventListener("focusout", event => {
+    if (isPlainTextControl(event.target)) node._cdspTextEditing = false;
+    scheduleRender(false);
+  });
+  const wrapWidgetCallbacks = () => {
+    for (const item of node.widgets || []) {
+      if (!item || item === widgetInstance || item._cdspCallbackWrapped) continue;
+      item._cdspCallbackWrapped = true;
+      const origCb = item.callback;
+      item.callback = function () {
+        const res = origCb ? origCb.apply(this, arguments) : undefined;
+        scheduleRender(false);
+        return res;
+      };
+    }
+  };
+  wrapWidgetCallbacks();
+  node._cdspHost = host;
+  node._cdspRender = () => renderIfNeeded(true);
   renderIfNeeded(true);
-  const interval = setInterval(() => renderIfNeeded(false), 350);
-  interval.unref?.();
+
+  const origResize = node.onResize;
+  node.onResize = function () {
+    const res = origResize ? origResize.apply(this, arguments) : undefined;
+    scheduleRender(false);
+    return res;
+  };
   const remove = node.onRemoved;
   node.onRemoved = function () {
-    clearInterval(interval);
+    if (pendingRaf) {
+      cancelAnimationFrame(pendingRaf);
+      pendingRaf = 0;
+    }
     return remove?.apply(this, arguments);
   };
   const configure = node.onConfigure;
   node.onConfigure = function () {
     const result = configure?.apply(this, arguments);
     for (const name of hiddenNames) hideWidget(widget(node, name));
-    setTimeout(() => renderIfNeeded(true), 50);
+    wrapWidgetCallbacks();
+    setTimeout(() => scheduleRender(true), 50);
     return result;
   };
 }

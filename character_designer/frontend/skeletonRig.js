@@ -17,18 +17,19 @@
     var transformCtrl = null;
     var isSkeletonActive = false;
     var currentModel = null;
+    var scannedModels = new WeakSet();
     var isSkelVisualEnabled = true;
     var currentMode = "rotate";      // "rotate", "translate", "scale"
     var isDraggingGizmo = false;
     var skinnedMeshes = [];          // SkinnedMesh objects found in the model
     var originalTransforms = {};     // Original bone pose {boneName: {pos, rot, scl}}
+    var originalTransformsByModel = new Map(); // Stable rest poses keyed by model root uuid
     var isIKEnabled = false;         // Inverse kinematics state
     var jointToBoneMap = new Map();
     var skeletonRaycaster = new THREE.Raycaster();
     var skeletonMouse = new THREE.Vector2();
     var jointSelectionDown = null;
 
-    var selectedBone = null;           // Primary bone (for single-bone gizmo/UI)
     var selectedBoneB = null;          // Second selected bone (for pair linking)
     var selectedBonesGroup = [];       // Array of ALL currently selected bones (multi-selection)
     var isBoneLinkEnabled = false;       // Synchronize A→B transformations
@@ -89,20 +90,59 @@
      * Save the original pose (bind pose) of every bone so it can be reset later.
      * Also save boneInverse to ensure the skinning rest pose is correct.
      */
-    function saveOriginalTransforms(bones) {
-        originalTransforms = {};
-        bones.forEach(function (bone) {
-            originalTransforms[bone.uuid] = {
-                px: bone.position.x, py: bone.position.y, pz: bone.position.z,
-                rx: bone.rotation.x, ry: bone.rotation.y, rz: bone.rotation.z,
-                sx: bone.scale.x,    sy: bone.scale.y,    sz: bone.scale.z
-            };
-        });
+    function saveOriginalTransforms(bones, modelRoot) {
+        var cacheKey = modelRoot && modelRoot.uuid ? modelRoot.uuid : currentModelName;
+        var cached = originalTransformsByModel.get(cacheKey);
+        if (cached) {
+            originalTransforms = cached;
+        } else {
+            originalTransforms = {};
+            bones.forEach(function (bone) {
+                originalTransforms[bone.uuid] = {
+                    px: bone.position.x, py: bone.position.y, pz: bone.position.z,
+                    rx: bone.rotation.x, ry: bone.rotation.y, rz: bone.rotation.z,
+                    order: bone.rotation.order || "XYZ",
+                    sx: bone.scale.x,    sy: bone.scale.y,    sz: bone.scale.z
+                };
+            });
+            originalTransformsByModel.set(cacheKey, originalTransforms);
+        }
         
         // GLB inverse-bind matrices are authoritative; only refresh GPU matrices.
         skinnedMeshes.forEach(function (mesh) {
             if (mesh.skeleton) mesh.skeleton.update();
         });
+    }
+
+    function originalTransformMatrix(orig) {
+        var order = orig.order || "XYZ";
+        var quaternion = new THREE.Quaternion().setFromEuler(new THREE.Euler(orig.rx, orig.ry, orig.rz, order));
+        return new THREE.Matrix4().compose(
+            new THREE.Vector3(orig.px, orig.py, orig.pz),
+            quaternion,
+            new THREE.Vector3(orig.sx, orig.sy, orig.sz)
+        );
+    }
+
+    function convertCachedRootRestTransform(rootBone, oldParent, newParent) {
+        var orig = originalTransforms[rootBone.uuid];
+        if (!orig || !oldParent || !newParent) return;
+        oldParent.updateMatrixWorld(true);
+        newParent.updateMatrixWorld(true);
+        var restWorld = new THREE.Matrix4().multiplyMatrices(oldParent.matrixWorld, originalTransformMatrix(orig));
+        var converted = new THREE.Matrix4().multiplyMatrices(newParent.matrixWorld.clone().invert(), restWorld);
+        var position = new THREE.Vector3();
+        var quaternion = new THREE.Quaternion();
+        var scale = new THREE.Vector3();
+        converted.decompose(position, quaternion, scale);
+        var order = orig.order || "XYZ";
+        var euler = new THREE.Euler().setFromQuaternion(quaternion, order);
+        originalTransforms[rootBone.uuid] = {
+            px: position.x, py: position.y, pz: position.z,
+            rx: euler.x, ry: euler.y, rz: euler.z,
+            order: order,
+            sx: scale.x, sy: scale.y, sz: scale.z
+        };
     }
 
     // ============================================================
@@ -389,15 +429,39 @@
         skinnedMesh.scale.copy(mesh.scale);
         
         var skeleton = new THREE.Skeleton(bones);
-        skinnedMesh.add(bones[0].root || bones[0]); // Add the skeleton root if necessary, or just bind
-        skinnedMesh.bind(skeleton);
-
-        // 6. Replace in the scene
+        var rootBone = bones[0];
+        while (rootBone && rootBone.parent && rootBone.parent.isBone) {
+            rootBone = rootBone.parent;
+        }
+        var reparentRootBone = false;
+        var rootBoneOriginalParent = rootBone ? rootBone.parent : null;
+        if (rootBone) {
+            var rootInsideMesh = false;
+            for (var ancestor = rootBone.parent; ancestor; ancestor = ancestor.parent) {
+                if (ancestor === mesh) {
+                    rootInsideMesh = true;
+                    break;
+                }
+            }
+            if (!rootBone.parent) {
+                skinnedMesh.add(rootBone);
+            } else if (rootInsideMesh) {
+                reparentRootBone = true;
+            }
+        }
+        // 6. Replace in the scene, then bind after the mesh and bone hierarchy
+        // have their final parents so the bind matrix uses the composed transform.
         var parent = mesh.parent;
         if (parent) {
             parent.add(skinnedMesh);
+            if (reparentRootBone) {
+                convertCachedRootRestTransform(rootBone, rootBoneOriginalParent, skinnedMesh);
+                skinnedMesh.attach(rootBone);
+            }
             parent.remove(mesh);
+            skinnedMesh.updateMatrixWorld(true);
         }
+        skinnedMesh.bind(skeleton);
 
         // Update module references
         skinnedMeshes.push(skinnedMesh);
@@ -549,7 +613,24 @@
         setupIKTargetDrag();
     }
 
+    var _ikListenersBound = false;
+    var _ikOnPointerDown = null;
+    var _ikOnPointerMove = null;
+    var _ikOnPointerUp = null;
+    var _ikReleaseActiveDrag = null;
+
     function disposeIK() {
+        if (_ikReleaseActiveDrag) _ikReleaseActiveDrag();
+        if (_ikListenersBound) {
+            if (_ikOnPointerDown) renderer.domElement.removeEventListener("pointerdown", _ikOnPointerDown);
+            if (_ikOnPointerMove) renderer.domElement.removeEventListener("pointermove", _ikOnPointerMove);
+            if (_ikOnPointerUp) window.removeEventListener("pointerup", _ikOnPointerUp);
+            _ikOnPointerDown = null;
+            _ikOnPointerMove = null;
+            _ikOnPointerUp = null;
+            _ikReleaseActiveDrag = null;
+            _ikListenersBound = false;
+        }
         if (ikTargetGroup) {
             scene.remove(ikTargetGroup);
             ikTargetGroup.traverse(function(c) {
@@ -568,15 +649,17 @@
      * Configure IK-target dragging with a dedicated raycaster.
      */
     function setupIKTargetDrag() {
+        if (_ikListenersBound) return;
         var raycaster = new THREE.Raycaster();
         var mouse = new THREE.Vector2();
         var isDragging = false;
 
-        renderer.domElement.addEventListener("pointerdown", function(e) {
+        _ikOnPointerDown = function(e) {
             if (!isIKEnabled || !isSkelVisualEnabled || !ikTargetGroup || e.button !== 0) return;
 
-            mouse.x = ((e.clientX - renderer.domElement.getBoundingClientRect().left) / renderer.domElement.getBoundingClientRect().width) * 2 - 1;
-            mouse.y = -((e.clientY - renderer.domElement.getBoundingClientRect().top) / renderer.domElement.getBoundingClientRect().height) * 2 + 1;
+            var rect = renderer.domElement.getBoundingClientRect();
+            mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+            mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
 
             raycaster.setFromCamera(mouse, camera);
             var hits = raycaster.intersectObjects(ikTargets, false);
@@ -593,13 +676,14 @@
                 );
                 e.stopPropagation();
             }
-        });
+        };
 
-        renderer.domElement.addEventListener("pointermove", function(e) {
+        _ikOnPointerMove = function(e) {
             if (!isDragging || !ikDragTarget) return;
 
-            mouse.x = ((e.clientX - renderer.domElement.getBoundingClientRect().left) / renderer.domElement.getBoundingClientRect().width) * 2 - 1;
-            mouse.y = -((e.clientY - renderer.domElement.getBoundingClientRect().top) / renderer.domElement.getBoundingClientRect().height) * 2 + 1;
+            var rect = renderer.domElement.getBoundingClientRect();
+            mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+            mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
 
             raycaster.setFromCamera(mouse, camera);
             var pt = new THREE.Vector3();
@@ -614,16 +698,22 @@
                     updateSlidersFromBone();
                 }
             }
-        });
+        };
 
-        window.addEventListener("pointerup", function() {
+        _ikReleaseActiveDrag = function() {
             if (isDragging) {
                 isDragging = false;
                 ikDragTarget = null;
                 controls.enabled = true;
                 isDraggingGizmo = false;
             }
-        });
+        };
+        _ikOnPointerUp = _ikReleaseActiveDrag;
+
+        renderer.domElement.addEventListener("pointerdown", _ikOnPointerDown);
+        renderer.domElement.addEventListener("pointermove", _ikOnPointerMove);
+        window.addEventListener("pointerup", _ikOnPointerUp);
+        _ikListenersBound = true;
     }
 
     /**
@@ -860,22 +950,6 @@
             }
         }
     }
-    function selectBoneBByName(boneName) {
-        for (var i = 0; i < skeletonBones.length; i++) {
-            if (skeletonBones[i].name === boneName) {
-                var bone = skeletonBones[i];
-                if (!selectedBonesGroup.includes(bone)) {
-                    selectedBonesGroup.push(bone);
-                    jointHelpers.forEach(function (jh) {
-                        if (jointToBoneMap.get(jh) === bone) jh.material.color.setHex(COLORS.jointSelected);
-                    });
-                }
-                selectedBoneB = bone;
-                updateBoneSelector();
-                return;
-            }
-        }
-    }
 
     // ============================================================
     // MODULE 4 — TransformControls
@@ -1021,11 +1095,12 @@
     function processModelForSkeleton(object3D) {
         clearSkeletonVisualization();
         var bones = detectSkeleton(object3D);
+        scannedModels.add(object3D);
         if (bones.length > 0) {
             skeletonBones = bones;
             currentModel = object3D;
             currentModelName = object3D.name || "UnknownModel";
-            saveOriginalTransforms(bones);
+            saveOriginalTransforms(bones, object3D);
             createSkeletonVisualization(bones, object3D);
             if (!transformCtrl) initTransformControls();
 
@@ -1043,6 +1118,9 @@
             console.log("[SkeletonRig] " + msg);
             if (typeof showStatus === "function") showStatus(msg);
         }
+        window.dispatchEvent(new CustomEvent("characterDesigner:skeleton-scan-complete", {
+            detail: { model: object3D, boneCount: bones.length }
+        }));
     }
 
     function hookIntoClearScene() {
@@ -1089,9 +1167,9 @@
         
         b.innerHTML = 
             '<span class="skeleton-badge-icon">\uD83E\uDDB4</span>' +
-            '<span class="skeleton-badge-text" title="Rig detected \u00B7 ' + count + ' bones">' + (isSkelVisualEnabled ? "Select a joint" : "Pose preview") + '</span>' +
+            '<span class="skeleton-badge-text" title="Rig detected \u00B7 ' + count + ' bones">' + (isSkelVisualEnabled ? "Select a joint" : "Move object") + '</span>' +
             '<div class="skel-tabs">' +
-                '<button class="skel-tab-btn skel-vis-btn" id="skel-tab-vis" data-mode="' + (isSkelVisualEnabled ? "editing" : "preview") + '" title="Select a joint, then drag a rotation ring or use the sliders.">' + (isSkelVisualEnabled ? "Hide rig" : "Edit pose") + '</button>' +
+                '<button class="skel-tab-btn skel-vis-btn" id="skel-tab-vis" data-mode="' + (isSkelVisualEnabled ? "editing" : "preview") + '" title="Switch between bone posing and whole-object placement.">' + (isSkelVisualEnabled ? "Move object" : "Edit pose") + '</button>' +
                 '<button class="skel-tab-btn ' + (currentSkeletonTab === "bone" ? "active" : "") + '" id="skel-tab-bone" title="Bone control">\uD83E\uDDB4</button>' +
                 '<button class="skel-tab-btn ' + (currentSkeletonTab === "pose" ? "active" : "") + '" id="skel-tab-pose" title="Pose library">\uD83D\uDCDA</button>' +
             '</div>';
@@ -1110,10 +1188,10 @@
 
     function syncPoseModeControls() {
         var badgeText = document.querySelector("#skeleton-badge .skeleton-badge-text");
-        if (badgeText) badgeText.textContent = isSkelVisualEnabled ? "Select a joint" : "Pose preview";
+        if (badgeText) badgeText.textContent = isSkelVisualEnabled ? "Select a joint" : "Move object";
         var btn = document.getElementById("skel-tab-vis");
         if (btn) {
-            btn.innerHTML = isSkelVisualEnabled ? "Hide rig" : "Edit pose";
+            btn.innerHTML = isSkelVisualEnabled ? "Move object" : "Edit pose";
             btn.dataset.mode = isSkelVisualEnabled ? "editing" : "preview";
         }
     }
@@ -1130,7 +1208,7 @@
         syncPoseModeControls();
         
         if (typeof showStatus === "function") 
-            showStatus("Skeleton visualization: " + (isSkelVisualEnabled ? "ON" : "OFF"));
+            showStatus(isSkelVisualEnabled ? "Pose editing mode: select a joint to pose the character." : "Object move mode: drag the selected object on the ground. Hold Shift before dragging to adjust height.");
     }
 
     function compactEmbeddedChrome() {
@@ -1478,7 +1556,6 @@
         panel.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
         panel.addEventListener("mousedown", function (e) { e.stopPropagation(); });
 
-        document.body.appendChild(panel);
         createLayoutControls();
     }
 
@@ -1890,7 +1967,7 @@
         var orig = originalTransforms[selectedBoneB.uuid];
         if (orig) {
             selectedBoneB.position.set(orig.px, orig.py, orig.pz);
-            selectedBoneB.rotation.set(orig.rx, orig.ry, orig.rz);
+            selectedBoneB.rotation.set(orig.rx, orig.ry, orig.rz, orig.order || "XYZ");
             selectedBoneB.scale.set(orig.sx, orig.sy, orig.sz);
         } else {
             selectedBoneB.position.set(0, 0, 0);
@@ -1957,7 +2034,7 @@
         var orig = originalTransforms[selectedBone.uuid];
         if (orig) {
             selectedBone.position.set(orig.px, orig.py, orig.pz);
-            selectedBone.rotation.set(orig.rx, orig.ry, orig.rz);
+            selectedBone.rotation.set(orig.rx, orig.ry, orig.rz, orig.order || "XYZ");
             selectedBone.scale.set(orig.sx, orig.sy, orig.sz);
         } else {
             selectedBone.position.set(0, 0, 0);
@@ -1969,15 +2046,20 @@
         if (typeof showStatus === "function") showStatus("Bone reset");
     }
 
-    function resetAllBones() {
+    function resetAllBones(silent) {
         skeletonBones.forEach(function (bone) {
             var orig = originalTransforms[bone.uuid];
             if (orig) {
                 bone.position.set(orig.px, orig.py, orig.pz);
-                bone.rotation.set(orig.rx, orig.ry, orig.rz);
+                bone.rotation.set(orig.rx, orig.ry, orig.rz, orig.order || "XYZ");
                 bone.scale.set(orig.sx, orig.sy, orig.sz);
             }
         });
+        if (silent) {
+            forceSkeletonUpdate();
+            updateSlidersFromBone();
+            return;
+        }
         propagateBoneChange();
         updateSlidersFromBone();
         if (typeof showStatus === "function") showStatus("All bones reset");
@@ -2077,11 +2159,22 @@
             description: "Bind-pose reference with arms horizontal",
             targets: {}
         },
+        "T-Pose": {
+            description: "Horizontal outstretched arms at shoulder height",
+            targets: {}
+        },
         "A-Pose / Relaxed": {
             description: "Natural relaxed standing pose",
             targets: {
                 hand_l: { p: [0.33, 0.88, 0.03] },
                 hand_r: { p: [-0.33, 0.88, 0.03] }
+            }
+        },
+        "A-Pose": {
+            description: "Relaxed standing A-pose with arms angled outward",
+            targets: {
+                hand_l: { p: [0.34, 0.86, 0.03] },
+                hand_r: { p: [-0.34, 0.86, 0.03] }
             }
         },
         "Attention": {
@@ -2212,6 +2305,53 @@
                 hand_r: { p: [-0.42, 1.15, 0.05] }
             }
         },
+        "Contrapposto": {
+            description: "Classic weight-shifted contrapposto stance",
+            hipsY: 0.97,
+            hipsOffset: [-0.03, 0, 0],
+            bones: {
+                hips: { rx: 0.0, ry: 0.04, rz: -0.06 },
+                spine: { rx: 0.02, ry: -0.04, rz: 0.05 }
+            },
+            targets: {
+                foot_l: { p: [0.16, 0.00, 0.10] },
+                foot_r: { p: [-0.09, 0.00, -0.02] },
+                hand_l: { p: [0.28, 0.86, 0.04] },
+                hand_r: { p: [-0.26, 0.92, 0.08] }
+            }
+        },
+        "Arms Crossed": {
+            description: "Standing with arms folded across the chest",
+            targets: {
+                foot_l: { p: [0.11, 0.00, 0.00] },
+                foot_r: { p: [-0.11, 0.00, 0.00] },
+                hand_l: { p: [-0.11, 1.13, 0.22], pole: [0.55, -0.25, -0.35] },
+                hand_r: { p: [0.11, 1.16, 0.24], pole: [-0.55, -0.25, -0.35] }
+            }
+        },
+        "Hand Through Hair": {
+            description: "One hand raised through the hair, relaxed stance",
+            targets: {
+                foot_l: { p: [0.12, 0.00, 0.02] },
+                foot_r: { p: [-0.10, 0.00, -0.02] },
+                hand_l: { p: [0.28, 0.88, 0.03] },
+                hand_r: { p: [-0.09, 1.67, 0.04], pole: [-0.65, 0.35, -0.35] }
+            }
+        },
+        "Lying": {
+            description: "Reclining horizontal pose along the ground plane",
+            hipsY: 0.18,
+            bones: {
+                hips: { rx: 0.08, ry: 0, rz: 1.48 },
+                spine: { rx: 0, ry: 0, rz: -0.08 }
+            },
+            targets: {
+                foot_l: { p: [0.82, 0.24, 0.06], pole: [0, 0.4, 1], foot: [0, 1, 0] },
+                foot_r: { p: [0.86, 0.12, -0.02], pole: [0, 0.2, 1], foot: [0, 1, 0] },
+                hand_l: { p: [0.05, 0.28, 0.12], pole: [-0.2, 1, 0.2] },
+                hand_r: { p: [-0.62, 0.24, 0.12], pole: [-0.4, 0.2, 0.8] }
+            }
+        },
         "Swimming": {
             description: "Horizontal freestyle stroke with alternating flutter legs",
             hipsY: 0.78,
@@ -2229,7 +2369,9 @@
 
     var BUILTIN_POSE_CATEGORIES = {
         "T-Pose / Neutral": "Reference",
+        "T-Pose": "Reference",
         "A-Pose / Relaxed": "Reference",
+        "A-Pose": "Reference",
         "Attention": "Reference",
         "Walking": "Locomotion",
         "Running": "Locomotion",
@@ -2237,12 +2379,16 @@
         "Crouching": "Floor and seated",
         "Seated": "Floor and seated",
         "Kneeling": "Floor and seated",
+        "Lying": "Floor and seated",
         "Swimming": "Floor and seated",
         "Waving": "Gestures and action",
         "Pointing Forward": "Gestures and action",
         "Arms Raised": "Gestures and action",
         "Hands on Hips": "Gestures and action",
+        "Arms Crossed": "Gestures and action",
+        "Hand Through Hair": "Gestures and action",
         "Guard / Boxing": "Gestures and action",
+        "Contrapposto": "Gestures and action",
         "Dance / Contrapposto": "Gestures and action"
     };
 
@@ -2569,6 +2715,7 @@
             poseData[bone.name] = {
                 px: bone.position.x, py: bone.position.y, pz: bone.position.z,
                 rx: bone.rotation.x, ry: bone.rotation.y, rz: bone.rotation.z,
+                order: bone.rotation.order || "XYZ",
                 sx: bone.scale.x,    sy: bone.scale.y,    sz: bone.scale.z
             };
         });
@@ -2776,15 +2923,25 @@
             var groups = savedGroups[currentModelName] || {};
             Object.keys(groups).forEach(function(gName) {
                 var li = document.createElement("li");
-                li.innerHTML = '<span class="plp-item-name" title="' + gName + '">' + gName + '</span>' +
-                               '<button class="plp-btn plp-apply">Select</button>' +
-                               '<button class="plp-btn plp-del">X</button>';
-                li.querySelector(".plp-apply").addEventListener("click", function() { selectBoneGroup(gName); });
-                li.querySelector(".plp-del").addEventListener("click", function() { 
-                    delete savedGroups[currentModelName][gName]; 
+                var nameSpan = document.createElement("span");
+                nameSpan.className = "plp-item-name";
+                nameSpan.title = gName;
+                nameSpan.textContent = gName;
+                var applyBtn = document.createElement("button");
+                applyBtn.className = "plp-btn plp-apply";
+                applyBtn.textContent = "Select";
+                applyBtn.addEventListener("click", function() { selectBoneGroup(gName); });
+                var delBtn = document.createElement("button");
+                delBtn.className = "plp-btn plp-del";
+                delBtn.textContent = "X";
+                delBtn.addEventListener("click", function() {
+                    delete savedGroups[currentModelName][gName];
                     persistData();
-                    updatePoseLibraryUI(); 
+                    updatePoseLibraryUI();
                 });
+                li.appendChild(nameSpan);
+                li.appendChild(applyBtn);
+                li.appendChild(delBtn);
                 gList.appendChild(li);
             });
 
@@ -2807,10 +2964,16 @@
                     var preset = BUILTIN_POSES[pName];
                     var li = document.createElement("li");
                     li.className = "plp-builtin-pose";
-                    li.innerHTML = '<span class="plp-item-name" title="">' + pName + '</span>' +
-                                   '<button class="plp-btn plp-apply">Apply</button>';
-                    li.querySelector(".plp-item-name").title = preset.description || "Built-in pose";
-                    li.querySelector(".plp-apply").addEventListener("click", function() { applyBuiltinPose(pName); });
+                    var nameSpan = document.createElement("span");
+                    nameSpan.className = "plp-item-name";
+                    nameSpan.title = preset.description || "Built-in pose";
+                    nameSpan.textContent = pName;
+                    var applyBtn = document.createElement("button");
+                    applyBtn.className = "plp-btn plp-apply";
+                    applyBtn.textContent = "Apply";
+                    applyBtn.addEventListener("click", function() { applyBuiltinPose(pName); });
+                    li.appendChild(nameSpan);
+                    li.appendChild(applyBtn);
                     pList.appendChild(li);
                 });
             });
@@ -2824,15 +2987,25 @@
             }
             Object.keys(poses).forEach(function(pName) {
                 var li = document.createElement("li");
-                li.innerHTML = '<span class="plp-item-name" title="' + pName + '">' + pName + '</span>' +
-                               '<button class="plp-btn plp-apply">Apply</button>' +
-                               '<button class="plp-btn plp-del">X</button>';
-                li.querySelector(".plp-apply").addEventListener("click", function() { applyPose(pName); });
-                li.querySelector(".plp-del").addEventListener("click", function() { 
-                    delete savedPoses[currentModelName][pName]; 
+                var nameSpan = document.createElement("span");
+                nameSpan.className = "plp-item-name";
+                nameSpan.title = pName;
+                nameSpan.textContent = pName;
+                var applyBtn = document.createElement("button");
+                applyBtn.className = "plp-btn plp-apply";
+                applyBtn.textContent = "Apply";
+                applyBtn.addEventListener("click", function() { applyPose(pName); });
+                var delBtn = document.createElement("button");
+                delBtn.className = "plp-btn plp-del";
+                delBtn.textContent = "X";
+                delBtn.addEventListener("click", function() {
+                    delete savedPoses[currentModelName][pName];
                     persistData();
-                    updatePoseLibraryUI(); 
+                    updatePoseLibraryUI();
                 });
+                li.appendChild(nameSpan);
+                li.appendChild(applyBtn);
+                li.appendChild(delBtn);
                 pList.appendChild(li);
             });
         }
@@ -2910,6 +3083,170 @@
         }
     }
 
+    function applyEstimatedPose(estimate) {
+        if (!estimate || !estimate.keypoints || skeletonBones.length === 0) {
+            return { ok: false, reason: "No skeleton or keypoints available" };
+        }
+        var evidenceNames = [
+            "nose", "left_shoulder", "right_shoulder", "left_hip", "right_hip",
+            "left_elbow", "right_elbow", "left_wrist", "right_wrist",
+            "left_knee", "right_knee", "left_ankle", "right_ankle"
+        ];
+        var usableEvidence = evidenceNames.filter(function (name) {
+            var pt = estimate.keypoints[name];
+            return Array.isArray(pt) && pt.length >= 3 && Number(pt[2]) >= 0.25;
+        }).length;
+        if (usableEvidence < 2) {
+            return { ok: false, reason: "No usable pose keypoints detected" };
+        }
+        var ctx = measurePoseSkeleton();
+        if (!ctx) {
+            return { ok: false, reason: "Pose matching requires the standard mannequin rig" };
+        }
+        var previousBoneStates = skeletonBones.map(function (bone) {
+            return {
+                bone: bone,
+                position: bone.position.clone(),
+                quaternion: bone.quaternion.clone(),
+                scale: bone.scale.clone()
+            };
+        });
+        var restorePreviousPose = function () {
+            previousBoneStates.forEach(function (state) {
+                state.bone.position.copy(state.position);
+                state.bone.quaternion.copy(state.quaternion);
+                state.bone.scale.copy(state.scale);
+            });
+            forceSkeletonUpdate();
+            updateSkeletonVisualization();
+            updateSlidersFromBone();
+        };
+        resetAllBones(true);
+        ctx = measurePoseSkeleton() || ctx;
+        var imageWidth = Number(estimate.width) || 0;
+        var imageHeight = Number(estimate.height) || 0;
+        var imageAspect = imageWidth > 0 && imageHeight > 0 ? imageWidth / imageHeight : 1;
+        var kps = {};
+        Object.keys(estimate.keypoints).forEach(function (name) {
+            var pt = estimate.keypoints[name];
+            kps[name] = Array.isArray(pt) ? [pt[0] * imageAspect, pt[1], pt[2]] : pt;
+        });
+        var hasKp = function (name, minConf) {
+            var pt = kps[name];
+            return !!(pt && pt.length >= 3 && pt[2] >= (minConf || 0.3));
+        };
+        var ls = hasKp("left_shoulder", 0.25) ? kps.left_shoulder : null;
+        var rs = hasKp("right_shoulder", 0.25) ? kps.right_shoulder : null;
+        var lh = hasKp("left_hip", 0.25) ? kps.left_hip : null;
+        var rh = hasKp("right_hip", 0.25) ? kps.right_hip : null;
+
+        var sMidX = ls && rs ? 0.5 * (ls[0] + rs[0]) : (ls ? ls[0] : (rs ? rs[0] : 0.5 * imageAspect));
+        var sMidY = ls && rs ? 0.5 * (ls[1] + rs[1]) : (ls ? ls[1] : (rs ? rs[1] : 0.3));
+        var hMidX = lh && rh ? 0.5 * (lh[0] + rh[0]) : (lh ? lh[0] : (rh ? rh[0] : sMidX));
+        var hMidY = lh && rh ? 0.5 * (lh[1] + rh[1]) : (lh ? lh[1] : (rh ? rh[1] : sMidY + 0.28));
+
+        var torsoPx = Math.max(0.08, Math.hypot(hMidX - sMidX, hMidY - sMidY));
+        var pxToWorld = (0.52 * ctx.scale) / torsoPx;
+        var hipWorld = boneWorldPosition(findSkeletonBone("hips")) || poseTargetPoint(ctx, [0, 0.9, 0]);
+
+        // COCO keypoint names are anatomical. Image-x and camera depth project
+        // differently onto body axes as the person turns. Split both by estimated
+        // yaw; widely separated reversed shoulders indicate a rear three-quarter
+        // view, while nearly overlapping shoulders in profiles are left as noise.
+        var projectionYawDeg = Math.max(-180, Math.min(180, Number(estimate.yaw_deg) || 0));
+        var shoulderSpanRatio = ls && rs ? (ls[0] - rs[0]) / torsoPx : 0;
+        if (Math.abs(shoulderSpanRatio) >= 0.2 && shoulderSpanRatio < 0 && Math.abs(projectionYawDeg) < 90) {
+            var rearSign = projectionYawDeg < 0 ? -1 : 1;
+            projectionYawDeg = rearSign * (180 - Math.abs(projectionYawDeg));
+        }
+        var projectionYawRad = THREE.MathUtils.degToRad(projectionYawDeg);
+        var lateralWeight = Math.cos(projectionYawRad);
+        var forwardWeight = Math.sin(projectionYawRad);
+        var depthLateralWeight = -Math.sin(projectionYawRad);
+        var depthForwardWeight = Math.cos(projectionYawRad);
+        var toWorldTarget = function (pt, zValue, isCameraDepth) {
+            var dx = (pt[0] - hMidX) * pxToWorld;
+            var dy = (hMidY - pt[1]) * pxToWorld;
+            var zWorld = (zValue || 0) * ctx.scale;
+            var zLeft = isCameraDepth ? zWorld * depthLateralWeight : 0;
+            var zForward = isCameraDepth ? zWorld * depthForwardWeight : zWorld;
+            return hipWorld.clone()
+                .addScaledVector(ctx.left, dx * lateralWeight + zLeft)
+                .addScaledVector(ctx.up, dy)
+                .addScaledVector(ctx.forward, dx * forwardWeight + zForward);
+        };
+
+        var hipsBone = findSkeletonBone("hips");
+        var yawRad = projectionYawRad;
+        var torsoAdjusted = false;
+        if (hipsBone && Math.abs(yawRad) > 0.03) {
+            applyWorldRotationDelta(hipsBone, new THREE.Quaternion().setFromAxisAngle(ctx.up, yawRad));
+            torsoAdjusted = true;
+        }
+        var spineBone = findSkeletonBone("spine") || findSkeletonBone("chest");
+        var leanRad = THREE.MathUtils.degToRad(Math.max(-30, Math.min(30, Number(estimate.torso_lean_deg) || 0)));
+        if (spineBone && Math.abs(leanRad) > 0.02) {
+            applyWorldRotationDelta(spineBone, new THREE.Quaternion().setFromAxisAngle(ctx.forward, -leanRad * 0.6));
+            torsoAdjusted = true;
+        }
+        ctx = measurePoseSkeleton() || ctx;
+
+        var kpZ = (estimate && estimate.keypoints_z) || {};
+        var appliedLimbs = 0;
+        var solveLimb = function (upperName, lowerName, effName, midKpName, endKpName, defaultPole, forwardBias) {
+            if (!hasKp(midKpName, 0.25) || !hasKp(endKpName, 0.25)) return;
+            var upper = findSkeletonBone(upperName);
+            var lower = findSkeletonBone(lowerName);
+            var eff = findSkeletonBone(effName);
+            if (!upper || !lower || !eff) return;
+            var endHasCameraDepth = Number.isFinite(kpZ[endKpName]);
+            var midHasCameraDepth = Number.isFinite(kpZ[midKpName]);
+            var endZ = endHasCameraDepth ? kpZ[endKpName] : forwardBias;
+            var midZ = midHasCameraDepth ? kpZ[midKpName] : forwardBias * 0.5;
+            var endTarget = toWorldTarget(kps[endKpName], endZ, endHasCameraDepth);
+            var midPt = toWorldTarget(kps[midKpName], midZ, midHasCameraDepth);
+            var rootPos = boneWorldPosition(upper);
+            var pole = rootPos ? midPt.clone().sub(rootPos).add(defaultPole.clone().multiplyScalar(0.35)) : defaultPole;
+            if (pole.lengthSq() < 1e-6) pole = defaultPole;
+            if (solveTwoBoneIK(upper, lower, eff, endTarget, pole.normalize())) {
+                appliedLimbs++;
+            }
+        };
+
+        solveLimb("upperarm_l", "forearm_l", "hand_l", "left_elbow", "left_wrist", poseDirection(ctx, [0.5, -0.2, -0.6]), 0.12);
+        solveLimb("upperarm_r", "forearm_r", "hand_r", "right_elbow", "right_wrist", poseDirection(ctx, [-0.5, -0.2, -0.6]), 0.12);
+        solveLimb("thigh_l", "shin_l", "foot_l", "left_knee", "left_ankle", poseDirection(ctx, [0.1, 0.0, 1.0]), 0.04);
+        solveLimb("thigh_r", "shin_r", "foot_r", "right_knee", "right_ankle", poseDirection(ctx, [-0.1, 0.0, 1.0]), 0.04);
+
+        var headBone = findSkeletonBone("head");
+        var headAdjusted = false;
+        if (headBone && hasKp("nose", 0.35)) {
+            var noseOffset = (kps.nose[0] - sMidX) * 2.2;
+            var headYaw = Math.max(-0.55, Math.min(0.55, -noseOffset));
+            if (Math.abs(headYaw) > 0.03) {
+                applyWorldRotationDelta(headBone, new THREE.Quaternion().setFromAxisAngle(ctx.up, headYaw));
+                headAdjusted = true;
+            }
+        }
+
+        if (appliedLimbs === 0 && !torsoAdjusted && !headAdjusted) {
+            restorePreviousPose();
+            return { ok: false, reason: "The detected pose did not contain enough usable body keypoints" };
+        }
+        forceSkeletonUpdate();
+        updateSkeletonVisualization();
+        updateSlidersFromBone();
+        if (typeof window.CharacterDesignerSceneChanged === "function") {
+            window.CharacterDesignerSceneChanged();
+        }
+        return {
+            ok: true,
+            applied_limbs: appliedLimbs,
+            yaw_deg: estimate.yaw_deg || 0,
+            facing: estimate.facing || "front"
+        };
+    }
+
     // ============================================================
     // API GLOBAL
     // ============================================================
@@ -2922,9 +3259,11 @@
         resetAll: resetAllBones,
         getBuiltinPoseNames: function () { return Object.keys(BUILTIN_POSES); },
         applyBuiltinPose: applyBuiltinPose,
+        applyEstimatedPose: applyEstimatedPose,
         getLastBuiltinPoseValidation: function () { return lastBuiltinPoseValidation; },
         isVisible: function () { return isSkelVisualEnabled; },
         isActive: function () { return isSkeletonActive; },
+        hasScannedModel: function (object3D) { return scannedModels.has(object3D); },
         getPoseMetadata: getPoseMetadata,
         applyPoseMetadata: applyPoseMetadata
     };

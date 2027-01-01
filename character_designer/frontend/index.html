@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>3D Poser</title>
     <meta name="color-scheme" content="dark light">
+    <link rel="icon" href="data:,">
     <script>
         (function () {
             const media = matchMedia('(prefers-color-scheme: dark)');
@@ -18,7 +19,7 @@
             if (frame) new MutationObserver(sync).observe(frame, { attributes: true, attributeFilter: ['style', 'class'] });
         })();
     </script>
-    <link rel="stylesheet" href="style.css?v=4.18">
+    <link rel="stylesheet" href="style.css?v=4.21">
     <!-- Three.js CDN -->
     <script src="vendor/three.min.js"></script>
     <script src="vendor/OrbitControls.js"></script>
@@ -40,6 +41,7 @@
         <div class="scene-panel-header">
             <span>Scene hierarchy</span>
         </div>
+        <div class="scene-panel-hint">Select an object, choose <b>Move object</b>, then drag it across the ground. Hold Shift before dragging to adjust height.</div>
         <ul class="scene-list" id="scene-list">
             <li class="scene-empty">No objects in the scene.</li>
         </ul>
@@ -99,9 +101,14 @@
         <!-- Scene content -->
         <div class="dock-group dock-group--row">
             <input type="file" id="model-upload" accept=".glb,.gltf" style="display: none;" />
+            <input type="file" id="photo-pose-upload" accept=".png,.jpg,.jpeg,.webp" style="display: none;" />
             <button id="btn-load" class="dock-btn dock-btn--load">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
                 <span id="load-label">Load 3D model</span>
+            </button>
+            <button id="btn-photo-pose" class="dock-btn dock-btn--photo" title="Match mannequin pose from a reference photo (or drag-and-drop an image onto the viewport)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/><path d="M6 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/><path d="M4 7h2m12 0h2"/></svg>
+                <span id="photo-pose-label">Photo → Pose</span>
             </button>
             <button id="btn-clear" class="dock-btn dock-btn--clear">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
@@ -111,8 +118,29 @@
 
         <div class="dock-divider"></div>
 
-        <!-- Background plate -->
+        <!-- Multi-angle turntable & pose-sheet capture -->
         <div class="dock-group dock-group--row">
+            <select id="turntable-preset" class="res-dropdown" title="Turntable or 13-Pose Sheet preset for Capture Pack">
+                <optgroup label="Turntable">
+                    <option value="core_4">4-View</option>
+                    <option value="turnaround_6" selected>5 Views + Face</option>
+                    <option value="orbit_8">8-Angle Orbit</option>
+                </optgroup>
+                <optgroup label="Pose Sheets">
+                    <option value="poses_core_4">4-Pose Core</option>
+                    <option value="poses_sheet_13">13-Pose Sheet</option>
+                </optgroup>
+            </select>
+            <button id="btn-capture-sheet-pack" class="dock-btn dock-btn--pack" title="Capture aligned multi-angle or 13-pose control passes for Pose Control Batch Builder & Sheet Planner">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+                <span id="capture-pack-label">Capture Pack</span>
+            </button>
+        </div>
+
+        <div class="dock-divider"></div>
+
+        <!-- Background plate -->
+        <div class="dock-group dock-group--row dock-group--bg">
             <label class="dock-label">Background</label>
             <input type="file" id="bg-upload" accept=".png,.jpg,.jpeg,.webp" style="display: none;" />
             <button id="btn-bg-load" class="dock-btn dock-btn--bg" title="Load a PNG/JPG image">
@@ -131,9 +159,9 @@
         <div class="dock-divider"></div>
 
         <!-- Optional file export -->
-        <div class="dock-group dock-group--row">
+        <div class="dock-group dock-group--row dock-group--save">
             <label class="dock-label">Save</label>
-            <button id="btn-save-input" class="dock-btn dock-btn--primary">
+            <button id="btn-save-input" class="dock-btn dock-btn--primary" title="Save pose image to ComfyUI /input/">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
                 /input
             </button>
@@ -165,10 +193,13 @@
         </div>
     </div>
 
+    <!-- Drop overlay -->
+    <div id="photo-drop-overlay" class="photo-drop-overlay">Drop reference photo to auto-pose mannequin (or .glb/.gltf to load model)</div>
+
     <!-- WebGL Canvas will be injected here by app.js -->
     <script src="controlPasses.js?v=1.4"></script>
-    <script src="app.js?v=4.22"></script>
-    <script src="skeletonRig.js?v=4.25"></script>
+    <script src="app.js?v=4.29"></script>
+    <script src="skeletonRig.js?v=4.33"></script>
     <script src="lensCamera.js?v=1.6"></script>
 </body>
 </html>

@@ -79,10 +79,12 @@ const gltfLoader = new THREE.GLTFLoader();
 // ============================================================
 const sceneRegistry = [];
 let activeItem = null;   // registry object that is selected
+let poseEstimateGeneration = 0;
 
 function setActiveItem(item) {
     if (activeItem === item) return;
     activeItem = item;
+    poseEstimateGeneration += 1;
     window.dispatchEvent(new CustomEvent("characterDesigner:active-item-changed"));
 }
 
@@ -237,6 +239,24 @@ function applyBoneRotations(root, pose) {
     });
 }
 
+function applyPoseAfterSkeletonScan(root, pose) {
+    const applyPose = () => {
+        if (bodyItem && bodyItem.root === root) {
+            applyBoneRotations(root, pose);
+        }
+    };
+    if (!window.SkeletonRig || window.SkeletonRig.hasScannedModel?.(root)) {
+        applyPose();
+        return;
+    }
+    const onScanComplete = event => {
+        if (event.detail?.model !== root) return;
+        window.removeEventListener("characterDesigner:skeleton-scan-complete", onScanComplete);
+        applyPose();
+    };
+    window.addEventListener("characterDesigner:skeleton-scan-complete", onScanComplete);
+}
+
 function loadBodyVariant(key, pose, options = {}) {
     const resetCamera = options.resetCamera !== false;
     const variant = BODY_VARIANTS[key];
@@ -246,11 +266,11 @@ function loadBodyVariant(key, pose, options = {}) {
         bodyLoadPending = false;
         bodyItem = insertGLTFIntoScene(gltf, variant.label + ' mannequin', true, 'BodyMannequin');
         currentBodyKey = key;
-        // Apply after the rig observer rescans (~250 ms interval) so it
-        // snapshots the rest pose for "reset pose" before we pose it.
+        // Preserve the transferred pose only after the rig scan has snapshotted
+        // this model's own rest pose; do not rely on a timeout because inactive
+        // tabs can throttle timers and script initialization ordering can vary.
         if (pose) {
-            setTimeout(() => applyBoneRotations(bodyItem.root, pose), 400);
-            setTimeout(() => applyBoneRotations(bodyItem.root, pose), 1000);
+            applyPoseAfterSkeletonScan(bodyItem.root, pose);
         }
         if (resetCamera) {
             controls.target.set(0, 0.86, 0);
@@ -294,8 +314,7 @@ fetch("/CharacterDesigner/GLBStatus", { cache: "no-store" })
             return;
         }
         gltfLoader.load("/character_designer_assets/models/last_loaded.glb?t=" + Date.now(), (gltf) => {
-            insertGLTFIntoScene(gltf, "last_loaded", true);
-            console.log("Previous model restored.");
+            bodyItem = insertGLTFIntoScene(gltf, "last_loaded", true);
         }, undefined, () => {
             loadBodyVariant('female');
         });
@@ -350,17 +369,24 @@ if (btnLoadModel && modelUploadInput) {
 
 // ============================================================
 // MOUSE DRAG — move the ACTIVE object selected in the scene graph
-// Left button: drag the active object
+// Left button: drag the active object across the ground plane
+// Hold Shift before dragging to adjust object height instead
 // Left button with no active object: Orbit/Rotate (default behavior)
 // ============================================================
 const raycaster = new THREE.Raycaster();
 const mouse = new THREE.Vector2();
 const dragPlane = new THREE.Plane();
+const verticalDragPlane = new THREE.Plane();
 const planeIntersect = new THREE.Vector3();
 const dragOffset = new THREE.Vector3();
+const dragStartPosition = new THREE.Vector3();
+const worldUp = new THREE.Vector3(0, 1, 0);
+const cameraFlatNormal = new THREE.Vector3();
 
 let isDragging = false;
 let dragTarget = null;
+let dragVertical = false;
+let verticalGrabOffsetY = 0;
 
 function setMouseFromEvent(e) {
     const rect = renderer.domElement.getBoundingClientRect();
@@ -371,7 +397,8 @@ function setMouseFromEvent(e) {
 window.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
 
-    // If no object is selected in the list, let OrbitControls operate normally
+    // Pose editing owns the pointer while the rig is visible. Use the rig badge's
+    // Move object button first; it hides the rig and enables whole-object placement.
     if (!activeItem || e.target !== renderer.domElement || (window.SkeletonRig?.isActive() && window.SkeletonRig.isVisible())) return;
 
     setMouseFromEvent(e);
@@ -382,17 +409,52 @@ window.addEventListener("pointerdown", (e) => {
     const intersects = raycaster.intersectObject(activeItem.root, true);
 
     if (intersects.length > 0) {
-        isDragging = true;
         dragTarget = activeItem.root;
+        dragVertical = e.shiftKey;
+        isDragging = true;
         controls.enabled = false;
+        dragStartPosition.copy(dragTarget.position);
 
-        dragPlane.setFromNormalAndCoplanarPoint(
-            camera.getWorldDirection(dragPlane.normal),
-            dragTarget.position
-        );
-
-        if (raycaster.ray.intersectPlane(dragPlane, planeIntersect)) {
+        if (dragVertical) {
+            // Height adjustment uses a vertical plane facing the camera, but only
+            // applies the Y component so lateral character placement stays stable.
+            camera.getWorldDirection(cameraFlatNormal);
+            cameraFlatNormal.y = 0;
+            if (cameraFlatNormal.lengthSq() < 1e-6) cameraFlatNormal.set(0, 0, 1);
+            cameraFlatNormal.normalize();
+            verticalDragPlane.setFromNormalAndCoplanarPoint(cameraFlatNormal, dragTarget.position);
+            verticalGrabOffsetY = 0;
+            if (!raycaster.ray.intersectPlane(verticalDragPlane, planeIntersect)) {
+                dragTarget = null;
+                isDragging = false;
+                controls.enabled = true;
+                return;
+            }
+            verticalGrabOffsetY = planeIntersect.y - dragTarget.position.y;
+        } else {
+            // Normal placement stays on the ground plane through the object root:
+            // horizontal mouse movement changes X/Z, including depth, without
+            // accidentally lifting the character off the floor.
+            dragPlane.setFromNormalAndCoplanarPoint(worldUp, intersects[0].point);
+            dragOffset.set(0, 0, 0);
+            if (Math.abs(dragPlane.normal.dot(raycaster.ray.direction)) < 1e-6) {
+                // A horizontal camera ray lies in the ground plane. three.js
+                // intersects that coplanar ray at the camera origin, so use a
+                // vertical camera-facing plane instead and continue ignoring Y.
+                camera.getWorldDirection(cameraFlatNormal);
+                cameraFlatNormal.y = 0;
+                if (cameraFlatNormal.lengthSq() < 1e-6) cameraFlatNormal.set(0, 0, 1);
+                cameraFlatNormal.normalize();
+                dragPlane.setFromNormalAndCoplanarPoint(cameraFlatNormal, intersects[0].point);
+            }
+            if (!raycaster.ray.intersectPlane(dragPlane, planeIntersect)) {
+                dragTarget = null;
+                isDragging = false;
+                controls.enabled = true;
+                return;
+            }
             dragOffset.copy(planeIntersect).sub(dragTarget.position);
+            dragOffset.y = 0;
         }
     }
 });
@@ -401,6 +463,7 @@ window.addEventListener("pointerup", () => {
     if (!isDragging) return;
     isDragging = false;
     dragTarget = null;
+    dragVertical = false;
     controls.enabled = true;
     markSceneDirty();
 });
@@ -411,8 +474,16 @@ window.addEventListener("pointermove", (e) => {
     setMouseFromEvent(e);
 
     raycaster.setFromCamera(mouse, camera);
-    if (raycaster.ray.intersectPlane(dragPlane, planeIntersect)) {
-        dragTarget.position.copy(planeIntersect.sub(dragOffset));
+    if (dragVertical) {
+        if (raycaster.ray.intersectPlane(verticalDragPlane, planeIntersect)) {
+            dragTarget.position.x = dragStartPosition.x;
+            dragTarget.position.z = dragStartPosition.z;
+            dragTarget.position.y = planeIntersect.y - verticalGrabOffsetY;
+        }
+    } else if (raycaster.ray.intersectPlane(dragPlane, planeIntersect)) {
+        dragTarget.position.x = planeIntersect.x - dragOffset.x;
+        dragTarget.position.z = planeIntersect.z - dragOffset.z;
+        dragTarget.position.y = dragStartPosition.y;
     }
 });
 
@@ -491,6 +562,8 @@ function updateCompactDockLabels() {
         "autosync-label": compact ? "Auto" : "Auto-sync",
         "send-memory-label": compact ? "Send" : "Send to node",
         "load-label": compact ? "Load" : "Load 3D model",
+        "photo-pose-label": compact ? "Photo" : "Photo → Pose",
+        "capture-pack-label": compact ? "Pack" : "Capture Pack",
         "clear-label": compact ? "Clear" : "Clear scene",
         "bg-load-label": compact ? "Image" : "+ Image"
     };
@@ -758,6 +831,7 @@ function buildSceneMetadata(nodeId, options = {}) {
     const metadata = {
         schema: "character-designer-scene/v1",
         node_id: String(nodeId || ""),
+        state_revision: sceneEditRevision,
         body: {
             variant: currentBodyKey,
             label: BODY_VARIANTS[currentBodyKey]?.label || currentBodyKey
@@ -973,6 +1047,10 @@ function restoreBackgroundState(sceneData) {
 
 function restoreSceneState(sceneData) {
     if (!sceneData || sceneData.schema !== "character-designer-scene/v1") return true;
+    const restoredRevision = Number(sceneData.state_revision);
+    if (Number.isFinite(restoredRevision) && restoredRevision >= 0) {
+        sceneEditRevision = Math.max(sceneEditRevision, Math.floor(restoredRevision));
+    }
 
     const render = sceneData.render || {};
     if (resSelector && render.width && render.height) {
@@ -1069,10 +1147,20 @@ window.addEventListener("message", (event) => {
 // ============================================================
 // SEND TO NODE MEMORY
 // ============================================================
-async function sendMemoryToNode() {
+let activeControlMode = "single_pose";
+let controlModeTrackingSuspended = false;
+let sceneEditRevision = 0;
+
+async function sendMemoryToNode(controlMode = null, retryStale = true) {
+    if (controlMode === "single_pose" || controlMode === "sheet_pack") activeControlMode = controlMode;
+    const effectiveControlMode = controlMode || activeControlMode;
+    const sendRevision = sceneEditRevision;
     renderForExport();
     const dataURL = renderer.domElement.toDataURL("image/png");
     const node_id = await ensureNodeId();
+    if (sceneEditRevision !== sendRevision) {
+        return sendMemoryToNode(null, retryStale);
+    }
     const controlBundle = window.CharacterDesignerControlPasses?.capture({
         scene,
         camera,
@@ -1097,15 +1185,34 @@ async function sendMemoryToNode() {
     const res = await fetch("/CharacterDesigner", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ 
+        body: JSON.stringify({
             image_base64: dataURL,
             background_base64: currentBgBase64,
             scene: backendSceneMetadata,
             control_bundle: controlBundle,
+            control_mode: effectiveControlMode,
+            state_revision: sceneEditRevision,
             node_id: node_id
         })
     });
     if (!res.ok) throw new Error("Character Designer POST failed");
+    const out = await res.json().catch(() => ({}));
+    if (out.status === "stale") {
+        const serverRevision = Number(out.state_revision);
+        if (retryStale && Number.isFinite(serverRevision) && serverRevision >= 0) {
+            const revisionChanged = sceneEditRevision !== sendRevision;
+            sceneEditRevision = Math.max(sceneEditRevision, Math.floor(serverRevision) + 1);
+            if (controlMode === "sheet_pack" && revisionChanged && activeControlMode === "sheet_pack") {
+                throw new Error("Scene changed while the Sheet Pack send was stale; recapture or send the current pose");
+            }
+            return sendMemoryToNode(null, false);
+        }
+        throw new Error("Character Designer node has a newer scene state");
+    }
+    if (out.status && out.status !== "success") throw new Error(out.message || "Character Designer POST failed");
+    if (out.control_mode === "single_pose" && effectiveControlMode === "sheet_pack" && sceneEditRevision === sendRevision) {
+        activeControlMode = "single_pose";
+    }
     window.parent?.postMessage({ type: "characterDesigner:scene_state", scene: workflowSceneMetadata }, "*");
 }
 
@@ -1116,6 +1223,16 @@ let autoSyncEnabled = true;
 let autoSyncTimer = null;
 let autoSyncInFlight = false;
 let autoSyncQueued = false;
+
+function scheduleAutoSync(delay = 800) {
+    clearTimeout(autoSyncTimer);
+    autoSyncTimer = null;
+    if (!autoSyncEnabled) return;
+    autoSyncTimer = setTimeout(() => {
+        autoSyncTimer = null;
+        autoSyncScene();
+    }, delay);
+}
 
 async function autoSyncScene() {
     if (autoSyncInFlight) {
@@ -1131,15 +1248,18 @@ async function autoSyncScene() {
         autoSyncInFlight = false;
         if (autoSyncQueued) {
             autoSyncQueued = false;
-            markSceneDirty();
+            scheduleAutoSync(0);
         }
     }
 }
 
 function markSceneDirty() {
-    if (!autoSyncEnabled) return;
-    clearTimeout(autoSyncTimer);
-    autoSyncTimer = setTimeout(autoSyncScene, 800);
+    if (!controlModeTrackingSuspended) {
+        activeControlMode = "single_pose";
+        sceneEditRevision += 1;
+        poseEstimateGeneration += 1;
+    }
+    scheduleAutoSync(800);
 }
 
 window.CharacterDesignerSceneChanged = markSceneDirty;
@@ -1149,7 +1269,11 @@ if (autoSyncToggle) {
     autoSyncEnabled = autoSyncToggle.checked;
     autoSyncToggle.addEventListener("change", () => {
         autoSyncEnabled = autoSyncToggle.checked;
-        if (autoSyncEnabled) markSceneDirty();
+        if (autoSyncEnabled) scheduleAutoSync(0);
+        else {
+            clearTimeout(autoSyncTimer);
+            autoSyncTimer = null;
+        }
     });
 }
 
@@ -1210,6 +1334,409 @@ if (btnGenerate) {
 }
 
 // ============================================================
+// DROP-PHOTO-TO-POSE (Offline YOLO-pose -> Mannequin IK)
+// ============================================================
+function readFileAsDataURL(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error("Failed to read file"));
+        reader.readAsDataURL(file);
+    });
+}
+
+async function matchPoseFromImageFile(file) {
+    if (!file) return;
+    if (!window.SkeletonRig?.applyEstimatedPose) {
+        showStatus("Skeleton rig is not ready yet.", "error");
+        return;
+    }
+    poseEstimateGeneration += 1;
+    const estimateGeneration = poseEstimateGeneration;
+    showStatus(`Estimating pose from '${file.name}'...`);
+    try {
+        const dataUrl = await readFileAsDataURL(file);
+        if (estimateGeneration !== poseEstimateGeneration) return;
+        const res = await fetch("/CharacterDesigner/EstimatePose", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ image_base64: dataUrl }),
+        });
+        const data = await res.json();
+        if (estimateGeneration !== poseEstimateGeneration) return;
+        if (!res.ok || data.status !== "success") {
+            throw new Error(data.message || "Pose estimation failed");
+        }
+        if (!data.found) {
+            showStatus("No person pose detected in that image.", "error");
+            return;
+        }
+        const applied = window.SkeletonRig.applyEstimatedPose(data);
+        if (!applied?.ok) {
+            showStatus(applied?.reason || "Could not apply estimated pose.", "error");
+            return;
+        }
+        await sendMemoryToNode("single_pose");
+        showStatus(`Pose matched (${applied.facing}, ${applied.applied_limbs} limbs)`);
+    } catch (err) {
+        if (estimateGeneration !== poseEstimateGeneration) return;
+        showStatus(err?.message || "Photo-to-pose failed.", "error");
+    }
+}
+
+const photoPoseInput = document.getElementById("photo-pose-upload");
+const btnPhotoPose = document.getElementById("btn-photo-pose");
+if (btnPhotoPose && photoPoseInput) {
+    btnPhotoPose.addEventListener("click", () => photoPoseInput.click());
+    photoPoseInput.addEventListener("change", (e) => {
+        const file = e.target.files?.[0];
+        if (file) matchPoseFromImageFile(file);
+        e.target.value = "";
+    });
+}
+
+const dropOverlay = document.getElementById("photo-drop-overlay");
+let dragCounter = 0;
+document.addEventListener("dragenter", (e) => {
+    if (!e.dataTransfer?.types?.includes("Files")) return;
+    dragCounter++;
+    dropOverlay?.classList.add("active");
+});
+document.addEventListener("dragleave", () => {
+    dragCounter = Math.max(0, dragCounter - 1);
+    if (dragCounter === 0) dropOverlay?.classList.remove("active");
+});
+document.addEventListener("dragover", (e) => {
+    if (e.dataTransfer?.types?.includes("Files")) e.preventDefault();
+});
+document.addEventListener("drop", (e) => {
+    if (!e.dataTransfer?.files?.length) return;
+    e.preventDefault();
+    dragCounter = 0;
+    dropOverlay?.classList.remove("active");
+    const file = e.dataTransfer.files[0];
+    const ext = (file.name.split(".").pop() || "").toLowerCase();
+    if (ext === "glb" || ext === "gltf") {
+        if (modelUploadInput) {
+            const dt = new DataTransfer();
+            dt.items.add(file);
+            modelUploadInput.files = dt.files;
+            modelUploadInput.dispatchEvent(new Event("change"));
+        }
+    } else if (["png", "jpg", "jpeg", "webp"].includes(ext)) {
+        matchPoseFromImageFile(file);
+    } else {
+        showStatus("Drop a PNG/JPG/WEBP photo or .glb/.gltf model.", "error");
+    }
+});
+
+// ============================================================
+// ONE-CLICK MULTI-ANGLE TURNTABLE SHEET CAPTURE
+// ============================================================
+const TURNTABLE_PRESETS = {
+    core_4: [
+        { id: "front", label: "Front", yaw: 0 },
+        { id: "three_quarter_left", label: "3/4 Left", yaw: -45 },
+        { id: "side_left", label: "Side Left", yaw: -90 },
+        { id: "back", label: "Back", yaw: 180 },
+    ],
+    turnaround_6: [
+        { id: "front", label: "Front", yaw: 0 },
+        { id: "three_quarter_left", label: "3/4 Left", yaw: -45 },
+        { id: "side_left", label: "Side Left", yaw: -90 },
+        { id: "back", label: "Back", yaw: 180 },
+        { id: "side_right", label: "Side Right", yaw: 90 },
+        { id: "face_closeup", label: "Face Close-up", yaw: 0, focus: "head" },
+    ],
+    orbit_8: [
+        { id: "angle_0", label: "0° Front", yaw: 0 },
+        { id: "angle_45", label: "45°", yaw: 45 },
+        { id: "angle_90", label: "90° Right", yaw: 90 },
+        { id: "angle_135", label: "135°", yaw: 135 },
+        { id: "angle_180", label: "180° Back", yaw: 180 },
+        { id: "angle_225", label: "225°", yaw: -135 },
+        { id: "angle_270", label: "270° Left", yaw: -90 },
+        { id: "angle_315", label: "315°", yaw: -45 },
+    ],
+};
+
+const SHEET_POSE_PACKS = {
+    poses_core_4: [
+        { id: "neutral", pose: "Attention" },
+        { id: "a-pose", pose: "A-Pose" },
+        { id: "walking", pose: "Walking" },
+        { id: "contrapposto", pose: "Contrapposto" },
+    ],
+    poses_sheet_13: [
+        { id: "neutral", pose: "Attention" },
+        { id: "a-pose", pose: "A-Pose" },
+        { id: "t-pose", pose: "T-Pose" },
+        { id: "sitting", pose: "Seated" },
+        { id: "kneeling", pose: "Kneeling" },
+        { id: "crouching", pose: "Crouching" },
+        { id: "lying", pose: "Lying" },
+        { id: "walking", pose: "Walking" },
+        { id: "contrapposto", pose: "Contrapposto" },
+        { id: "hands-on-hips", pose: "Hands on Hips" },
+        { id: "arms-crossed", pose: "Arms Crossed" },
+        { id: "reach-to-camera", pose: "Pointing Forward" },
+        { id: "hand-through-hair", pose: "Hand Through Hair" },
+    ],
+};
+
+async function captureTurntableSheetPack(presetKey) {
+    if (!window.CharacterDesignerControlPasses?.capture) {
+        showStatus("Control pass renderer is unavailable.", "error");
+        return;
+    }
+    const poseSteps = SHEET_POSE_PACKS[presetKey] || null;
+    const angles = TURNTABLE_PRESETS[presetKey] || TURNTABLE_PRESETS.turnaround_6;
+    const captureBaseRevision = sceneEditRevision;
+    poseEstimateGeneration += 1;
+    const savedPos = camera.position.clone();
+    const savedTarget = controls.target.clone();
+    const savedFov = camera.fov;
+    const savedPose = poseSteps ? window.SkeletonRig?.getPoseMetadata?.() : null;
+
+    const targetRoot = bodyItem?.root || sceneRegistry[0]?.root || null;
+    const box = new THREE.Box3();
+    if (targetRoot) {
+        box.setFromObject(targetRoot);
+    } else {
+        box.setFromCenterAndSize(new THREE.Vector3(0, 0.9, 0), new THREE.Vector3(0.8, 1.8, 0.6));
+    }
+    const center = box.getCenter(new THREE.Vector3());
+    const size = box.getSize(new THREE.Vector3());
+    const captureAspect = Math.max(0.1, (Number(targetWidth) || 1) / Math.max(1, Number(targetHeight) || 1));
+    const fitDistance = (width, height, depth, margin = 1.12) => {
+        const halfFov = THREE.MathUtils.degToRad(Math.max(1, camera.fov || 50) * 0.5);
+        const vertical = (Math.max(0.01, height) * 0.5) / Math.tan(halfFov);
+        const horizontal = (Math.max(0.01, width) * 0.5) / (Math.tan(halfFov) * captureAspect);
+        return (Math.max(vertical, horizontal) + Math.max(0, depth) * 0.5) * margin;
+    };
+    const projectedBoxDimensions = (yawDeg, width, depth) => {
+        const rad = THREE.MathUtils.degToRad(yawDeg || 0);
+        const sin = Math.abs(Math.sin(rad));
+        const cos = Math.abs(Math.cos(rad));
+        return {
+            width: cos * Math.max(0.01, width) + sin * Math.max(0.01, depth),
+            depth: sin * Math.max(0.01, width) + cos * Math.max(0.01, depth),
+        };
+    };
+    const frames = [];
+    let packObjects = [];
+    let restorePendingAutoSync = false;
+    let frameCaptureError = null;
+
+    controlModeTrackingSuspended = true;
+    controls.clearDeltas?.();
+    try {
+        if (poseSteps) {
+            if (!window.SkeletonRig?.applyBuiltinPose) {
+                showStatus("SkeletonRig pose presets are unavailable.", "error");
+                return;
+            }
+            for (const step of poseSteps) {
+                const poseValidation = window.SkeletonRig.applyBuiltinPose(step.pose);
+                if (!poseValidation) {
+                    throw new Error(`Pose pack capture requires the standard mannequin rig; '${step.pose}' cannot be applied to the loaded model`);
+                }
+                if (poseValidation.ok === false) {
+                    throw new Error(`Pose pack capture could not apply '${step.pose}' accurately to the loaded rig`);
+                }
+                camera.lookAt(controls.target);
+                camera.updateMatrixWorld(true);
+                controls.update();
+
+                const bundle = window.CharacterDesignerControlPasses.capture({
+                    scene,
+                    camera,
+                    renderer,
+                    registry: sceneRegistry,
+                    width: targetWidth,
+                    height: targetHeight,
+                });
+                if (bundle?.passes) {
+                    if (!packObjects.length && Array.isArray(bundle.objects)) packObjects = bundle.objects;
+                    frames.push({
+                        id: step.id,
+                        label: step.pose,
+                        pose_name: step.pose,
+                        angle_deg: 0,
+                        passes: {
+                            openpose: bundle.passes.openpose,
+                            depth: bundle.passes.depth,
+                            normal: bundle.passes.normal,
+                            shaded_mesh: bundle.passes.shaded_mesh,
+                            label_id: bundle.passes.label_id,
+                        },
+                    });
+                }
+            }
+        } else {
+            for (const step of angles) {
+                const rad = THREE.MathUtils.degToRad(step.yaw || 0);
+                if (step.focus === "head") {
+                    const headY = box.min.y + size.y * 0.86;
+                    controls.target.set(center.x, headY, center.z);
+                    const headProjected = projectedBoxDimensions(step.yaw || 0, size.x * 0.5, size.z * 0.45);
+                    const d = Math.max(0.95, fitDistance(headProjected.width, size.y * 0.26, headProjected.depth, 1.08));
+                    camera.position.set(center.x + Math.sin(rad) * d, headY + 0.03, center.z + Math.cos(rad) * d);
+                } else {
+                    controls.target.copy(center);
+                    const projected = projectedBoxDimensions(step.yaw || 0, size.x, size.z);
+                    const viewDist = Math.max(2.4, fitDistance(projected.width, size.y, projected.depth));
+                    camera.position.set(
+                        center.x + Math.sin(rad) * viewDist,
+                        center.y + size.y * 0.06,
+                        center.z + Math.cos(rad) * viewDist
+                    );
+                }
+                camera.lookAt(controls.target);
+                camera.updateMatrixWorld(true);
+                controls.update();
+
+                const bundle = window.CharacterDesignerControlPasses.capture({
+                    scene,
+                    camera,
+                    renderer,
+                    registry: sceneRegistry,
+                    width: targetWidth,
+                    height: targetHeight,
+                });
+                if (bundle?.passes) {
+                    if (!packObjects.length && Array.isArray(bundle.objects)) packObjects = bundle.objects;
+                    frames.push({
+                        id: step.id,
+                        label: step.label,
+                        angle_deg: step.yaw || 0,
+                        passes: {
+                            openpose: bundle.passes.openpose,
+                            depth: bundle.passes.depth,
+                            normal: bundle.passes.normal,
+                            shaded_mesh: bundle.passes.shaded_mesh,
+                            label_id: bundle.passes.label_id,
+                        },
+                    });
+                }
+            }
+        }
+    } catch (err) {
+        frameCaptureError = err;
+        throw err;
+    } finally {
+        try {
+            if (poseSteps) {
+                if (savedPose) {
+                    window.SkeletonRig?.applyPoseMetadata?.(savedPose);
+                } else {
+                    window.SkeletonRig?.resetAll?.();
+                }
+            }
+            camera.position.copy(savedPos);
+            controls.target.copy(savedTarget);
+            camera.fov = savedFov;
+            camera.updateProjectionMatrix();
+            controls.clearDeltas?.();
+            controls.update();
+            renderForExport();
+        } finally {
+            controlModeTrackingSuspended = false;
+        }
+        restorePendingAutoSync = autoSyncTimer !== null || autoSyncQueued;
+        clearTimeout(autoSyncTimer);
+        autoSyncTimer = null;
+        for (let i = 0; i < 40 && autoSyncInFlight; i += 1) {
+            await new Promise(resolve => setTimeout(resolve, 50));
+        }
+        if (frameCaptureError && restorePendingAutoSync) scheduleAutoSync(0);
+    }
+
+    let captureSucceeded = false;
+    try {
+        if (autoSyncInFlight) {
+            throw new Error("A scene synchronization is still in flight; wait a moment and capture the Sheet Pack again");
+        }
+        if (sceneEditRevision !== captureBaseRevision) {
+            activeControlMode = "single_pose";
+            await sendMemoryToNode("single_pose");
+            showStatus("Scene changed during Sheet Pack capture; using the current single pose instead.");
+            return;
+        }
+        sceneEditRevision += 1;
+        let captureRevision = sceneEditRevision;
+        if (!frames.length) {
+            showStatus("No frames captured for Sheet Pack.", "error");
+            return;
+        }
+        const node_id = await ensureNodeId();
+        const postSheetPack = async revision => {
+            const uploadRes = await fetch("/CharacterDesigner/SheetPack", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    node_id,
+                    state_revision: revision,
+                    sheet_pack: {
+                        schema: "character-designer-sheet-pack/v1",
+                        preset: presetKey,
+                        width: targetWidth,
+                        height: targetHeight,
+                        objects: packObjects,
+                        frames,
+                    },
+                }),
+            });
+            return { res: uploadRes, out: await uploadRes.json().catch(() => ({})) };
+        };
+        let upload = await postSheetPack(captureRevision);
+        if (upload.out.status === "stale" && sceneEditRevision === captureRevision) {
+            const serverRevision = Number(upload.out.state_revision);
+            if (Number.isFinite(serverRevision) && serverRevision >= 0) {
+                sceneEditRevision = Math.max(sceneEditRevision, Math.floor(serverRevision) + 1);
+                captureRevision = sceneEditRevision;
+                upload = await postSheetPack(captureRevision);
+            }
+        }
+        const res = upload.res;
+        const out = upload.out;
+        if (!res.ok || (out.status !== "success" && out.status !== "stale")) {
+            throw new Error(out.message || "Sheet pack upload failed");
+        }
+        if (out.status === "stale" || sceneEditRevision !== captureRevision) {
+            activeControlMode = "single_pose";
+            await sendMemoryToNode("single_pose");
+            showStatus("Scene changed during Sheet Pack capture; using the current single pose instead.");
+            return;
+        }
+        sceneEditRevision += 1;
+        await sendMemoryToNode("sheet_pack");
+        captureSucceeded = true;
+        showStatus(`Captured ${frames.length}-frame Sheet Pack (${presetKey})!`);
+    } finally {
+        if (!captureSucceeded && restorePendingAutoSync) scheduleAutoSync(0);
+    }
+}
+
+const btnCapturePack = document.getElementById("btn-capture-sheet-pack");
+const turntablePresetEl = document.getElementById("turntable-preset");
+if (btnCapturePack) {
+    btnCapturePack.addEventListener("click", async () => {
+        const orig = btnCapturePack.innerHTML;
+        btnCapturePack.textContent = "Capturing...";
+        btnCapturePack.disabled = true;
+        try {
+            await captureTurntableSheetPack(turntablePresetEl?.value || "turnaround_6");
+        } catch (err) {
+            showStatus(err?.message || "Turntable capture failed", "error");
+        } finally {
+            btnCapturePack.innerHTML = orig;
+            btnCapturePack.disabled = false;
+        }
+    });
+}
+
+// ============================================================
 // CLEAR SCENE MODAL
 // ============================================================
 const btnClear        = document.getElementById("btn-clear");
@@ -1237,7 +1764,13 @@ if (btnConfirmClear && modal) {
         }
         refreshSceneGraph();
 
+        activeControlMode = "single_pose";
         fetch("/CharacterDesigner/ClearGLB", { method: "POST" }).catch(() => {});
+        ensureNodeId().then((node_id) => fetch("/CharacterDesigner/ClearSheetPack", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ node_id, state_revision: sceneEditRevision }),
+        })).catch(() => {});
         markSceneDirty();
         showStatus("Scene cleared successfully!");
     });
@@ -1288,6 +1821,9 @@ if (btnBgLoad && bgUploadInput) {
         const loader = new THREE.TextureLoader();
         loader.load(url, (texture) => {
             URL.revokeObjectURL(url);
+            if (scene.background && scene.background.isTexture) {
+                scene.background.dispose();
+            }
             scene.background = texture;
             if (btnBgRemove)       btnBgRemove.style.display       = "";
             if (btnBgExportToggle) btnBgExportToggle.style.display = "";

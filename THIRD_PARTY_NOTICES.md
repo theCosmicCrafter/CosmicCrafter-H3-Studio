@@ -60,6 +60,11 @@ work inside this GPL-3.0-only package:
 - The visual planner's pose, view, and expression icons are original inline
   SVG/interface geometry created for this package. No upstream planner bitmap
   artwork is vendored.
+- Photo-to-pose support dynamically uses optional user-installed Ultralytics
+  YOLO pose weights/runtime and optional DepthAnything V2 ONNX weights with
+  `onnxruntime`. None of those packages or weights are vendored by this
+  repository; users must obtain them from their upstream sources and comply
+  with the corresponding licenses.
 
 ## Absorbed nodes
 

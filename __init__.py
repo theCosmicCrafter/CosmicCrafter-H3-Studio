@@ -40,7 +40,7 @@ WEB_DIRECTORY = "./js"
 
 
 async def comfy_entrypoint():
-    """V3 extension surface: the 19 H3C_* nodes (V1 mappings coexist)."""
+    """V3 extension surface: H3C_* and CharacterDesigner* nodes (V1 mappings coexist)."""
     from .h3_continuity.extension import comfy_entrypoint as _ep
     return await _ep()
 
