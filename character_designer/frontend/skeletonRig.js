@@ -2006,7 +2006,7 @@
         if (typeof showStatus === "function") showStatus("Bone reset");
     }
 
-    function resetAllBones() {
+    function resetAllBones(silent) {
         skeletonBones.forEach(function (bone) {
             var orig = originalTransforms[bone.uuid];
             if (orig) {
@@ -2015,6 +2015,11 @@
                 bone.scale.set(orig.sx, orig.sy, orig.sz);
             }
         });
+        if (silent) {
+            forceSkeletonUpdate();
+            updateSlidersFromBone();
+            return;
+        }
         propagateBoneChange();
         updateSlidersFromBone();
         if (typeof showStatus === "function") showStatus("All bones reset");
@@ -3074,8 +3079,9 @@
             });
             forceSkeletonUpdate();
             updateSkeletonVisualization();
+            updateSlidersFromBone();
         };
-        resetAllBones();
+        resetAllBones(true);
         ctx = measurePoseSkeleton() || ctx;
         var imageWidth = Number(estimate.width) || 0;
         var imageHeight = Number(estimate.height) || 0;
@@ -3189,6 +3195,7 @@
         }
         forceSkeletonUpdate();
         updateSkeletonVisualization();
+        updateSlidersFromBone();
         if (typeof window.CharacterDesignerSceneChanged === "function") {
             window.CharacterDesignerSceneChanged();
         }

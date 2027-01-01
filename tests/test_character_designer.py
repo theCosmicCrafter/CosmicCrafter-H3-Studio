@@ -1039,6 +1039,13 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertEqual(rects[0][3], 32)
         self.assertLessEqual(rects[0][3] + band, 63)
 
+        spanned_cell = sheet_nodes.SheetCell(id="span", place={"row": 0, "col": 0, "rowSpan": 16, "colSpan": 1})
+        custom_layout = sheet_nodes.SheetLayoutSpec(
+            layout="custom", short_edge=512, aspect="1:1", columns=1, padding=24, gap=0, captions=True
+        )
+        canvas, _ = sheet_layout.layout_rects([spanned_cell], custom_layout)
+        self.assertGreater(sheet_layout.effective_caption_band([spanned_cell], custom_layout, canvas), 0)
+
     def test_scheduled_reference_latents_decouple_identity_and_pose_ranges(self):
         base_cond = [[torch.zeros(1, 1), {"pooled_output": "x"}]]
         id_ref = [torch.ones(1, 4, 2, 2)]
@@ -2317,6 +2324,12 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         restored = spec_mod.parse_sheet_spec({"cells": [serialized]})
         self.assertEqual(restored.cells[0].pose_prompt_override, "Match the seated controlled pose.")
         self.assertEqual(restored.cells[0].pose_label_override, "Captured seated pose")
+
+        custom = spec_mod.parse_sheet_spec({"cells": [{"id": "expr-1", "expression": "bright-smile-capture"}]})
+        self.assertEqual(custom.cells[0].expression, "bright-smile-capture")
+        custom_prompt = spec_mod.build_cell_prompt(custom, custom.cells[0])
+        self.assertIn("Facial expression: Bright Smile Capture.", custom_prompt)
+        self.assertNotIn("neutral, relaxed expression", custom_prompt.lower())
 
     def test_from_control_matrix_labels_repeat_per_view(self):
         out = sheet_nodes.CharacterDesignerPoseSheetPlanner.execute(

@@ -1599,21 +1599,24 @@ async function captureTurntableSheetPack(presetKey) {
         frameCaptureError = err;
         throw err;
     } finally {
-        if (poseSteps) {
-            if (savedPose) {
-                window.SkeletonRig?.applyPoseMetadata?.(savedPose);
-            } else {
-                window.SkeletonRig?.resetAll?.();
+        try {
+            if (poseSteps) {
+                if (savedPose) {
+                    window.SkeletonRig?.applyPoseMetadata?.(savedPose);
+                } else {
+                    window.SkeletonRig?.resetAll?.();
+                }
             }
+            camera.position.copy(savedPos);
+            controls.target.copy(savedTarget);
+            camera.fov = savedFov;
+            camera.updateProjectionMatrix();
+            controls.clearDeltas?.();
+            controls.update();
+            renderForExport();
+        } finally {
+            controlModeTrackingSuspended = false;
         }
-        camera.position.copy(savedPos);
-        controls.target.copy(savedTarget);
-        camera.fov = savedFov;
-        camera.updateProjectionMatrix();
-        controls.clearDeltas?.();
-        controls.update();
-        renderForExport();
-        controlModeTrackingSuspended = false;
         restorePendingAutoSync = autoSyncTimer !== null || autoSyncQueued;
         clearTimeout(autoSyncTimer);
         autoSyncTimer = null;

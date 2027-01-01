@@ -1928,10 +1928,10 @@ def _parse_cells(raw: Any, render: SheetRenderSpec, warnings: list[str]) -> list
             pose = "neutral"
         expression = str(item.get("expression") or "neutral").strip().lower()
         if expression not in EXPRESSION_KEYS:
-            warnings.append(
-                f"cell {cell_id}: unknown expression {expression!r}; using 'neutral'."
-            )
-            expression = "neutral"
+            # Custom/captured expression keys are meaningful to the expression-transfer
+            # planner even though they have no built-in prompt recipe. Preserve them
+            # through saved-plan parsing instead of silently turning the cell neutral.
+            expression = expression or "neutral"
 
         # "<group>:<slot>", the way the payload writes it. Validated against the refs when the
         # cell prompt is built (see cell_face_reference): a cell can outlive a deleted reference,
@@ -3510,7 +3510,11 @@ def cell_shot_lines(
         # A framing whose own text says there is no eye contact gets the expression
         # without its gaze clause (see expression_reads_in_view).
         scope = " Visible in profile only." if cell.view in PROFILE_FRAMINGS else ""
-        lines.append(f"{expression_reads_in_view(cell.expression_option, cell.view)}{scope}")
+        if cell.expression in _EXPRESSION_BY_KEY:
+            expression_text = expression_reads_in_view(cell.expression_option, cell.view)
+        else:
+            expression_text = f"Facial expression: {cell.expression_label}."
+        lines.append(f"{expression_text}{scope}")
     return lines
 
 
@@ -3531,7 +3535,12 @@ def cell_closing_lines(
     if spec.negative_prompt.strip():
         lines.append(f"Do not include: {spec.negative_prompt.strip()}.")
     detail_view = str(cell.view or "").strip().lower() in NO_HEAD_DETAIL_VIEWS
-    if cell.pose == "lying" and not cell.pose_prompt_override.strip():
+    if cell.pose == "lying" and cell.pose_prompt_override.strip():
+        lines.append(
+            f"Single person posed on {lying_surface_clause(spec)}, no text, no watermark, no extra people. "
+            f"{light_clause_for_view(cell.view)}"
+        )
+    elif cell.pose == "lying":
         lines.append(
             f"Single person lying on {lying_surface_clause(spec)}, camera directly overhead, "
             f"no text, no watermark, no extra people. {light_clause_for_view(cell.view)}"

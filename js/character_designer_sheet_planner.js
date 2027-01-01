@@ -755,6 +755,17 @@ function renderPlanner(root, node, type) {
   const prevShell = root.querySelector(".cdsp");
   const prevShellScroll = prevShell ? prevShell.scrollTop : 0;
   const prevGridScrolls = Array.from(root.querySelectorAll(".cdsp-grid")).map(g => g.scrollTop);
+  const active = document.activeElement;
+  let focusState = null;
+  if (active && root.contains(active) && /^(BUTTON|INPUT|SELECT|TEXTAREA)$/.test(active.tagName)) {
+    const focusables = Array.from(root.querySelectorAll("button,input,select,textarea"));
+    focusState = {
+      index: focusables.indexOf(active),
+      tag: active.tagName,
+      selectionStart: typeof active.selectionStart === "number" ? active.selectionStart : null,
+      selectionEnd: typeof active.selectionEnd === "number" ? active.selectionEnd : null,
+    };
+  }
   root.textContent = "";
   const shell = el("div", `cdsp${(node.size?.[0] || 0) >= 710 ? " wide" : ""}`);
   const header = el("div", "cdsp-header");
@@ -840,6 +851,16 @@ function renderPlanner(root, node, type) {
   prevGridScrolls.forEach((scrollTop, idx) => {
     if (newGrids[idx] && scrollTop) newGrids[idx].scrollTop = scrollTop;
   });
+  if (focusState && focusState.index >= 0) {
+    const focusables = Array.from(shell.querySelectorAll("button,input,select,textarea"));
+    const replacement = focusables[focusState.index];
+    if (replacement && replacement.tagName === focusState.tag) {
+      replacement.focus({ preventScroll: true });
+      if (focusState.selectionStart !== null && typeof replacement.setSelectionRange === "function") {
+        try { replacement.setSelectionRange(focusState.selectionStart, focusState.selectionEnd); } catch (_) { /* unsupported input type */ }
+      }
+    }
+  }
 }
 function installPlannerUI(node, type) {
   injectStyle();
@@ -884,8 +905,6 @@ function installPlannerUI(node, type) {
     tab: node._cdspActiveTab || "layout", selectedPreviewIndex: node._cdspSelectedPreviewIndex ?? -1, width: node.size?.[0] || 0,
   });
   const renderIfNeeded = force => {
-    const active = document.activeElement;
-    if (!force && active && host.contains(active)) return;
     const next = signature();
     if (force || next !== lastSignature) {
       lastSignature = next;

@@ -84,7 +84,15 @@ def effective_caption_band(
     else:
         rows = _grid_slots(cells, layout)[1]
     row_h = (content_h - gap * (rows - 1)) / max(1, rows)
-    return max(0, min(base, int(row_h - _MIN_CELL_PX)))
+    if layout.layout == "custom" and cells:
+        spanned_h = min(
+            row_h * max(1, int((cell.place or {}).get("rowSpan", 1)))
+            + gap * (max(1, int((cell.place or {}).get("rowSpan", 1))) - 1)
+            for cell in cells
+        )
+    else:
+        spanned_h = row_h
+    return max(0, min(base, int(spanned_h - _MIN_CELL_PX)))
 
 
 def _grid_slots(cells: Sequence[SheetCell], layout: SheetLayoutSpec) -> tuple[int, int]:
