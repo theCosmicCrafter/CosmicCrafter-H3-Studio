@@ -348,10 +348,11 @@ function layoutRects(count, state) {
   const totalColumns = state.layout === "hero-left" ? columns + 1 : columns;
   const colW = (contentW - gap * (totalColumns - 1)) / totalColumns;
   const rowH = (contentH - gap * (rows - 1)) / rows;
-  const captionBand = Math.max(0, Math.min(
+  const rawCaptionBand = Math.max(0, Math.min(
     captionBandHeight(state.captions, [sheetW, sheetH]),
     Math.floor(rowH - 32)
   ));
+  const captionBand = rawCaptionBand >= 14 ? rawCaptionBand : 0;
   const rects = [];
   for (let position = 0; position < count; position++) {
     let col, row, colSpan = 1, rowSpan = 1;

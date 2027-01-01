@@ -437,14 +437,21 @@ window.addEventListener("pointerdown", (e) => {
             // accidentally lifting the character off the floor.
             dragPlane.setFromNormalAndCoplanarPoint(worldUp, intersects[0].point);
             dragOffset.set(0, 0, 0);
+            if (Math.abs(dragPlane.normal.dot(raycaster.ray.direction)) < 1e-6) {
+                // A horizontal camera ray lies in the ground plane. three.js
+                // intersects that coplanar ray at the camera origin, so use a
+                // vertical camera-facing plane instead and continue ignoring Y.
+                camera.getWorldDirection(cameraFlatNormal);
+                cameraFlatNormal.y = 0;
+                if (cameraFlatNormal.lengthSq() < 1e-6) cameraFlatNormal.set(0, 0, 1);
+                cameraFlatNormal.normalize();
+                dragPlane.setFromNormalAndCoplanarPoint(cameraFlatNormal, intersects[0].point);
+            }
             if (!raycaster.ray.intersectPlane(dragPlane, planeIntersect)) {
-                dragPlane.setFromNormalAndCoplanarPoint(worldUp, dragTarget.position);
-                if (!raycaster.ray.intersectPlane(dragPlane, planeIntersect)) {
-                    dragTarget = null;
-                    isDragging = false;
-                    controls.enabled = true;
-                    return;
-                }
+                dragTarget = null;
+                isDragging = false;
+                controls.enabled = true;
+                return;
             }
             dragOffset.copy(planeIntersect).sub(dragTarget.position);
             dragOffset.y = 0;
@@ -1356,10 +1363,10 @@ async function matchPoseFromImageFile(file) {
             body: JSON.stringify({ image_base64: dataUrl }),
         });
         const data = await res.json();
+        if (estimateGeneration !== poseEstimateGeneration) return;
         if (!res.ok || data.status !== "success") {
             throw new Error(data.message || "Pose estimation failed");
         }
-        if (estimateGeneration !== poseEstimateGeneration) return;
         if (!data.found) {
             showStatus("No person pose detected in that image.", "error");
             return;
@@ -1372,6 +1379,7 @@ async function matchPoseFromImageFile(file) {
         await sendMemoryToNode("single_pose");
         showStatus(`Pose matched (${applied.facing}, ${applied.applied_limbs} limbs)`);
     } catch (err) {
+        if (estimateGeneration !== poseEstimateGeneration) return;
         showStatus(err?.message || "Photo-to-pose failed.", "error");
     }
 }

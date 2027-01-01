@@ -114,6 +114,37 @@
         });
     }
 
+    function originalTransformMatrix(orig) {
+        var order = orig.order || "XYZ";
+        var quaternion = new THREE.Quaternion().setFromEuler(new THREE.Euler(orig.rx, orig.ry, orig.rz, order));
+        return new THREE.Matrix4().compose(
+            new THREE.Vector3(orig.px, orig.py, orig.pz),
+            quaternion,
+            new THREE.Vector3(orig.sx, orig.sy, orig.sz)
+        );
+    }
+
+    function convertCachedRootRestTransform(rootBone, oldParent, newParent) {
+        var orig = originalTransforms[rootBone.uuid];
+        if (!orig || !oldParent || !newParent) return;
+        oldParent.updateMatrixWorld(true);
+        newParent.updateMatrixWorld(true);
+        var restWorld = new THREE.Matrix4().multiplyMatrices(oldParent.matrixWorld, originalTransformMatrix(orig));
+        var converted = new THREE.Matrix4().multiplyMatrices(newParent.matrixWorld.clone().invert(), restWorld);
+        var position = new THREE.Vector3();
+        var quaternion = new THREE.Quaternion();
+        var scale = new THREE.Vector3();
+        converted.decompose(position, quaternion, scale);
+        var order = orig.order || "XYZ";
+        var euler = new THREE.Euler().setFromQuaternion(quaternion, order);
+        originalTransforms[rootBone.uuid] = {
+            px: position.x, py: position.y, pz: position.z,
+            rx: euler.x, ry: euler.y, rz: euler.z,
+            order: order,
+            sx: scale.x, sy: scale.y, sz: scale.z
+        };
+    }
+
     // ============================================================
     // MODULE 2 — SKELETON VISUALIZATION
     // ============================================================
@@ -403,6 +434,7 @@
             rootBone = rootBone.parent;
         }
         var reparentRootBone = false;
+        var rootBoneOriginalParent = rootBone ? rootBone.parent : null;
         if (rootBone) {
             var rootInsideMesh = false;
             for (var ancestor = rootBone.parent; ancestor; ancestor = ancestor.parent) {
@@ -422,7 +454,10 @@
         var parent = mesh.parent;
         if (parent) {
             parent.add(skinnedMesh);
-            if (reparentRootBone) skinnedMesh.attach(rootBone);
+            if (reparentRootBone) {
+                convertCachedRootRestTransform(rootBone, rootBoneOriginalParent, skinnedMesh);
+                skinnedMesh.attach(rootBone);
+            }
             parent.remove(mesh);
             skinnedMesh.updateMatrixWorld(true);
         }
