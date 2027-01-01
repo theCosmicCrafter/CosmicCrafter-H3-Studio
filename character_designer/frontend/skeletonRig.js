@@ -3100,7 +3100,7 @@
         var lh = hasKp("left_hip", 0.25) ? kps.left_hip : null;
         var rh = hasKp("right_hip", 0.25) ? kps.right_hip : null;
 
-        var sMidX = ls && rs ? 0.5 * (ls[0] + rs[0]) : (ls ? ls[0] : (rs ? rs[0] : 0.5));
+        var sMidX = ls && rs ? 0.5 * (ls[0] + rs[0]) : (ls ? ls[0] : (rs ? rs[0] : 0.5 * imageAspect));
         var sMidY = ls && rs ? 0.5 * (ls[1] + rs[1]) : (ls ? ls[1] : (rs ? rs[1] : 0.3));
         var hMidX = lh && rh ? 0.5 * (lh[0] + rh[0]) : (lh ? lh[0] : (rh ? rh[0] : sMidX));
         var hMidY = lh && rh ? 0.5 * (lh[1] + rh[1]) : (lh ? lh[1] : (rh ? rh[1] : sMidY + 0.28));
