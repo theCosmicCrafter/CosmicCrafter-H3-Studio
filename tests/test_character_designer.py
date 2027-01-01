@@ -625,12 +625,16 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertEqual(tuple(mask.shape), (1, 64, 64))
         self.assertEqual(mode, "lower_face_preserve_eyes")
         self.assertEqual(float(mask[0, 0, 0]), 0.0)
-        self.assertEqual(float(mask[0, -1, 0]), 1.0)
+        self.assertEqual(float(mask[0, -1, 0]), 0.0)
+        self.assertGreater(float(mask[0, 45, 32]), 0.9)
+        self.assertEqual(float(mask[0, 55, 5]), 0.0)
 
         crying_mask, crying_mode = sheet_nodes._expression_refinement_region_mask(image, "crying")
-        self.assertEqual(crying_mode, "full_face_crying")
-        self.assertEqual(float(crying_mask.min()), 1.0)
+        self.assertEqual(crying_mode, "face_region_crying")
+        self.assertEqual(float(crying_mask.min()), 0.0)
         self.assertEqual(float(crying_mask.max()), 1.0)
+        self.assertEqual(float(crying_mask[0, 0, 0]), 0.0)
+        self.assertEqual(float(crying_mask[0, -1, -1]), 0.0)
 
     def test_expression_transfer_rejects_non_face_views_before_model_work(self):
         cells = [{"view": "eyes", "expression": "smile"}]
@@ -1217,8 +1221,8 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         img = torch.zeros((1, 32, 32, 3))
         _, mode_cap = sheet_nodes._expression_refinement_region_mask(img, "my-smile")
         _, mode_ahego = sheet_nodes._expression_refinement_region_mask(img, "ahego")
-        self.assertEqual(mode_cap, "full_face_captured")
-        self.assertEqual(mode_ahego, "full_face_ahego")
+        self.assertEqual(mode_cap, "face_region_captured")
+        self.assertEqual(mode_ahego, "face_region_ahego")
 
     def test_expression_preset_not_idempotent_and_transfer_custom_expression(self):
         preset_schema = sheet_nodes.CharacterDesignerExpressionPreset.define_schema().kwargs
