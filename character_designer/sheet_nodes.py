@@ -1513,8 +1513,11 @@ def _expression_face_region_mask(face_mask: Any, height: int, width: int) -> tor
     mask = face_mask.detach().to(device="cpu", dtype=torch.float32)
     if mask.dim() == 4:
         mask = mask[0]
-    if mask.dim() == 3 and int(mask.shape[0]) == 1:
-        mask = mask[0]
+    if mask.dim() == 3:
+        if int(mask.shape[0]) == 1:
+            mask = mask[0]
+        elif int(mask.shape[-1]) in {1, 3}:
+            mask = mask[..., 0]
     if mask.dim() != 2:
         return None
     if int(mask.shape[0]) != int(height) or int(mask.shape[1]) != int(width):
@@ -1552,13 +1555,6 @@ def _expression_refinement_region_mask(image: torch.Tensor, expression: str, fac
     face_region = _expression_face_region_mask(face_mask, height, width)
     if face_region is None:
         face_region = _fallback_face_region_mask(height, width)[0]
-    if expr == "crying":
-        return face_region.unsqueeze(0).contiguous(), "face_region_crying"
-    if expr == "ahego":
-        return face_region.unsqueeze(0).contiguous(), "face_region_ahego"
-    if expr not in EXPRESSION_KEYS:
-        return face_region.unsqueeze(0).contiguous(), "face_region_captured"
-
     rgb = (frame[..., :3].detach().cpu().clamp(0, 1) * 255).byte().numpy()
     landmarks = None
     try:
@@ -1567,7 +1563,10 @@ def _expression_refinement_region_mask(image: torch.Tensor, expression: str, fac
     except Exception:
         landmarks = None
 
+    eye_detail_expressions = expr in {"crying", "ahego"} or expr not in EXPRESSION_KEYS
     if landmarks:
+        yy = torch.arange(height, dtype=torch.float32)[:, None]
+        xx = torch.arange(width, dtype=torch.float32)[None, :]
         nose_y = float(landmarks["nose"][1])
         mouth_x = (float(landmarks["right_mouth"][0]) + float(landmarks["left_mouth"][0])) * 0.5
         mouth_y = (float(landmarks["right_mouth"][1]) + float(landmarks["left_mouth"][1])) * 0.5
@@ -1576,12 +1575,41 @@ def _expression_refinement_region_mask(image: torch.Tensor, expression: str, fac
         radius_x = max(18.0, mouth_width * 1.08)
         radius_y = max(14.0, nose_mouth * 1.85)
         center_y = mouth_y + nose_mouth * 0.15
-        yy = torch.arange(height, dtype=torch.float32)[:, None]
-        xx = torch.arange(width, dtype=torch.float32)[None, :]
-        distance = torch.sqrt(((xx - mouth_x) / radius_x) ** 2 + ((yy - center_y) / radius_y) ** 2)
-        edge = torch.clamp((1.12 - distance) / 0.32, 0.0, 1.0)
-        smooth = edge * edge * (3.0 - 2.0 * edge)
-        return (smooth * face_region).unsqueeze(0).contiguous(), "mouth_region_preserve_eyes"
+
+        def ellipse(cx, cy, rx, ry, feather_width=0.32):
+            dist = torch.sqrt(((xx - float(cx)) / max(1.0, float(rx))) ** 2 + ((yy - float(cy)) / max(1.0, float(ry))) ** 2)
+            edge_width = torch.clamp((1.12 - dist) / max(0.05, float(feather_width)), 0.0, 1.0)
+            return edge_width * edge_width * (3.0 - 2.0 * edge_width)
+
+        mouth_mask = ellipse(mouth_x, center_y, radius_x, radius_y)
+        detail_mask = mouth_mask
+        mask_mode = "mouth_region_preserve_eyes"
+        if eye_detail_expressions:
+            eye_distance = max(12.0, abs(float(landmarks["right_eye"][0]) - float(landmarks["left_eye"][0])))
+            eye_rx = max(12.0, eye_distance * 0.34)
+            # Extend downward from the eyelids along the tear/wetness path without
+            # opening up the cheeks, jawline, nose bridge, hair, or face contour.
+            eye_ry = max(10.0, eye_distance * 0.46)
+            eye_shift = eye_distance * 0.15
+            right_eye = ellipse(float(landmarks["right_eye"][0]), float(landmarks["right_eye"][1]) + eye_shift, eye_rx, eye_ry, 0.38)
+            left_eye = ellipse(float(landmarks["left_eye"][0]), float(landmarks["left_eye"][1]) + eye_shift, eye_rx, eye_ry, 0.38)
+            eye_mask = torch.maximum(right_eye, left_eye)
+            # Crying reads primarily through the brow-eye complex. Open a small
+            # brow band while still keeping the forehead, hairline, nose bridge,
+            # and face contour anchored by the surrounding pixels.
+            brow_rx = max(12.0, eye_distance * 0.38)
+            brow_ry = max(6.0, eye_distance * 0.20)
+            brow_shift = eye_distance * 0.24
+            right_brow = ellipse(float(landmarks["right_eye"][0]), float(landmarks["right_eye"][1]) - brow_shift, brow_rx, brow_ry, 0.42)
+            left_brow = ellipse(float(landmarks["left_eye"][0]), float(landmarks["left_eye"][1]) - brow_shift, brow_rx, brow_ry, 0.42)
+            detail_mask = torch.maximum(mouth_mask, torch.maximum(eye_mask, torch.maximum(right_brow, left_brow)))
+            mask_mode = "mouth_eye_brow_detail_region" if expr in {"crying", "ahego"} else "mouth_eye_brow_detail_region_captured"
+        return (detail_mask * face_region).unsqueeze(0).contiguous(), mask_mode
+
+    if eye_detail_expressions:
+        # Without landmarks there is no safe way to localize detail synthesis;
+        # use the bounded face fallback rather than the historical whole-frame mask.
+        return face_region.unsqueeze(0).contiguous(), "face_region_detail_fallback"
 
     split_y = height * 0.56
     feather = max(6.0, height * 0.07)
@@ -1591,7 +1619,7 @@ def _expression_refinement_region_mask(image: torch.Tensor, expression: str, fac
     return (smooth * face_region).expand(1, height, width).contiguous(), "lower_face_preserve_eyes"
 
 
-def _refine_expression_images(model: Any, clip: Any, vae: Any, images: torch.Tensor, cells: list[dict[str, Any]], negative_prompt: str, width: int, height: int, seed: int, steps: int, cfg: float, sampler_name: str, scheduler: str, seed_mode: str, refine_mode: str, denoise: float, cell_indices: list[int] | None = None, face_masks: Any = None, identity_reference_images: Any = None, identity_reference_end_percent: float = 1.0) -> tuple[torch.Tensor, dict[str, Any]]:
+def _refine_expression_images(model: Any, clip: Any, vae: Any, images: torch.Tensor, cells: list[dict[str, Any]], negative_prompt: str, width: int, height: int, seed: int, steps: int, cfg: float, sampler_name: str, scheduler: str, seed_mode: str, refine_mode: str, denoise: float, cell_indices: list[int] | None = None, face_masks: Any = None) -> tuple[torch.Tensor, dict[str, Any]]:
     """Low-denoise image-to-image refinement for geometry-transferred expressions."""
     import comfy.model_management
     import comfy.sample
@@ -1615,9 +1643,13 @@ def _refine_expression_images(model: Any, clip: Any, vae: Any, images: torch.Ten
     sheet_indices = list(cell_indices) if cell_indices is not None else list(range(len(cells)))
     if len(sheet_indices) != len(cells):
         raise ValueError("cell_indices must match the number of expression images being refined")
-    identity_refs = _encode_reference_images(vae, identity_reference_images) if torch.is_tensor(identity_reference_images) else []
-    identity_frames = _split_image_frames(identity_reference_images) if torch.is_tensor(identity_reference_images) else []
-    reference_encoder = _resolve_pose_reference_encoder(clip, "auto") if identity_refs else "text_only"
+    # Generic image-reference latents are not a substitute for disentangled
+    # identity conditioning in low-denoise expression edits. Live A/B testing
+    # showed that, when active, they pull the edited region back toward the
+    # neutral source and suppress the expression; when inactive they add no
+    # protection because exact pixel compositing already anchors identity
+    # outside the anatomical detail mask. Keep this refinement text-only until
+    # a purpose-trained identity/expression backend is integrated.
     for local_index, cell in enumerate(cells):
         index = int(sheet_indices[local_index])
         comfy.model_management.throw_exception_if_processing_interrupted()
@@ -1644,18 +1676,8 @@ def _refine_expression_images(model: Any, clip: Any, vae: Any, images: torch.Ten
         if cell_negative_prompt not in negative_cache:
             negative_cache[cell_negative_prompt] = _encode_clip_text(clip, cell_negative_prompt)
         negative_base = negative_cache[cell_negative_prompt]
-        if identity_refs:
-            positive = _encode_scheduled_reference_conditioning(
-                clip, prompt, cell.get("view"), identity_refs, identity_frames, identity_reference_end_percent,
-                reference_encoder=reference_encoder, include_prompt_clauses=True,
-            )
-            negative = _encode_scheduled_reference_conditioning(
-                clip, cell_negative_prompt, cell.get("view"), identity_refs, identity_frames, identity_reference_end_percent,
-                reference_encoder=reference_encoder, include_prompt_clauses=False, precomputed_base_cond=negative_base,
-            )
-        else:
-            positive = _encode_clip_text(clip, prompt)
-            negative = negative_base
+        positive = _encode_clip_text(clip, prompt)
+        negative = negative_base
         latent_image = vae.encode(source)
         latent_image = comfy.sample.fix_empty_latent_channels(model, latent_image)
         cell_seed = (int(seed) + 1009 + (index if seed_mode == "per_cell" else 0)) & 0xffffffffffffffff
@@ -1711,8 +1733,9 @@ def _refine_expression_images(model: Any, clip: Any, vae: Any, images: torch.Ten
         "expression_negative_constraints": True,
         "expression_positive_constraints": True,
         "regional_mask_modes": mask_modes,
-        "identity_reference_count": len(identity_refs),
-        "identity_reference_end_percent": float(identity_reference_end_percent) if identity_refs else None,
+        "identity_reference_count": 0,
+        "identity_reference_end_percent": None,
+        "identity_reference_mode": "disabled_generic_reference_suppresses_expression",
         "pixel_space_region_composite": True,
         "elapsed_seconds": round(time.time() - started, 3),
     }
@@ -1829,7 +1852,7 @@ def _render_expression_transfer_sheet(model: Any, clip: Any, vae: Any, cells: li
             rendered_batch, refinement_report = _refine_expression_images(
                 model, clip, vae, rendered_batch, missing_cells, negative_prompt, refine_w, refine_h, seed, steps, cfg,
                 sampler_name, scheduler, seed_mode, refine_mode, float(transfer_refine_denoise), cell_indices=missing_indices,
-                face_masks=_face_masks, identity_reference_images=source, identity_reference_end_percent=float(reference_end_percent),
+                face_masks=_face_masks,
             )
         else:
             refinement_report = {

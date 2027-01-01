@@ -619,6 +619,15 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         smile_positive = sheet_nodes._expression_refinement_positive_constraints("smile")
         self.assertIn("dry eyes and dry cheeks", smile_positive)
 
+    def test_expression_face_region_mask_accepts_liveportrait_hwc_mask(self):
+        face_mask = torch.zeros((16, 8, 3))
+        face_mask[4:12, 2:6, 0] = 1.0
+        resized = sheet_nodes._expression_face_region_mask(face_mask, 16, 8)
+        self.assertIsNotNone(resized)
+        self.assertEqual(tuple(resized.shape), (16, 8))
+        self.assertEqual(float(resized.max()), 1.0)
+        self.assertGreater(float(resized[8, 4]), 0.9)
+
     def test_expression_refinement_region_mask_preserves_non_crying_eyes(self):
         image = torch.zeros((1, 64, 64, 3))
         mask, mode = sheet_nodes._expression_refinement_region_mask(image, "anger")
@@ -630,7 +639,7 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         self.assertEqual(float(mask[0, 55, 5]), 0.0)
 
         crying_mask, crying_mode = sheet_nodes._expression_refinement_region_mask(image, "crying")
-        self.assertEqual(crying_mode, "face_region_crying")
+        self.assertEqual(crying_mode, "face_region_detail_fallback")
         self.assertEqual(float(crying_mask.min()), 0.0)
         self.assertEqual(float(crying_mask.max()), 1.0)
         self.assertEqual(float(crying_mask[0, 0, 0]), 0.0)
@@ -1221,8 +1230,8 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         img = torch.zeros((1, 32, 32, 3))
         _, mode_cap = sheet_nodes._expression_refinement_region_mask(img, "my-smile")
         _, mode_ahego = sheet_nodes._expression_refinement_region_mask(img, "ahego")
-        self.assertEqual(mode_cap, "face_region_captured")
-        self.assertEqual(mode_ahego, "face_region_ahego")
+        self.assertEqual(mode_cap, "face_region_detail_fallback")
+        self.assertEqual(mode_ahego, "face_region_detail_fallback")
 
     def test_expression_preset_not_idempotent_and_transfer_custom_expression(self):
         preset_schema = sheet_nodes.CharacterDesignerExpressionPreset.define_schema().kwargs
