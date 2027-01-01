@@ -918,7 +918,11 @@ def _sampled_tensor_bytes(tensor: Any, samples: int = 16) -> bytes | None:
         if int(flat.numel()) < 1:
             return b""
         count = min(int(samples), int(flat.numel()))
-        indices = torch.linspace(0, int(flat.numel()) - 1, count, device=flat.device).round().long()
+        if count == 1:
+            indices = torch.zeros(1, dtype=torch.long, device=flat.device)
+        else:
+            steps = torch.arange(count, dtype=torch.long, device=flat.device)
+            indices = (steps * int(flat.numel() - 1)) // int(count - 1)
         values = flat[indices].detach().cpu()
         if values.is_complex():
             values = torch.view_as_real(values)
