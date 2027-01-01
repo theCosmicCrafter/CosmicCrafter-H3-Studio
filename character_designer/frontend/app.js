@@ -1470,6 +1470,7 @@ async function captureTurntableSheetPack(presetKey) {
     const poseSteps = SHEET_POSE_PACKS[presetKey] || null;
     const angles = TURNTABLE_PRESETS[presetKey] || TURNTABLE_PRESETS.turnaround_6;
     const captureBaseRevision = sceneEditRevision;
+    poseEstimateGeneration += 1;
     const savedPos = camera.position.clone();
     const savedTarget = controls.target.clone();
     const savedFov = camera.fov;
@@ -1517,6 +1518,9 @@ async function captureTurntableSheetPack(presetKey) {
                 const poseValidation = window.SkeletonRig.applyBuiltinPose(step.pose);
                 if (!poseValidation) {
                     throw new Error(`Pose pack capture requires the standard mannequin rig; '${step.pose}' cannot be applied to the loaded model`);
+                }
+                if (poseValidation.ok === false) {
+                    throw new Error(`Pose pack capture could not apply '${step.pose}' accurately to the loaded rig`);
                 }
                 camera.lookAt(controls.target);
                 camera.updateMatrixWorld(true);

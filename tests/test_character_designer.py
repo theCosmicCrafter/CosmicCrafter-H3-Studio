@@ -762,6 +762,33 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
             )
 
 
+    def test_control_pack_expander_accepts_poser3d_control_contract(self):
+        height, width = 4, 5
+        image = torch.zeros((1, height, width, 3))
+        pack = {
+            "shaded_mesh": image,
+            "openpose": image,
+            "depth": image,
+            "normal": image,
+            "color_id": image,
+            "object_masks": torch.zeros((1, height, width)),
+            "alpha_mask": torch.zeros((1, height, width)),
+            "keypoints": {"people": []},
+            "manifest": {
+                "schema": "poser3d-control-pack/v1",
+                "width": width,
+                "height": height,
+                "object_count": 0,
+                "people_count": 0,
+                "passes": ["openpose"],
+            },
+        }
+        result = control_companions.CharacterDesignerControlPackExpander.execute(pack)
+        self.assertEqual(len(result), 9)
+        self.assertIs(result[0], image)
+        self.assertEqual(json.loads(result[7])["people"], [])
+        self.assertEqual(json.loads(result[8])["schema"], "poser3d-control-pack/v1")
+
     def test_pose_control_batch_builder_concatenates_slots_in_numeric_order(self):
         def pack(value, height=8, width=6):
             return {

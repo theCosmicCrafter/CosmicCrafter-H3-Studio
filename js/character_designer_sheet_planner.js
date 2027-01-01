@@ -905,6 +905,7 @@ function installPlannerUI(node, type) {
     tab: node._cdspActiveTab || "layout", selectedPreviewIndex: node._cdspSelectedPreviewIndex ?? -1, width: node.size?.[0] || 0,
   });
   const renderIfNeeded = force => {
+    if (node._cdspTextEditing) return;
     const next = signature();
     if (force || next !== lastSignature) {
       lastSignature = next;
@@ -923,7 +924,14 @@ function installPlannerUI(node, type) {
       renderIfNeeded(runForce);
     });
   };
-  host.addEventListener("focusout", () => scheduleRender(false));
+  const isPlainTextControl = target => target?.tagName === "TEXTAREA" || (target?.tagName === "INPUT" && target.type === "text");
+  host.addEventListener("focusin", event => {
+    if (isPlainTextControl(event.target)) node._cdspTextEditing = true;
+  });
+  host.addEventListener("focusout", event => {
+    if (isPlainTextControl(event.target)) node._cdspTextEditing = false;
+    scheduleRender(false);
+  });
   const wrapWidgetCallbacks = () => {
     for (const item of node.widgets || []) {
       if (!item || item === widgetInstance || item._cdspCallbackWrapped) continue;
