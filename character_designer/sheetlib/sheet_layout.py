@@ -38,6 +38,7 @@ from .sheet_spec import (
 CANVAS_ALIGN = 16
 _MIN_CELL_PX = 32
 _CAPTION_BAND = 22
+_MIN_USABLE_CAPTION_BAND = 14
 
 
 # --------------------------------------------------------------------------- #
@@ -92,7 +93,8 @@ def effective_caption_band(
         )
     else:
         spanned_h = row_h
-    return max(0, min(base, int(spanned_h - _MIN_CELL_PX)))
+    available = max(0, min(base, int(spanned_h - _MIN_CELL_PX)))
+    return available if available >= _MIN_USABLE_CAPTION_BAND else 0
 
 
 def _grid_slots(cells: Sequence[SheetCell], layout: SheetLayoutSpec) -> tuple[int, int]:

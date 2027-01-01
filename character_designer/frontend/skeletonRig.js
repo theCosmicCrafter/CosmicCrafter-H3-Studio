@@ -17,6 +17,7 @@
     var transformCtrl = null;
     var isSkeletonActive = false;
     var currentModel = null;
+    var scannedModels = new WeakSet();
     var isSkelVisualEnabled = true;
     var currentMode = "rotate";      // "rotate", "translate", "scale"
     var isDraggingGizmo = false;
@@ -1059,6 +1060,7 @@
     function processModelForSkeleton(object3D) {
         clearSkeletonVisualization();
         var bones = detectSkeleton(object3D);
+        scannedModels.add(object3D);
         if (bones.length > 0) {
             skeletonBones = bones;
             currentModel = object3D;
@@ -1081,6 +1083,9 @@
             console.log("[SkeletonRig] " + msg);
             if (typeof showStatus === "function") showStatus(msg);
         }
+        window.dispatchEvent(new CustomEvent("characterDesigner:skeleton-scan-complete", {
+            detail: { model: object3D, boneCount: bones.length }
+        }));
     }
 
     function hookIntoClearScene() {
@@ -3223,6 +3228,7 @@
         getLastBuiltinPoseValidation: function () { return lastBuiltinPoseValidation; },
         isVisible: function () { return isSkelVisualEnabled; },
         isActive: function () { return isSkeletonActive; },
+        hasScannedModel: function (object3D) { return scannedModels.has(object3D); },
         getPoseMetadata: getPoseMetadata,
         applyPoseMetadata: applyPoseMetadata
     };

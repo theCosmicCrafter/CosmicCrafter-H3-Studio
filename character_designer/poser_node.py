@@ -547,17 +547,17 @@ class CharacterDesigner3DPoser(io.ComfyNode):
         clean_frames = []
         for idx, frame in enumerate(raw_frames[:64]):
             if not isinstance(frame, dict):
-                continue
+                return {}
             passes = frame.get("passes")
             if not isinstance(passes, dict):
-                continue
+                return {}
             clean_passes = {
                 key: value
                 for key, value in passes.items()
                 if key in SHEET_PACK_PASS_KEYS and isinstance(value, str) and value.startswith("data:image/")
             }
             if not clean_passes:
-                continue
+                return {}
             clean_frames.append({
                 "id": str(frame.get("id") or f"frame_{idx + 1}"),
                 "label": str(frame.get("label") or f"Angle {idx + 1}"),

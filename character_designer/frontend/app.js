@@ -239,6 +239,24 @@ function applyBoneRotations(root, pose) {
     });
 }
 
+function applyPoseAfterSkeletonScan(root, pose) {
+    const applyPose = () => {
+        if (bodyItem && bodyItem.root === root) {
+            applyBoneRotations(root, pose);
+        }
+    };
+    if (!window.SkeletonRig || window.SkeletonRig.hasScannedModel?.(root)) {
+        applyPose();
+        return;
+    }
+    const onScanComplete = event => {
+        if (event.detail?.model !== root) return;
+        window.removeEventListener("characterDesigner:skeleton-scan-complete", onScanComplete);
+        applyPose();
+    };
+    window.addEventListener("characterDesigner:skeleton-scan-complete", onScanComplete);
+}
+
 function loadBodyVariant(key, pose, options = {}) {
     const resetCamera = options.resetCamera !== false;
     const variant = BODY_VARIANTS[key];
@@ -248,15 +266,11 @@ function loadBodyVariant(key, pose, options = {}) {
         bodyLoadPending = false;
         bodyItem = insertGLTFIntoScene(gltf, variant.label + ' mannequin', true, 'BodyMannequin');
         currentBodyKey = key;
-        // Apply once after the rig observer rescans (~250 ms) so it snapshots
-        // the rest pose first without overwriting subsequent user edits.
+        // Preserve the transferred pose only after the rig scan has snapshotted
+        // this model's own rest pose; do not rely on a timeout because inactive
+        // tabs can throttle timers and script initialization ordering can vary.
         if (pose) {
-            const loadedRoot = bodyItem.root;
-            setTimeout(() => {
-                if (bodyItem && bodyItem.root === loadedRoot) {
-                    applyBoneRotations(loadedRoot, pose);
-                }
-            }, 350);
+            applyPoseAfterSkeletonScan(bodyItem.root, pose);
         }
         if (resetCamera) {
             controls.target.set(0, 0.86, 0);

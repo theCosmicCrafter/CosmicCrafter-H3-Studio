@@ -274,7 +274,7 @@ class CharacterDesignerPoseControlBatchBuilder(io.ComfyNode):
                             "height": shape[0],
                         })
                     continue
-                if control_mode in pack_control_modes:
+                if sheet_pack_active:
                     raise ValueError(f"{slot} sheet_pack pass {pass_type!r} is missing or is not a non-empty IMAGE batch; recapture the Sheet Pack or send a single pose")
 
             passes = manifest.get("passes", [])

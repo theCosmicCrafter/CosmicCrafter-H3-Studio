@@ -1086,6 +1086,13 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         canvas, _ = sheet_layout.layout_rects([spanned_cell], custom_layout)
         self.assertGreater(sheet_layout.effective_caption_band([spanned_cell], custom_layout, canvas), 0)
 
+        tiny_row_cells = [sheet_nodes.SheetCell(id=f"t{index}") for index in range(64)]
+        tiny_row_layout = sheet_nodes.SheetLayoutSpec(
+            layout="grid", short_edge=512, aspect="3:2", columns=5, padding=24, gap=0, captions=True
+        )
+        tiny_canvas, _ = sheet_layout.layout_rects(tiny_row_cells, tiny_row_layout)
+        self.assertEqual(sheet_layout.effective_caption_band(tiny_row_cells, tiny_row_layout, tiny_canvas), 0)
+
     def test_scheduled_reference_latents_decouple_identity_and_pose_ranges(self):
         base_cond = [[torch.zeros(1, 1), {"pooled_output": "x"}]]
         id_ref = [torch.ones(1, 4, 2, 2)]
@@ -1647,6 +1654,15 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
             ],
         }
         self.assertEqual(Poser.normalize_sheet_pack(mixed_pack), {})
+        missing_middle_frame = {
+            "schema": "character-designer-sheet-pack/v1",
+            "frames": [
+                {"id": "front", "passes": {"openpose": image}},
+                {"id": "side", "passes": {}},
+                {"id": "back", "passes": {"openpose": image}},
+            ],
+        }
+        self.assertEqual(Poser.normalize_sheet_pack(missing_middle_frame), {})
         valid_pack = {
             "schema": "character-designer-sheet-pack/v1",
             "frames": [
@@ -2267,6 +2283,13 @@ class CharacterDesignerAssemblyExtractionTest(unittest.TestCase):
         }
         with self.assertRaisesRegex(ValueError, "not a non-empty IMAGE batch"):
             Builder.execute(control_packs={"control_pack0": invalid_batch_active}, pass_type="normal")
+        modeless_invalid_batch = {
+            "manifest": {"passes": ["normal"]},
+            "normal": torch.zeros((1, 16, 16, 3), dtype=torch.float32),
+            "sheet_pack": {"frames": [{"id": "front"}], "passes": {"normal": torch.zeros((0, 16, 16, 3), dtype=torch.float32)}},
+        }
+        with self.assertRaisesRegex(ValueError, "not a non-empty IMAGE batch"):
+            Builder.execute(control_packs={"control_pack0": modeless_invalid_batch}, pass_type="normal")
         turntable_pack = {
             "manifest": {"control_mode": "turntable_pack", "passes": ["openpose"]},
             "turntable_pack": pack["sheet_pack"],
