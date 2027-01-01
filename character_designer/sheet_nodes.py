@@ -468,7 +468,7 @@ def _batch_generation_inputs(expression_transfer: bool = False, pose_control: bo
             io.Float.Input("transfer_crop_factor", default=1.7, min=1.2, max=3.0, step=0.05, round=0.01, optional=True, tooltip="Face crop context for expression transfer. Increase if hair or chin is clipped."),
             io.Combo.Input("transfer_style", options=["A", "B"], default="A", optional=True, tooltip="Expression variation where available. B is often the stronger or subtler alternate depending on expression."),
             io.Combo.Input("transfer_refine_mode", options=["off", "non_neutral", "all"], default="off", optional=True, tooltip="Optional low-denoise diffusion refinement after geometric transfer. non_neutral preserves the exact source pixels for the neutral anchor while refining expression cells; all refines every cell. Requires connected MODEL, CLIP, and VAE."),
-            io.Float.Input("transfer_refine_denoise", default=0.35, min=0.05, max=0.8, step=0.05, round=0.01, optional=True, tooltip="Lower values preserve identity/framing more strongly; higher values give the diffusion backend more freedom to synthesize tears, teeth, skin detail, and other absent high-frequency features."),
+            io.Float.Input("transfer_refine_denoise", default=0.50, min=0.05, max=0.8, step=0.05, round=0.01, optional=True, tooltip="Lower values preserve identity/framing more strongly; higher values give the diffusion backend more freedom to synthesize tears, teeth, skin detail, and other absent high-frequency features."),
             io.String.Input("captured_expression_json", optional=True, force_input=True, tooltip="Connect expression_json from Character Designer | Expression Capture, then use 'captured' or the capture's custom name in custom_expressions."),
         ])
     return inputs
@@ -1496,7 +1496,7 @@ def _expression_refinement_positive_constraints(expression: str) -> str:
     if expression not in EXPRESSION_KEYS:
         return "Expression detail target: match the transferred captured expression faithfully, preserving its exact eye, brow, cheek, and mouth detail."
     if expression == "crying":
-        return "Expression detail target: wet eyes and visible tears, raised pinched brows, mouth corners pulled down, unmistakably crying."
+        return "Expression detail target: wet eyes and visible tears, wet swollen lower eyelids, glossy tear tracks running down both cheeks, raised pinched brows, mouth corners pulled down, unmistakably crying."
     if expression == "anger":
         return "Expression detail target: dry eyes and dry cheeks, knitted brows, a hard fixed stare, mouth corners pulled down, unmistakably angry."
     if expression in {"smile", "smirk", "laugh", "closed-eyes", "wink", "embarrassed", "pleasure"}:
@@ -1581,6 +1581,13 @@ def _expression_refinement_region_mask(image: torch.Tensor, expression: str, fac
             edge_width = torch.clamp((1.12 - dist) / max(0.05, float(feather_width)), 0.0, 1.0)
             return edge_width * edge_width * (3.0 - 2.0 * edge_width)
 
+        def vertical_channel(cx, top, bottom, half_width, feather=5.0):
+            x_edge = torch.clamp((float(half_width) + feather - torch.abs(xx - float(cx))) / max(1.0, 2.0 * feather), 0.0, 1.0)
+            y_start = torch.clamp((yy - (float(top) - feather)) / max(1.0, 2.0 * feather), 0.0, 1.0)
+            y_end = torch.clamp(((float(bottom) + feather) - yy) / max(1.0, 2.0 * feather), 0.0, 1.0)
+            edge = torch.minimum(torch.minimum(x_edge, y_start), y_end)
+            return edge * edge * (3.0 - 2.0 * edge)
+
         mouth_mask = ellipse(mouth_x, center_y, radius_x, radius_y)
         detail_mask = mouth_mask
         mask_mode = "mouth_region_preserve_eyes"
@@ -1604,6 +1611,24 @@ def _expression_refinement_region_mask(image: torch.Tensor, expression: str, fac
             left_brow = ellipse(float(landmarks["left_eye"][0]), float(landmarks["left_eye"][1]) - brow_shift, brow_rx, brow_ry, 0.42)
             detail_mask = torch.maximum(mouth_mask, torch.maximum(eye_mask, torch.maximum(right_brow, left_brow)))
             mask_mode = "mouth_eye_brow_detail_region" if expr in {"crying", "ahego"} else "mouth_eye_brow_detail_region_captured"
+            if expr == "crying":
+                tear_half_width = max(3.5, eye_distance * 0.13)
+                tear_top_offset = eye_distance * 0.10
+                tear_bottom_offset = eye_distance * 1.10
+                right_tear = vertical_channel(
+                    float(landmarks["right_eye"][0]),
+                    float(landmarks["right_eye"][1]) + tear_top_offset,
+                    float(landmarks["right_eye"][1]) + tear_bottom_offset,
+                    tear_half_width,
+                )
+                left_tear = vertical_channel(
+                    float(landmarks["left_eye"][0]),
+                    float(landmarks["left_eye"][1]) + tear_top_offset,
+                    float(landmarks["left_eye"][1]) + tear_bottom_offset,
+                    tear_half_width,
+                )
+                detail_mask = torch.maximum(detail_mask, torch.maximum(right_tear, left_tear))
+                mask_mode = "mouth_eye_brow_tear_detail_region"
         return (detail_mask * face_region).unsqueeze(0).contiguous(), mask_mode
 
     if eye_detail_expressions:
@@ -1742,7 +1767,7 @@ def _refine_expression_images(model: Any, clip: Any, vae: Any, images: torch.Ten
     return batch, report
 
 
-def _render_expression_transfer_sheet(model: Any, clip: Any, vae: Any, cells: list[dict[str, Any]], negative_prompt: str, width: int, height: int, seed: int, steps: int, cfg: float, sampler_name: str, scheduler: str, seed_mode: str, reference_images: Any = None, reference_mode: str = "off", reference_end_percent: float = 1.0, transfer_source: str = "generated_neutral", transfer_strength: float = 1.0, transfer_crop_factor: float = 1.7, transfer_style_index: int = 0, anchor_cells: list[dict[str, Any]] | None = None, transfer_refine_mode: str = "off", transfer_refine_denoise: float = 0.35, captured_expression_json: Any = None, sheet_name: str = "", batch_cache_mode: str = "off") -> tuple[torch.Tensor, dict[str, Any]]:
+def _render_expression_transfer_sheet(model: Any, clip: Any, vae: Any, cells: list[dict[str, Any]], negative_prompt: str, width: int, height: int, seed: int, steps: int, cfg: float, sampler_name: str, scheduler: str, seed_mode: str, reference_images: Any = None, reference_mode: str = "off", reference_end_percent: float = 1.0, transfer_source: str = "generated_neutral", transfer_strength: float = 1.0, transfer_crop_factor: float = 1.7, transfer_style_index: int = 0, anchor_cells: list[dict[str, Any]] | None = None, transfer_refine_mode: str = "off", transfer_refine_denoise: float = 0.50, captured_expression_json: Any = None, sheet_name: str = "", batch_cache_mode: str = "off") -> tuple[torch.Tensor, dict[str, Any]]:
     """Render an expression sheet from one identity anchor instead of resampling every cell."""
     if not cells:
         raise ValueError("The sheet plan contains no cells to batch-render")
@@ -1949,7 +1974,7 @@ def _planner_batch_tail(plan_output: io.NodeOutput, model: Any, clip: Any, vae: 
             int(transfer_options.get("style_index", 0)),
             anchor_cells,
             str(transfer_options.get("refine_mode", "off")),
-            float(transfer_options.get("refine_denoise", 0.35)),
+            float(transfer_options.get("refine_denoise", 0.50)),
             transfer_options.get("captured_expression_json"),
             sheet_name=sheet_name,
             batch_cache_mode=batch_cache_mode,
@@ -2138,7 +2163,7 @@ class CharacterDesignerExpressionSheetPlanner(io.ComfyNode):
         )
 
     @classmethod
-    def execute(cls, character_description="", sheet_name="expression_sheet", expression_set="basic_6", custom_expressions="", view="face", medium="photo", negative_prompt="", embed_negative_in_prompt=False, reference_roles="", reference_style="plain_roles", prompt_style="model_agnostic", pose_guidance=None, layout="grid", columns=3, short_edge=1536, aspect="3:2", gap=16, padding=24, captions=True, background="neutral", background_color="#101014", fit="contain", model=None, clip=None, vae=None, batch_width=768, batch_height=1024, batch_seed=0, batch_steps=16, batch_cfg=1.0, batch_sampler="euler", batch_scheduler="simple", batch_seed_mode="fixed", reference_images=None, batch_reference_mode="off", batch_reference_end_percent=1.0, batch_expression_mode="diffusion", transfer_source="generated_neutral", transfer_strength=1.0, transfer_crop_factor=1.7, transfer_style="A", transfer_refine_mode="off", transfer_refine_denoise=0.35, captured_expression_json=None, batch_cache_mode="off") -> io.NodeOutput:
+    def execute(cls, character_description="", sheet_name="expression_sheet", expression_set="basic_6", custom_expressions="", view="face", medium="photo", negative_prompt="", embed_negative_in_prompt=False, reference_roles="", reference_style="plain_roles", prompt_style="model_agnostic", pose_guidance=None, layout="grid", columns=3, short_edge=1536, aspect="3:2", gap=16, padding=24, captions=True, background="neutral", background_color="#101014", fit="contain", model=None, clip=None, vae=None, batch_width=768, batch_height=1024, batch_seed=0, batch_steps=16, batch_cfg=1.0, batch_sampler="euler", batch_scheduler="simple", batch_seed_mode="fixed", reference_images=None, batch_reference_mode="off", batch_reference_end_percent=1.0, batch_expression_mode="diffusion", transfer_source="generated_neutral", transfer_strength=1.0, transfer_crop_factor=1.7, transfer_style="A", transfer_refine_mode="off", transfer_refine_denoise=0.50, captured_expression_json=None, batch_cache_mode="off") -> io.NodeOutput:
         valid_expression_keys = set(EXPRESSION_KEYS)
         valid_expression_keys.add("captured")
         captured_aliases = {"captured"}
